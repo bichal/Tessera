@@ -208,6 +208,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- Severe FPS drops on Intel integrated GPUs (Intel UHD) with `compressAnimatedAtlases` on: their drivers stall on the
+  small compressed uploads each animation frame needs, leaving the GPU idle. Animated atlases now stay RGBA8888 on Intel
+  GPUs (Arc excluded); `-Dtessera.compressAnimated=true` turns them back on.
 - `vramBudgetTargetMb` was ignored on any GPU that reports its VRAM (three quarters of it was used instead), and the
   animation frame bank grew regardless of the budget. The configured value is now the budget unless `vramBudgetAuto`
   is on, and the bank adds a page only while the atlases and the bank fit in it (it starts over with the pages it

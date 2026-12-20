@@ -67,11 +67,43 @@ public final class AtlasPolicy {
      * encoders are BC1 and BC7, and mipmapped atlases never take one-bit alpha anyway.
      */
     public static boolean mayCompressAnimated(net.bichal.mods.tessera.compress.CompressionPipeline.Target target) {
-        boolean wanted = net.bichal.mods.tessera.config.Config.get(net.bichal.mods.tessera.config.Config.COMPRESS_ANIMATED_ATLASES)
-                || Boolean.getBoolean("tessera.compressAnimated");
+        boolean forced = Boolean.getBoolean("tessera.compressAnimated");
+        boolean wanted = forced
+                || (net.bichal.mods.tessera.config.Config.get(net.bichal.mods.tessera.config.Config.COMPRESS_ANIMATED_ATLASES)
+                && !integratedIntel());
         return wanted && !net.bichal.mods.tessera.compat.ModCompat.isKerriaLoaded()
                 && (target == net.bichal.mods.tessera.compress.CompressionPipeline.Target.BC1
                 || target == net.bichal.mods.tessera.compress.CompressionPipeline.Target.BC7);
+    }
+
+    private static volatile Boolean intel;
+
+    /**
+     * Whether the GPU is an Intel one. Their drivers are slow at the small compressed sub-image uploads
+     * animated atlases need every frame change (the render thread stalls in the driver while the GPU sits
+     * idle), so animated atlases stay RGBA8888 there unless {@code -Dtessera.compressAnimated=true}.
+     * Not cached until a GL context answers.
+     */
+    private static boolean integratedIntel() {
+        Boolean known = intel;
+        if (known != null) {
+            return known;
+        }
+        try {
+            String vendor = String.valueOf(org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_VENDOR));
+            String renderer = String.valueOf(org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER));
+            boolean result = vendor.toLowerCase(java.util.Locale.ROOT).contains("intel")
+                    && !renderer.toLowerCase(java.util.Locale.ROOT).contains("arc");
+            intel = result;
+            if (result) {
+                org.slf4j.LoggerFactory.getLogger("Tessera").info(
+                        "Intel integrated GPU ({}): animated atlases stay uncompressed to avoid driver stalls; "
+                                + "-Dtessera.compressAnimated=true overrides", renderer);
+            }
+            return result;
+        } catch (Throwable noContext) {
+            return false;
+        }
     }
 
     /** Whether any sprite of the atlas is animated. */
