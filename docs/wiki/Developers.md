@@ -48,6 +48,14 @@ mkdir -p natives/windows/x86_64 && cp build-native/windows/Release/tessera_bridg
 JAVA_HOME=<path to a JDK> ./native/build-linux.sh
 ```
 
+Native test (bc7enc with its SIMD loops against bc7enc without them):
+
+```bash
+cmake -S native -B build-native/test -DTESSERA_BUILD_TESTS=ON
+cmake --build build-native/test --target bc7enc_simd_test
+ctest --test-dir build-native/test
+```
+
 The binaries are not committed. CI builds them from `native/` on every platform's runner and bundles them into the
 released jars. Locally, a build without them uses the Java encoder.
 
@@ -60,6 +68,11 @@ released jars. Locally, a build without them uses the Java encoder.
 ./gradlew :1.21.1:selftest -PselftestFormats=astc            # ASTC through the native encoder
 ./gradlew :1.21.1:selftest -PselftestFormats=astc -PselftestCompat=true   # ASTC through the Java encoder
 ```
+
+### Near-duplicate sprites
+
+`-Dtessera.reportDuplicates=true` logs how many sprites of each atlas look nearly the same as another one, within
+`dedupSimilarityThreshold`. It is a report for pack authors; nothing is merged.
 
 ### Releases and descriptions
 
@@ -74,6 +87,12 @@ native/
   CMakeLists.txt        # JNI library build
   build-linux.sh        # Linux x86_64 + aarch64 build in Docker
   astc_bridge.*         # the astc-encoder glue
+  atlas_kernel.*        # sprite digest, atlas assembly, mip chain, alpha bleed
+  frame_kernel.*        # animation frames, blended steps included
+  bc1_punch_through.*   # BC1 with one-bit alpha
+  bc7enc_simd.h         # SSE2 loops for bc7enc (called through vendor/patches/)
+  parallel.h            # splits one image over the cores
+  test/                 # native tests (-DTESSERA_BUILD_TESTS=ON)
   bc7f_bridge.*         # the bc7f (basis_universal) glue
   vendor/bc7enc_rdo/    # tessera_bridge.cpp (upstream sources are fetched, not committed)
   vendor/astcenc/       # ARM's astc-encoder (fetched)

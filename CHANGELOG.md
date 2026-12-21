@@ -7,6 +7,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Added
 
+- `-Dtessera.reportDuplicates=true`: logs how many sprites of each atlas are near-duplicates of another one (see
+  Changed).
+- Native test `bc7enc_simd_test` (`-DTESSERA_BUILD_TESTS=ON`): bc7enc with its SIMD loops against bc7enc without them.
 - `vramBudgetAuto` (off by default): takes the VRAM budget from the GPU, three quarters of its dedicated VRAM (NVIDIA)
   or of the free VRAM at startup (AMD), and the configured `vramBudgetTargetMb` where the driver does not say. F3 shows
   the VRAM Tessera uses against the budget and where the budget comes from.
@@ -92,6 +95,35 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Changed
 
+- Less work on the render thread and less memory while atlases are compressed. Self-test, 1.21.1, vanilla textures, 4
+  cores with software OpenGL, median of three launches: what Tessera takes from the render thread over the first
+  resource load goes from 257 to 61 ms, and from 338 to 60 ms with the atlases in the disk cache. With a 128x pack of
+  the block textures: an animation tick from about 9 ms to under 1 ms, the frame precode from 18.4 s to about 5 s, and
+  the game's peak memory from 3.9 to 2.2 GB. The encoded blocks are the same, bit for bit. In detail:
+  - Every distinct 4x4 block of an image is encoded once per thread and copied for its repeats (four in five blocks of
+    a vanilla atlas are one), threads take block rows as they get free instead of a fixed share each, and bc7enc is
+    skipped for a block bc7f already encoded exactly. bc7enc's three hottest loops have SSE2 versions
+    (`native/bc7enc_simd.h`, called through a small patch). BC7 encodes take a half to a seventh of the time.
+  - The work around the encoders moved to the native bridge (ABI 4): the atlas fingerprint and assembly, read straight
+    from the sprites' own memory; the mip chain, built in place after the base level; the alpha bleed, done on each
+    block as it is read; BC1's one-bit alpha; and the animation frames. It runs once per reload, before the JIT has
+    compiled the Java versions, which took 200 ms for the mip levels of a 1024x1024 atlas that native code does in 2.
+    The Java versions stay as the fallback, and tests compare both.
+  - The assembled atlas and its mip levels live in one allocation, freed as soon as the atlas is encoded. They used to
+    take three, which only a garbage collection gave back.
+  - Up to 1.21.10, the pixels of a blended animation frame are no longer built. The game blended every pixel of every
+    interpolated sprite each tick, and Tessera hashed the result to find its blocks; now they are found by frame and
+    progress before that work starts, as on 1.21.11+.
+  - Animation frames are built and encoded a few megabytes at a time. All of them used to be in memory at once: 0.6 GB
+    for a 128x pack. Where every blended step would take more than 32 MB encoded, a transition is blended in fewer
+    steps (128 down to 8) until they fit; vanilla's textures and packs up to 32x keep them all.
+  - Up to 1.21.10, animations hold their current frame while the frames are being precoded, as on 1.21.11+.
+  - The native bridge and the disk cache's codec are loaded on a background thread while the game starts. Loading zstd
+    alone held the render thread for about 0.1 s on the first atlas served from the cache.
+  - The count of near-duplicate sprites, which compared every pair of sprites on the render thread only to log a line,
+    is off unless `-Dtessera.reportDuplicates=true`. `dedupSimilarityThreshold` only affects that report, so it is no
+    longer part of the cache key and changing it no longer reloads resources.
+  - The first launch after updating encodes every atlas again: the fingerprint is another one.
 - Needs Celeris 0.3.2 or newer. 0.3.1.1 was built with JNI names Java cannot link, so its native zstd never loaded:
   the disk cache fell back to deflate, could not read entries written with zstd and encoded those atlases again.
   0.3.2 also lets the atlas work share Celeris's workers with other mods' runs instead of doing it alone.
@@ -208,6 +240,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- Uploading one atlas again no longer drops the encoded animation frames of all the others, nor a precode still running
+  for them.
+- Running out of memory while animation frames are precoded no longer leaves the animations of 1.21.11+ frozen.
+- The unpacked native library is reused only if its bytes are the ones in the jar. Only its size was compared, and the
+  temporary directory may be shared with other users.
 - Severe FPS drops on Intel integrated GPUs (Intel UHD) with `compressAnimatedAtlases` on: their drivers stall on the
   small compressed uploads each animation frame needs, leaving the GPU idle. Animated atlases now stay RGBA8888 on Intel
   GPUs (Arc excluded); `-Dtessera.compressAnimated=true` turns them back on.

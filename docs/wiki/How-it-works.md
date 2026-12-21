@@ -4,9 +4,13 @@
   allows, including atlases that hold animated textures, such as the block atlas with water, lava and fire:
   - Each animation frame is **precoded**: when the atlas is compressed, every frame of every animated texture, and
     every blended step of the interpolated ones (prismarine, magma, sculk, command blocks...), is encoded once in the
-    background, all of a mip level's frames in one call to the native encoder. From then on a frame change is a small
-    upload of blocks already encoded. Only the smallest mip levels, where a sprite is a couple of texels and shares
-    4x4 blocks with its neighbours, are re-encoded on the render thread, and only when a new frame starts.
+    background, a few megabytes of frames at a time. From then on a frame change is a small upload of blocks already
+    encoded. Up to 1.21.10, where the game blends these textures pixel by pixel on the CPU every tick, that work is
+    skipped too. Only the smallest mip levels, where a sprite is a couple of texels and shares 4x4 blocks with its
+    neighbours, are re-encoded when a new frame starts, on a background thread.
+  - Blended steps take memory: about 2 MB for vanilla's textures, but 156 MB for a 128x pack. Where they would take more
+    than 32 MB (as BC7), each transition is blended in fewer steps, from 128 down to 8, until they fit. Vanilla's
+    textures and packs up to 32x keep every step.
   - Frames are written per 4x4 block, so atlases with animations use BC1 or BC7; on GPUs with only ASTC they stay
     RGBA8888.
   - With [Kerria](https://modrinth.com/mod/kerria-opt) installed, atlases with animated textures stay RGBA8888, since
@@ -31,7 +35,12 @@
   (`GL_EXT_texture_compression_s3tc`, `GL_ARB_texture_compression_bptc`, `GL_KHR_texture_compression_astc_ldr`), and
   after uploading checks that the driver took the format; if not, the atlas stays as vanilla uploaded it.
 - Encoding runs on a background thread; only the GPU upload happens on the render thread.
-- Fully transparent texels are colour-bled before encoding, so cutout and GUI textures get no fringes.
+- Fully transparent texels are colour-bled as they are encoded, so cutout and GUI textures get no fringes.
+- Most of an atlas repeats itself: four in five 4x4 blocks of vanilla's are a copy of another one (empty space, flat
+  colours). Each thread remembers the blocks it has encoded and copies the result for a repeat.
+- The work around the encoders (reading the sprites, assembling the atlas, its mip levels, the animation frames) is in
+  the native library as well. It runs once per resource reload, before Java has compiled the same loops, and takes
+  Java tens of times longer then. Where the library is not available the Java versions do it, with the same result.
 - A content-addressed disk cache (`tessera-cache/`, size-capped, least-recently-used eviction) skips re-encoding
   unchanged atlases. Entries are stored compressed with Celeris (zstd), typically at about a tenth of their size.
   An atlas is keyed by a digest of its layout and sprite pixels: the whole encoded mip chain is one file, so a launch
