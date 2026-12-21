@@ -23,7 +23,6 @@ public class EnUsLanguageProvider extends LanguageProvider {
         // Categories (Title, Tooltip and Submenu buttons)
         addConfigCategory("compression", "Compression", "Configure BC7 native compression behavior and animation freezing.", "Compression Settings");
         addConfigCategory("animations", "Animations", "How much memory animated textures may use, and where their frames are kept.", "Animation Settings");
-        addConfigCategory("deduplication", "Deduplication", "Configure perceptual hashing and near-duplicate sprite merging.", "Deduplication Settings");
         addConfigCategory("vramBudget", "VRAM Budget", "How much VRAM Tessera may use for compressed atlases and the animation frame bank.", "VRAM Budget Settings");
         addConfigCategory("cache", "Cache", "Configure disk cache location for compiled BC7 texture blocks.", "Cache Settings");
         addConfigCategory("debug", "Debug", "Configure debug overlay display and extended information on the F3 screen.", "Debug Settings");
@@ -51,10 +50,6 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "Memory the blended steps of an atlas's animated textures may take. Vanilla's textures keep every step at any value. High-resolution packs blend in fewer steps to stay within it: a 128x pack needs about 100 to keep them all. More takes that much more RAM and a longer first launch.");
         addConfigOption("animationFramesInVram", "Animation Frames in VRAM (Experimental)",
                 "EXPERIMENTAL: keeps animation frames in video memory and copies them on the GPU instead of uploading them every tick. Needs OpenGL 4.3 (not available on macOS) and up to 64 MB of VRAM per atlas, or twice the animation memory if that is more. Whether it is faster depends on the driver.");
-
-        // Deduplication Options
-        addConfigOption("dedupSimilarityThreshold", "Deduplication Similarity Threshold",
-                "Hamming distance (0-64) for 64-bit pHash fingerprints. Lower values are stricter when merging duplicate sprites.");
 
         // VRAM Budget Options
         addConfigOption("vramBudgetTargetMb", "VRAM Budget (MB)",

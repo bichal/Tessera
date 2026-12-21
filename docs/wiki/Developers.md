@@ -69,11 +69,6 @@ released jars. Locally, a build without them uses the Java encoder.
 ./gradlew :1.21.1:selftest -PselftestFormats=astc -PselftestCompat=true   # ASTC through the Java encoder
 ```
 
-### Near-duplicate sprites
-
-`-Dtessera.reportDuplicates=true` logs how many sprites of each atlas look nearly the same as another one, within
-`dedupSimilarityThreshold`. It is a report for pack authors; nothing is merged.
-
 ### Releases and descriptions
 
 This README is also the description on Modrinth and CurseForge (everything outside `publish:off` blocks). Changelogs

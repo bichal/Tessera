@@ -10,7 +10,6 @@ public final class Config {
     public static final ModConfigSpec SPEC;
 
     public static final Setting<Integer> COMPRESSION_QUALITY;
-    public static final Setting<Integer> DEDUP_SIMILARITY_THRESHOLD;
     public static final Setting<Integer> VRAM_BUDGET_TARGET_MB;
     public static final Setting<Boolean> VRAM_BUDGET_AUTO;
     public static final Setting<String> CACHE_DIRECTORY;
@@ -41,8 +40,6 @@ public final class Config {
                 "Memory in megabytes the blended steps of an atlas's animated textures may take. Vanilla's textures need about 2 and keep every step at any value. High-resolution packs blend in fewer steps to stay within it: a 128x pack needs about 100 to keep them all. More takes that much more RAM and a longer first launch.");
         ANIMATION_FRAMES_IN_VRAM = FabricConfig.bool("animations.animationFramesInVram", false,
                 "EXPERIMENTAL. Keeps the animation frames drawn in VRAM and copies them on the GPU instead of uploading them every tick (OpenGL 4.3; not on macOS). Takes up to 64 MB of VRAM per atlas, or twice animationMemoryMb if that is more. Whether it is faster depends on the driver. Always on with gpuCompression.");
-        DEDUP_SIMILARITY_THRESHOLD = FabricConfig.integer("deduplication.dedupSimilarityThreshold", 6, 0, 64,
-                "Maximum Hamming distance, 0 to 64, between two 64-bit pHash fingerprints for sprites to count as duplicates.");
         VRAM_BUDGET_TARGET_MB = FabricConfig.integer("vramBudget.vramBudgetTargetMb", 2048, 256, 16384,
                 "VRAM in megabytes Tessera may use for compressed atlases and the animation frame bank. The frame bank only grows within it; an atlas is still compressed above it (vanilla RGBA would take more), with a warning.");
         VRAM_BUDGET_AUTO = FabricConfig.bool("vramBudget.vramBudgetAuto", false,
@@ -141,18 +138,6 @@ public final class Config {
 
         builder.pop();
 
-        builder.push("deduplication");
-
-        DEDUP_SIMILARITY_THRESHOLD = wrap(builder
-                .comment(
-                        "Maximum Hamming distance, 0 to 64, between two 64-bit pHash fingerprints for two sprites",
-                        "to be treated as duplicates. Lower is stricter."
-                )
-                .translation("tessera.configuration.dedupSimilarityThreshold")
-                .defineInRange("dedupSimilarityThreshold", 6, 0, 64));
-
-        builder.pop();
-
         builder.push("vramBudget");
 
         VRAM_BUDGET_TARGET_MB = wrap(builder
@@ -201,7 +186,7 @@ public final class Config {
 
     /**
      * The settings that only take effect when atlases are compressed again (a resource reload):
-     * everything but the debug overlay and the near-duplicate report's threshold. A change of any of them reloads resources.
+     * everything but the debug overlay. A change of any of them reloads resources.
      */
     public record ReloadSensitiveSnapshot(String cacheDirectory, int compressionQuality, boolean disableNativeCompression,
                                           boolean compressAnimatedAtlases, boolean gpuCompression,

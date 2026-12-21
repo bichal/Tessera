@@ -18,8 +18,6 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
     is twice `animationMemoryMb` when that is more than 64 MB.
 - The disk cache keeps the encoded animation frames too, under a digest of the images and timings they come from. Every
   launch after the first reads them (about 20 ms for vanilla's, 0.1 s for a 128x pack's) instead of encoding them again.
-- `-Dtessera.reportDuplicates=true`: logs how many sprites of each atlas are near-duplicates of another one (see
-  Changed).
 - Native test `bc7enc_simd_test` (`-DTESSERA_BUILD_TESTS=ON`): bc7enc with its SIMD loops against bc7enc without them.
 - `vramBudgetAuto` (off by default): takes the VRAM budget from the GPU, three quarters of its dedicated VRAM (NVIDIA)
   or of the free VRAM at startup (AMD), and the configured `vramBudgetTargetMb` where the driver does not say. F3 shows
@@ -131,9 +129,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   - Up to 1.21.10, animations hold their current frame while the frames are being precoded, as on 1.21.11+.
   - The native bridge and the disk cache's codec are loaded on a background thread while the game starts. Loading zstd
     alone held the render thread for about 0.1 s on the first atlas served from the cache.
-  - The count of near-duplicate sprites, which compared every pair of sprites on the render thread only to log a line,
-    is off unless `-Dtessera.reportDuplicates=true`. `dedupSimilarityThreshold` only affects that report, so it is no
-    longer part of the cache key and changing it no longer reloads resources.
+  - Tessera no longer counts near-duplicate sprites (see Removed), which compared every pair of sprites on the render
+    thread.
   - The first launch after updating encodes every atlas again: the fingerprint is another one.
 - Needs Celeris 0.3.2 or newer. 0.3.1.1 was built with JNI names Java cannot link, so its native zstd never loaded:
   the disk cache fell back to deflate, could not read entries written with zstd and encoded those atlases again.
@@ -246,6 +243,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Removed
 
+- The `dedupSimilarityThreshold` setting and the near-duplicate count behind it. It never merged any sprite: all it
+  changed was a line in the log. Settings files that still have it are read as before.
 - The committed binaries under `natives/` (linux-x86_64, linux-aarch64, windows-x86_64). The aarch64 and Windows
   libraries will be built by CI again; the Java encoder is used until a release includes them.
 

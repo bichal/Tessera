@@ -1,8 +1,8 @@
 package net.bichal.mods.tessera.compress.backend;
 
 import net.bichal.mods.tessera.atlas.AtlasFormats;
+import net.bichal.mods.tessera.atlas.BoxFilter;
 import net.bichal.mods.tessera.atlas.MipChainBuilder;
-import net.bichal.mods.tessera.atlas.SpriteFamilyAnalyzer;
 import net.bichal.mods.tessera.compress.software.TransparentTexelBleed;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +42,7 @@ class AtlasKernelTest {
         for (int[] size : SIZES) {
             byte[] base = pixels(size[0], size[1], 1);
             for (int maxLevel : new int[]{1, 4, 12}) {
-                var expected = SpriteFamilyAnalyzer.buildMipChain(base, size[0], size[1], maxLevel);
+                var expected = BoxFilter.buildMipChain(base, size[0], size[1], maxLevel);
                 ByteBuffer chain = ByteBuffer.allocateDirect((int) MipChainBuilder.chainBytes(size[0], size[1], maxLevel));
                 chain.put(0, base);
                 List<MipChainBuilder.MipLevel> levels = MipChainBuilder.build(chain, size[0], size[1], maxLevel);
@@ -63,7 +63,7 @@ class AtlasKernelTest {
         byte[] base = pixels(16, 16, 2);
         List<MipChainBuilder.MipLevel> levels = MipChainBuilder.build(direct(base), 16, 16, 2);
         assertEquals(3, levels.size());
-        assertArrayEquals(SpriteFamilyAnalyzer.buildMipChain(base, 16, 16, 2).get(2).pixels(), bytes(levels.get(2).rgba8()));
+        assertArrayEquals(BoxFilter.buildMipChain(base, 16, 16, 2).get(2).pixels(), bytes(levels.get(2).rgba8()));
     }
 
     @Test

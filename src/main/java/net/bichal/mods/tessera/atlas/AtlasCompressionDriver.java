@@ -102,7 +102,6 @@ public final class AtlasCompressionDriver {
      * ({@code TextureAtlasSprite.getX()/getY()}): in the native bridge, in memory of its own with room for
      * the mip chain, or in Java without it.
      *
-     * @param label       for logging only
      * @param regions     every sprite placed in this atlas by its own stitch pass
      * @param atlasWidth  the atlas's own packed width (from {@code Preparations.width()})
      * @param atlasHeight the atlas's own packed height (from {@code Preparations.height()})
@@ -111,7 +110,7 @@ public final class AtlasCompressionDriver {
      * compression is disabled and the caller should fall back to an uncompressed upload
      */
     public static AssembledAtlas assembleAtlasBuffer(
-            String label, Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight, int mipLevel
+            Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight, int mipLevel
     ) {
 
         // Mirrors compress(): with native compression disabled the atlas stays vanilla, so there
@@ -125,9 +124,6 @@ public final class AtlasCompressionDriver {
         AssembledAtlas atlas = assembleNative(sprites, atlasWidth, atlasHeight, mipLevel);
         if (atlas == null) {
             atlas = new AssembledAtlas(ByteBuffer.wrap(assembleInJava(sprites, atlasWidth, atlasHeight)), 0L);
-        }
-        if (REPORT_DUPLICATES) {
-            reportDuplicates(label, sprites, atlas.pixels(), atlasWidth, atlasHeight);
         }
         return atlas;
     }
@@ -199,30 +195,6 @@ public final class AtlasCompressionDriver {
             }
         });
         return atlas;
-    }
-
-    /**
-     * {@code -Dtessera.reportDuplicates=true}: logs how many sprites of each atlas are perceptual
-     * near-duplicates of another one, within {@code dedupSimilarityThreshold}. A diagnostic for pack
-     * authors: nothing else depends on it, and comparing every pair takes a while in a large modpack.
-     */
-    private static final boolean REPORT_DUPLICATES = Boolean.getBoolean("tessera.reportDuplicates");
-
-    private static void reportDuplicates(String label, TextureAtlasSprite[] sprites, ByteBuffer pixels,
-                                         int atlasWidth, int atlasHeight) {
-        byte[] atlas = new byte[atlasWidth * atlasHeight * 4];
-        pixels.get(0, atlas);
-        long[] fingerprints = new long[sprites.length];
-        ParallelWork.forEach(sprites.length, i -> {
-            int padding = TesseraCompat.padding(sprites[i]);
-            fingerprints[i] = SpriteFamilyAnalyzer.fingerprint(atlas,
-                    (sprites[i].getY() * atlasWidth + sprites[i].getX()) * 4,
-                    sprites[i].contents().width() + 2 * padding, sprites[i].contents().height() + 2 * padding, atlasWidth);
-        });
-        int families = SpriteFamilyAnalyzer.groupBySimilarity(
-                fingerprints, new boolean[sprites.length], Config.get(Config.DEDUP_SIMILARITY_THRESHOLD)).size();
-        LOGGER.info("{} of {} sprites in the {} atlas are perceptual near-duplicates of another sprite in this atlas.",
-                sprites.length - families, sprites.length, label);
     }
 
     /**

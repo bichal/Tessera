@@ -23,7 +23,6 @@ public class EsEsLanguageProvider extends LanguageProvider {
         // Categorías (Título, Tooltip y Botones de submenú)
         addConfigCategory("compression", "Compresión", "Ajustes de compresión nativa BC7 y congelación de animaciones.", "Ajustes de Compresión");
         addConfigCategory("animations", "Animaciones", "Cuánta memoria pueden usar las texturas animadas y dónde se guardan sus frames.", "Ajustes de Animaciones");
-        addConfigCategory("deduplication", "Desduplicación", "Ajustes de hashing perceptual y fusión de sprites duplicados.", "Ajustes de Desduplicación");
         addConfigCategory("vramBudget", "Límite de VRAM", "Cuánta VRAM puede usar Tessera para los atlas comprimidos y el banco de frames de animación.", "Ajustes de Límite de VRAM");
         addConfigCategory("cache", "Caché", "Ajustes de la ubicación del almacenamiento en disco.", "Ajustes de Caché");
         addConfigCategory("debug", "Depuración", "Ajustes de visualización e información avanzada en la pantalla F3.", "Ajustes de Depuración");
@@ -51,10 +50,6 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "Memoria que pueden ocupar los pasos de mezcla de las texturas animadas de un atlas. Las texturas vanilla conservan todos los pasos con cualquier valor. Los paquetes de alta resolución se mezclan en menos pasos para no pasarse: uno de 128x necesita unos 100 para conservarlos todos. Un valor mayor gasta esa RAM de más y alarga el primer arranque.");
         addConfigOption("animationFramesInVram", "Frames de Animación en VRAM (Experimental)",
                 "EXPERIMENTAL: guarda los frames de las animaciones en la memoria de vídeo y los copia en la GPU en vez de subirlos en cada tick. Necesita OpenGL 4.3 (no disponible en macOS) y hasta 64 MB de VRAM por atlas, o el doble de la memoria de animaciones si es más. Que sea más rápido depende del driver.");
-
-        // Opciones de Desduplicación
-        addConfigOption("dedupSimilarityThreshold", "Umbral de Similitud",
-                "Distancia Hamming (0-64) para huellas pHash de 64 bits. Valores más bajos son más estrictos al fusionar sprites duplicados.");
 
         // Opciones de Límite de VRAM
         addConfigOption("vramBudgetTargetMb", "Límite de VRAM (MB)",

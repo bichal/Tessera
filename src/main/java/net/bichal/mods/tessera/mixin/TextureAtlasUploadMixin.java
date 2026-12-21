@@ -207,7 +207,7 @@ public abstract class TextureAtlasUploadMixin {
         if (stored != null && retainFrom <= mipLevel) {
             // From the cache, but the deep levels' RGBA (for per-block frame patches) is rebuilt.
             AtlasCompressionDriver.AssembledAtlas atlasPixels = AtlasCompressionDriver.assembleAtlasBuffer(
-                    atlasName, sprites, width, height, mipLevel);
+                    sprites, width, height, mipLevel);
             if (atlasPixels == null) {
                 return;
             }
@@ -222,7 +222,7 @@ public abstract class TextureAtlasUploadMixin {
             job = CompletableFuture.completedFuture(stored);
         } else {
             AtlasCompressionDriver.AssembledAtlas atlasPixels = AtlasCompressionDriver.assembleAtlasBuffer(
-                    atlasName, sprites, width, height, mipLevel);
+                    sprites, width, height, mipLevel);
             if (atlasPixels == null) {
                 return;
             }

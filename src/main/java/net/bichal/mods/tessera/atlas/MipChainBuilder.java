@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * Builds the RGBA8 mip chain for an atlas with a 2x2 box filter. Level 0 is the input buffer itself.
  * In a direct buffer with room for the whole chain (see {@link #chainBytes}) the native bridge writes
- * the deeper levels right after it; otherwise {@link SpriteFamilyAnalyzer#buildMipChain} makes them, as
+ * the deeper levels right after it; otherwise {@link BoxFilter#buildMipChain} makes them, as
  * new heap buffers with the same texels.
  */
 public final class MipChainBuilder {
@@ -28,11 +28,11 @@ public final class MipChainBuilder {
         }
 
         byte[] basePixels = toByteArray(baseRgba8, baseWidth, baseHeight);
-        List<SpriteFamilyAnalyzer.DownsampleResult> chain =
-                SpriteFamilyAnalyzer.buildMipChain(basePixels, baseWidth, baseHeight, maxLevel);
+        List<BoxFilter.DownsampleResult> chain =
+                BoxFilter.buildMipChain(basePixels, baseWidth, baseHeight, maxLevel);
 
         List<MipLevel> levels = new ArrayList<>(chain.size());
-        for (SpriteFamilyAnalyzer.DownsampleResult level : chain) {
+        for (BoxFilter.DownsampleResult level : chain) {
             levels.add(new MipLevel(level.width(), level.height(), ByteBuffer.wrap(level.pixels())));
         }
         return levels;
