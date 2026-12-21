@@ -269,14 +269,28 @@ public final class AtlasCache {
         }
     }
 
+    /** One level to store: its size, and its bytes in as many pieces as they come in. */
+    public record ChainPart(int width, int height, java.util.List<ByteBuffer> pieces) {
+    }
+
     /** Stores a whole mip chain under an atlas fingerprint (all levels in one file). */
     public void writeChain(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainLevel> levels) throws IOException {
+        writeParts(key, format, qualityPreset, levels.stream()
+                .map(level -> new ChainPart(level.width(), level.height(), java.util.List.of(level.blocks()))).toList());
+    }
+
+    /** {@link #writeChain} of levels in pieces; {@link #readChain} gives each level back whole. */
+    public void writeParts(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainPart> levels) throws IOException {
         Files.createDirectories(cacheDirectory);
         long total = 0;
-        java.util.List<ByteBuffer> blocks = new java.util.ArrayList<>(levels.size());
-        for (ChainLevel level : levels) {
-            blocks.add(level.blocks().duplicate());
-            total += level.blocks().remaining();
+        java.util.List<ByteBuffer> blocks = new java.util.ArrayList<>();
+        int[] lengths = new int[levels.size()];
+        for (int i = 0; i < lengths.length; i++) {
+            for (ByteBuffer piece : levels.get(i).pieces()) {
+                blocks.add(piece.duplicate());
+                lengths[i] = Math.addExact(lengths[i], piece.remaining());
+            }
+            total += lengths[i];
         }
         int payloadLength = Math.toIntExact(total);
         ByteBuffer packed = CacheCodec.compress(blocks, payloadLength);
@@ -291,10 +305,10 @@ public final class AtlasCache {
         header.putInt(payloadLength);
         header.putInt(packed != null ? packed.remaining() : payloadLength);
         header.putInt(packed != null ? PAYLOAD_CELERIS : PAYLOAD_RAW);
-        for (ChainLevel level : levels) {
-            header.putInt(level.width());
-            header.putInt(level.height());
-            header.putInt(level.blocks().remaining());
+        for (int i = 0; i < lengths.length; i++) {
+            header.putInt(levels.get(i).width());
+            header.putInt(levels.get(i).height());
+            header.putInt(lengths[i]);
         }
         parts.add(0, header.flip());
 
@@ -302,8 +316,12 @@ public final class AtlasCache {
         try {
             try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
                 ByteBuffer[] sources = parts.toArray(new ByteBuffer[0]);
-                while (parts.get(parts.size() - 1).hasRemaining()) { // written in order: the last one ends it
-                    channel.write(sources);
+                // A gathering write takes a limited number of buffers at a time, in order.
+                for (int first = 0; first < sources.length; ) {
+                    channel.write(sources, first, Math.min(sources.length - first, 1024));
+                    while (first < sources.length && !sources[first].hasRemaining()) {
+                        first++;
+                    }
                 }
             }
             Files.move(tempFile, fileFor(key, format), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

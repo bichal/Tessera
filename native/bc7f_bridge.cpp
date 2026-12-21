@@ -54,4 +54,69 @@ uint32_t BlockError(const uint8_t* block, const uint8_t* rgba_block) {
     return calc_sse(block, pixels);
 }
 
+namespace {
+
+/// How much less the colour of a hidden texel (alpha 0) counts than a visible one's.
+constexpr uint32_t kHiddenWeight = 4;
+
+struct Score {
+    uint32_t error;       ///< squared RGBA error, times kHiddenWeight for what is seen
+    uint32_t alpha_lost;  ///< opaque texels that do not decode to 255, transparent ones that do not to 0
+};
+
+/// False when the bits are not a valid block.
+bool Measure(const uint8_t* block, const uint8_t* rgba_block, Score& score) {
+    basist::color_rgba decoded[16];
+    if (!basist::bc7u::unpack_bc7(block, decoded)) {
+        return false;
+    }
+    score = {0, 0};
+    for (int i = 0; i < 16; i++) {
+        const uint8_t alpha = rgba_block[i * 4 + 3];
+        for (int c = 0; c < 4; c++) {
+            const int d = static_cast<int>(decoded[i][c]) - rgba_block[i * 4 + c];
+            score.error += static_cast<uint32_t>(d * d) * (alpha == 0 && c < 3 ? 1u : kHiddenWeight);
+        }
+        score.alpha_lost += (alpha == 255 || alpha == 0) && decoded[i][3] != alpha;
+    }
+    return true;
+}
+
+}  // namespace
+
+uint32_t VisibleError(const uint8_t* block, const uint8_t* rgba_block) {
+    Init();
+    Score score;
+    return Measure(block, rgba_block, score) ? score.error : UINT32_MAX;
+}
+
+void RefineBlock(uint8_t* block, const uint8_t* rgba_block) {
+    Init();
+    Score best;
+    if (block[0] == 0 || !Measure(block, rgba_block, best)) {
+        return;
+    }
+    int mode = 0;
+    while ((block[0] >> mode & 1) == 0) {
+        mode++;
+    }
+    // Every pass that changes something lowers the error; the limit only bounds the time of odd blocks.
+    constexpr int kMaxPasses = 8;
+    bool improved = true;
+    for (int pass = 0; improved && best.error != 0 && pass < kMaxPasses; pass++) {
+        improved = false;
+        for (int bit = mode + 1; bit < 128; bit++) {
+            const uint8_t mask = static_cast<uint8_t>(1u << (bit & 7));
+            block[bit >> 3] ^= mask;
+            Score score;
+            if (Measure(block, rgba_block, score) && score.error < best.error && score.alpha_lost <= best.alpha_lost) {
+                best = score;
+                improved = true;
+            } else {
+                block[bit >> 3] ^= mask;
+            }
+        }
+    }
+}
+
 }  // namespace tessera_bc7f

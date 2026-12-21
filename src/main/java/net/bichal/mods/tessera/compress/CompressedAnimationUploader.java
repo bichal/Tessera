@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.atlas.MipChainBuilder;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AnimationFrames.FramePixels;
@@ -17,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.lwjgl.opengl.GL13;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -269,7 +271,7 @@ public final class CompressedAnimationUploader {
         while (maxLevel < maxUploadedLevel && deepLevels.containsKey(maxLevel + 1)) {
             maxLevel++;
         }
-        GpuFrameBank bank = Config.get(Config.GPU_COMPRESSION)
+        GpuFrameBank bank = Config.get(Config.GPU_COMPRESSION) || Config.get(Config.ANIMATION_FRAMES_IN_VRAM)
                 ? GpuFrameBank.create(atlas.location().toString(), target) : null;
         AtlasState state = new AtlasState(glId, target, maxLevel, alignedLevel, deepLevels, spritesByState,
                 deepSources(atlas, alignedLevel, maxLevel), bank, new DeepBatch(), new IdentityHashMap<>(),
@@ -343,12 +345,18 @@ public final class CompressedAnimationUploader {
         int levels = state.alignedLevel();
         Map<SpriteContents, Object> stateBySprite = new IdentityHashMap<>();
         state.spritesByState().forEach((animation, sprite) -> stateBySprite.put(sprite.contents(), animation));
-        List<AnimationPrecoder.Sprite> sprites = new ArrayList<>();
+        List<TextureAtlasSprite> animated = new ArrayList<>();
         for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
-            SpriteContents contents = sprite.contents();
-            if (!TesseraCompat.isAnimated(contents)) {
-                continue;
+            if (TesseraCompat.isAnimated(sprite.contents())) {
+                animated.add(sprite);
             }
+        }
+        // By name: the atlas's map lists them in another order each time the game starts, and the frames'
+        // cache entry is found by their order too.
+        animated.sort(java.util.Comparator.comparing(sprite -> sprite.contents().name().toString()));
+        List<AnimationPrecoder.Sprite> sprites = new ArrayList<>(animated.size());
+        for (TextureAtlasSprite sprite : animated) {
+            SpriteContents contents = sprite.contents();
             NativeImage[] images = contents.byMipLevel;
             int frameLevels = Math.min(levels, images.length - 1);
             Object animation = stateBySprite.get(contents);
@@ -368,10 +376,11 @@ public final class CompressedAnimationUploader {
         long readMillis = (System.nanoTime() - readStart) / 1_000_000;
         CompressionPipeline.Target target = state.target();
         int quality = Config.get(Config.COMPRESSION_QUALITY);
-        int maxSteps = state.precode().maxSteps = AnimationPrecoder.maxSteps(sprites);
+        int memory = Config.get(Config.ANIMATION_MEMORY_MB);
+        int maxSteps = state.precode().maxSteps = AnimationPrecoder.maxSteps(sprites, target, (long) memory << 20);
         if (maxSteps < Integer.MAX_VALUE) {
-            LOGGER.info("Blended animation frames would take more than {} MB: at most {} steps between two frames.",
-                    AnimationPrecoder.MAX_BLEND_BLOCKS * target.bytesPerBlock() >> 20, maxSteps);
+            LOGGER.info("Blended animation frames would take more than {} MB (animationMemoryMb): at most {} steps"
+                    + " between two frames.", memory, maxSteps);
         }
         PENDING_UPGRADES.incrementAndGet();
         state.precode().running = true;
@@ -379,14 +388,21 @@ public final class CompressedAnimationUploader {
             WORKER.execute(() -> {
                 try {
                     long start = System.nanoTime();
-                    AnimationPrecoder.Result result = AnimationPrecoder.encode(sprites, target, quality, maxSteps);
+                    String key = AnimationPrecoder.cacheKey(sprites, quality, maxSteps);
+                    AnimationPrecoder.Result stored = loadFrames(key, sprites, target, quality, maxSteps);
+                    AnimationPrecoder.Result result = stored != null ? stored
+                            : AnimationPrecoder.encode(sprites, target, quality, maxSteps);
                     LOGGER.info("Precoded {} animation frames and {} blended frames ({} mip level(s)): {} ms copying"
-                                    + " sprite images on the render thread, {} ms building and encoding in the background.",
-                            result.stills(), result.blends(), levels + 1, readMillis, (System.nanoTime() - start) / 1_000_000);
+                                    + " sprite images on the render thread, {} ms {} in the background.",
+                            result.stills(), result.blends(), levels + 1, readMillis, (System.nanoTime() - start) / 1_000_000,
+                            stored != null ? "reading them from the disk cache" : "building and encoding");
                     handOff(() -> {
                         finishPrecode(state);
                         result.frames().forEach((owner, frames) -> addPrecoded(state, (SpriteContents) owner, frames));
                     });
+                    if (stored == null) {
+                        storeFrames(key, result, target, quality); // the animations already have them
+                    }
                 } catch (Throwable t) { // running out of memory included: the animations must move again
                     LOGGER.warn("Precoding animation frames failed; they are encoded when first shown", t);
                     handOff(() -> finishPrecode(state));
@@ -397,6 +413,25 @@ public final class CompressedAnimationUploader {
         } catch (RejectedExecutionException e) {
             state.precode().running = false;
             PENDING_UPGRADES.decrementAndGet();
+        }
+    }
+
+    private static AnimationPrecoder.Result loadFrames(String key, List<AnimationPrecoder.Sprite> sprites,
+                                                       CompressionPipeline.Target target, int quality, int maxSteps) {
+        try {
+            return AnimationPrecoder.load(AtlasCompressionDriver.cache(), key, sprites, target, quality, maxSteps);
+        } catch (IOException | RuntimeException e) {
+            LOGGER.debug("Ignoring unreadable animation frames {}", key, e);
+            return null;
+        }
+    }
+
+    private static void storeFrames(String key, AnimationPrecoder.Result result, CompressionPipeline.Target target,
+                                    int quality) {
+        try {
+            AnimationPrecoder.store(AtlasCompressionDriver.cache(), key, result, target, quality);
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+            LOGGER.debug("Animation frames not kept in the disk cache", e);
         }
     }
 

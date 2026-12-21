@@ -786,7 +786,8 @@ public final class AtlasCompressionDriver {
         }
     }
 
-    private static synchronized AtlasCache cache() {
+    /** The disk cache, in the directory configured now (any thread). */
+    public static synchronized AtlasCache cache() {
         if (cacheInstance == null) {
             cacheInstance = new AtlasCache(Platform.gameDir().resolve(Config.get(Config.CACHE_DIRECTORY)));
             // Once per (re)creation, i.e. per resource reload, on whichever thread

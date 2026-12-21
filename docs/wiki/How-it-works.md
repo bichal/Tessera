@@ -8,9 +8,11 @@
     encoded. Up to 1.21.10, where the game blends these textures pixel by pixel on the CPU every tick, that work is
     skipped too. Only the smallest mip levels, where a sprite is a couple of texels and shares 4x4 blocks with its
     neighbours, are re-encoded when a new frame starts, on a background thread.
-  - Blended steps take memory: about 2 MB for vanilla's textures, but 156 MB for a 128x pack. Where they would take more
-    than 32 MB (as BC7), each transition is blended in fewer steps, from 128 down to 8, until they fit. Vanilla's
-    textures and packs up to 32x keep every step.
+  - Blended steps take memory: about 2 MB for vanilla's textures, but some 100 MB for a 128x pack. Where they would take
+    more than `animationMemoryMb` (32), each transition is blended in fewer steps, from 256 down to 8, until they fit.
+    Vanilla's textures and packs up to 32x keep every step.
+  - The frames are kept in the disk cache as well, under a digest of the images and timings they come from, so only the
+    first launch encodes them.
   - Frames are written per 4x4 block, so atlases with animations use BC1 or BC7; on GPUs with only ASTC they stay
     RGBA8888.
   - With [Kerria](https://modrinth.com/mod/kerria-opt) installed, atlases with animated textures stay RGBA8888, since

@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compress.AnimationFrames.FramePixels;
 import net.bichal.mods.tessera.compress.AnimationFrames.Images;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
@@ -7,11 +8,13 @@ import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.util.ParallelWork;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,17 +30,20 @@ import java.util.TreeMap;
  * blocks are then a slice of the batch's. Frames that look the same share their blocks.
  *
  * <p>What stays in memory is bounded too: {@link #maxSteps} limits how finely a transition is blended
- * where all its steps would take more than {@link #MAX_BLEND_BLOCKS}. Vanilla's own textures, and packs up
- * to 32x, keep every step.
+ * where all the steps of an atlas would take more than {@code animationMemoryMb}. Vanilla's own textures,
+ * and packs up to 32x, keep every step with the default.
+ *
+ * <p>The frames go to the disk cache ({@link #store}), under a digest of everything they are made from, so
+ * the next launch only reads them ({@link #load}).
  */
 final class AnimationPrecoder {
 
     /** RGBA8 bytes built and encoded at once (a single larger frame goes alone). */
     static final int BATCH_BYTES = 8 << 20;
-    /** 4x4 blocks all blended steps of an atlas may take: 32 MB as BC7. Vanilla's take 160 thousand. */
-    static final long MAX_BLEND_BLOCKS = 2L << 20;
     /** Limits tried by {@link #maxSteps}, the last one whatever it takes: fewer steps would show. */
-    private static final int[] STEP_LIMITS = {Integer.MAX_VALUE, 128, 64, 32, 16, 8};
+    private static final int[] STEP_LIMITS = {Integer.MAX_VALUE, 256, 192, 128, 96, 64, 48, 32, 24, 16, 12, 8};
+    /** Bump whenever the same sprites would give other frames: goes into the cache key. */
+    private static final int CACHE_VERSION = 1;
 
     /**
      * One animated sprite, copied on the render thread.
@@ -74,12 +80,15 @@ final class AnimationPrecoder {
         }
     }
 
-    /** @param frames blocks per mip level by {@link AnimationFrames#key}, by sprite owner; a level that failed is null */
-    record Result(Map<Object, Map<Long, ByteBuffer[]>> frames, int stills, int blends) {
+    /**
+     * @param frames blocks per mip level by {@link AnimationFrames#key}, by sprite owner; a level that failed is null
+     * @param plans  the same frames in the order they were planned
+     */
+    record Result(Map<Object, Map<Long, ByteBuffer[]>> frames, int stills, int blends, List<Plan> plans) {
     }
 
     /** A sprite's frames to encode: its keyframes, then its blended steps in sequence order, each once. */
-    private record Plan(Sprite sprite, List<Frame> frames, List<ByteBuffer[]> chains, int stills) {
+    record Plan(Sprite sprite, List<Frame> frames, List<ByteBuffer[]> chains, int stills) {
     }
 
     /** Blocks shared by every frame with the same content; set once their batch is encoded. */
@@ -97,8 +106,11 @@ final class AnimationPrecoder {
         this.quality = quality;
     }
 
-    /** The finest blending (steps per transition) whose encoded frames stay within {@link #MAX_BLEND_BLOCKS}. */
-    static int maxSteps(List<Sprite> sprites) {
+    /** The finest blending (steps per transition) whose encoded frames stay within {@code maxBytes}. */
+    static int maxSteps(List<Sprite> sprites, CompressionPipeline.Target target, long maxBytes) {
+        long maxBlocks = maxBytes / target.bytesPerBlock();
+        record Transition(int from, int to, int time) {
+        }
         for (int limit : STEP_LIMITS) {
             long blocks = 0;
             for (Sprite sprite : sprites) {
@@ -106,15 +118,21 @@ final class AnimationPrecoder {
                 if (timeline == null || !timeline.interpolated()) {
                     continue;
                 }
+                // A sequence often comes back to the same two frames, whose steps are encoded once.
+                Set<Transition> transitions = new HashSet<>();
                 long steps = 0;
-                for (int time : timeline.times()) {
-                    steps += Math.min(Math.max(1, time), limit);
+                int[] indices = timeline.indices();
+                for (int i = 0; i < indices.length; i++) {
+                    int time = Math.max(1, timeline.times()[i]);
+                    if (transitions.add(new Transition(indices[i], indices[(i + 1) % indices.length], time))) {
+                        steps += Math.min(time, limit);
+                    }
                 }
                 for (int level = sprite.alignedLevels() - 1; level >= 0; level--) {
                     blocks += steps * (sprite.regionWidth(level) >> 2) * (sprite.regionHeight(level) >> 2);
                 }
             }
-            if (blocks <= MAX_BLEND_BLOCKS) {
+            if (blocks <= maxBlocks) {
                 return limit;
             }
         }
@@ -122,18 +140,149 @@ final class AnimationPrecoder {
     }
 
     static Result encode(List<Sprite> sprites, CompressionPipeline.Target target, int quality, int maxSteps) {
-        return new AnimationPrecoder(target, quality).run(sprites, maxSteps);
+        return new AnimationPrecoder(target, quality).run(plans(sprites, maxSteps));
     }
 
-    private Result run(List<Sprite> sprites, int maxSteps) {
-        List<Plan> plans = new ArrayList<>(sprites.size());
-        int stills = 0, frames = 0, levels = 0;
+    // ---- disk cache ----
+
+    /** The cache entry these frames belong in: a digest of the sprites' images and of how they play. */
+    static String cacheKey(List<Sprite> sprites, int quality, int maxSteps) {
+        int ints = 3;
         for (Sprite sprite : sprites) {
-            Plan plan = plan(sprite, maxSteps);
-            plans.add(plan);
-            stills += plan.stills();
-            frames += plan.frames().size();
-            levels = Math.max(levels, sprite.alignedLevels());
+            Timeline timeline = sprite.timeline();
+            ints += 8 + sprite.stills().length + 2 * sprite.images().widths().length
+                    + (timeline != null ? 2 + 2 * timeline.indices().length : 0);
+        }
+        ByteBuffer description = ByteBuffer.allocateDirect(ints * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        description.putInt(CACHE_VERSION).putInt(AnimationFrames.BLEND.ordinal()).putInt(maxSteps);
+        List<ByteBuffer> parts = new ArrayList<>();
+        parts.add(description);
+        for (Sprite sprite : sprites) {
+            Timeline timeline = sprite.timeline();
+            Images images = sprite.images();
+            description.putInt(sprite.width()).putInt(sprite.height()).putInt(sprite.padding()).putInt(sprite.columns())
+                    .putInt(sprite.frameLevels()).putInt(sprite.stills().length).putInt(images.widths().length)
+                    .putInt(timeline != null ? timeline.indices().length : -1);
+            putAll(description, sprite.stills());
+            putAll(description, images.widths());
+            putAll(description, images.heights());
+            if (timeline != null) {
+                description.putInt(timeline.rowSize()).putInt(timeline.interpolated() ? 1 : 0);
+                putAll(description, timeline.indices());
+                putAll(description, timeline.times());
+            }
+            parts.add(images.texels());
+        }
+        description.flip();
+        return AtlasKernel.digest(parts) + "-frames" + AtlasCache.CHAIN_KEY + "q" + quality
+                + (AtlasKernel.available() ? "n" : "s");
+    }
+
+    private static void putAll(ByteBuffer out, int[] values) {
+        for (int value : values) {
+            out.putInt(value);
+        }
+    }
+
+    /**
+     * The frames {@link #store} kept under {@code key}, or {@code null} when there are none or they do not fit
+     * these sprites. Every frame is a view of the entry, which stays in memory with them.
+     */
+    static Result load(AtlasCache cache, String key, List<Sprite> sprites, CompressionPipeline.Target target,
+                       int quality, int maxSteps) throws IOException {
+        List<AtlasCache.ChainLevel> entry = cache.readChain(key, target.cacheFormat(), quality).orElse(null);
+        if (entry == null || entry.size() != 2) {
+            return null;
+        }
+        List<Plan> plans = plans(sprites, maxSteps);
+        ByteBuffer table = entry.get(0).blocks(), blocks = entry.get(1).blocks();
+        if (table.remaining() != places(plans) * Integer.BYTES) {
+            return null;
+        }
+        // Frames that share their blocks share the buffer too: drawing compares them by identity.
+        Map<Integer, ByteBuffer> shared = new HashMap<>();
+        for (Plan plan : plans) {
+            for (ByteBuffer[] chain : plan.chains()) {
+                for (int level = 0; level < plan.sprite().alignedLevels(); level++) {
+                    int place = table.getInt(), bytes = levelBytes(plan.sprite(), level, target);
+                    if (place < 0 || (long) place * PLACE_BYTES + bytes > blocks.remaining()) {
+                        return null;
+                    }
+                    ByteBuffer known = shared.computeIfAbsent(place,
+                            p -> blocks.slice(p * PLACE_BYTES, bytes).order(ByteOrder.LITTLE_ENDIAN));
+                    if (known.remaining() != bytes) {
+                        return null;
+                    }
+                    chain[level] = known;
+                }
+            }
+        }
+        return result(plans);
+    }
+
+    /** Keeps the frames of {@code result} for the next launch: where each one's blocks are, then the blocks. */
+    static void store(AtlasCache cache, String key, Result result, CompressionPipeline.Target target, int quality)
+            throws IOException {
+        int places = places(result.plans());
+        ByteBuffer table = ByteBuffer.allocateDirect(places * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        Map<ByteBuffer, Integer> stored = new IdentityHashMap<>();
+        List<ByteBuffer> blocks = new ArrayList<>();
+        long end = 0;
+        for (Plan plan : result.plans()) {
+            for (ByteBuffer[] chain : plan.chains()) {
+                for (int level = 0; level < plan.sprite().alignedLevels(); level++) {
+                    if (chain[level] == null) {
+                        return; // failed to encode: tried again next time
+                    }
+                    Integer place = stored.get(chain[level]);
+                    if (place == null) {
+                        place = Math.toIntExact(end / PLACE_BYTES);
+                        stored.put(chain[level], place);
+                        blocks.add(chain[level]);
+                        end += chain[level].remaining();
+                    }
+                    table.putInt(place);
+                }
+            }
+        }
+        if (places == 0 || end + table.capacity() > Integer.MAX_VALUE) {
+            return;
+        }
+        cache.writeParts(key, target.cacheFormat(), quality, List.of(
+                new AtlasCache.ChainPart(places, 1, List.of(table.flip())),
+                new AtlasCache.ChainPart(1, 1, blocks)));
+    }
+
+    /** Unit of the places in the cache entry's table: the smallest block. */
+    private static final int PLACE_BYTES = 8;
+
+    /** Frames times levels: the places {@link #store} writes. */
+    private static int places(List<Plan> plans) {
+        int places = 0;
+        for (Plan plan : plans) {
+            places += plan.frames().size() * plan.sprite().alignedLevels();
+        }
+        return places;
+    }
+
+    private static int levelBytes(Sprite sprite, int level, CompressionPipeline.Target target) {
+        return (sprite.regionWidth(level) >> 2) * (sprite.regionHeight(level) >> 2) * target.bytesPerBlock();
+    }
+
+    // ---- encoding ----
+
+    private static List<Plan> plans(List<Sprite> sprites, int maxSteps) {
+        List<Plan> plans = new ArrayList<>(sprites.size());
+        for (Sprite sprite : sprites) {
+            plans.add(plan(sprite, maxSteps));
+        }
+        return plans;
+    }
+
+    private Result run(List<Plan> plans) {
+        int levels = 0;
+        for (Plan plan : plans) {
+            levels = Math.max(levels, plan.sprite().alignedLevels());
         }
         for (int level = 0; level < levels; level++) {
             Map<Integer, List<Plan>> byWidth = new TreeMap<>();
@@ -146,15 +295,23 @@ final class AnimationPrecoder {
                 encodeLevel(group.getValue(), level, group.getKey());
             }
         }
+        return result(plans);
+    }
+
+    /** The frames of finished plans by owner and key. */
+    private static Result result(List<Plan> plans) {
         Map<Object, Map<Long, ByteBuffer[]>> result = new HashMap<>();
+        int stills = 0, frames = 0;
         for (Plan plan : plans) {
+            stills += plan.stills();
+            frames += plan.frames().size();
             Map<Long, ByteBuffer[]> byKey = new HashMap<>(plan.frames().size() * 2);
             for (int i = 0; i < plan.frames().size(); i++) {
                 byKey.put(AnimationFrames.key(plan.frames().get(i)), plan.chains().get(i));
             }
             result.put(plan.sprite().owner(), byKey);
         }
-        return new Result(result, stills, frames - stills);
+        return new Result(result, stills, frames - stills, plans);
     }
 
     private static Plan plan(Sprite sprite, int maxSteps) {

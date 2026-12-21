@@ -23,27 +23,33 @@
 /// and keeps whichever decodes closer to the source. The two fail on different blocks (bc7enc
 /// wins many of the partly transparent ones), so even a light bc7enc pass gains 0.5-1 dB.
 /// On the vanilla atlases, preset 4 is above the old bc7enc-only preset 7 and 3-4x faster.
+/// Preset 8 is for those who prefer a slower first launch: bc7enc also looks at the partitions it normally
+/// skips, the closest is chosen by what can be seen (tessera_bc7f::VisibleError), and it is refined bit by
+/// bit. 0.1-0.2 dB above preset 7 on the vanilla atlases, for more than twice its time.
 struct Bc7encPreset {
     int uber_level;      ///< -1: bc7f alone
     int max_partitions;
+    bool exhaustive;     ///< every partition, then tessera_bc7f::RefineBlock
 };
-constexpr Bc7encPreset kBc7encBestOf[8] = {
-    {-1, 0},  // 0: bc7f, partially analytical
-    {-1, 0},  // 1: bc7f, every candidate measured
-    {0, 0},   // 2
-    {0, 8},   // 3
-    {1, 16},  // 4 (default)
-    {2, 24},  // 5
-    {3, 40},  // 6
-    {6, 64},  // 7
+constexpr int kMaxPreset = 8;
+constexpr Bc7encPreset kBc7encBestOf[kMaxPreset + 1] = {
+    {-1, 0, false},  // 0: bc7f, partially analytical
+    {-1, 0, false},  // 1: bc7f, every candidate measured
+    {0, 0, false},   // 2
+    {0, 8, false},   // 3
+    {1, 16, false},  // 4 (default)
+    {2, 24, false},  // 5
+    {3, 40, false},  // 6
+    {6, 64, false},  // 7
+    {6, 64, true},   // 8
 };
 
-/// BC1 quality levels (0-7 scale) mapped to rgbcx's internal levels.
+/// BC1 quality levels (0-8 scale) mapped to rgbcx's internal levels.
 ///
 /// rgbcx::encode_bc1() only starts using 3-color blocks at level >= 5,
 /// so presets below that intentionally sit under the 3-color threshold.
 /// This matches the "fastest, lowest fidelity" framing of preset 0.
-constexpr int kBc1QualityLevels[8] = {
+constexpr int kBc1QualityLevels[kMaxPreset + 1] = {
     2,   // Fastest, lowest quality
     4,   // Fast
     6,   // Balanced (3-color blocks enabled)
@@ -52,6 +58,7 @@ constexpr int kBc1QualityLevels[8] = {
     13,  // High quality
     16,  // Very high quality
     18,  // Maximum quality
+    18,  // The same: rgbcx has nothing above it
 };
 
 /// Images below this many blocks (a 128x128 texture) are encoded on the calling thread: animation
@@ -183,7 +190,7 @@ static int64_t EncodeInto(
         return -static_cast<int64_t>(size) - 2;
     }
     InitEncoders();
-    const int preset = std::max(0, std::min(7, quality_preset));
+    const int preset = std::max(0, std::min(kMaxPreset, quality_preset));
 
     if (!bc7) {
         const int level = kBc1QualityLevels[preset];
@@ -206,12 +213,14 @@ static int64_t EncodeInto(
     const Bc7encPreset& second = kBc7encBestOf[preset];
     const bool best_of = second.uber_level >= 0;
     bc7enc_compress_block_params bc7enc_params;
+    bc7enc_compress_block_params_init(&bc7enc_params);
     if (best_of) {
-        bc7enc_compress_block_params_init(&bc7enc_params);
         bc7enc_compress_block_params_init_linear_weights(&bc7enc_params);
         bc7enc_params.m_uber_level = static_cast<uint32_t>(second.uber_level);
         bc7enc_params.m_max_partitions = static_cast<uint32_t>(second.max_partitions);
     }
+    bc7enc_compress_block_params every_partition = bc7enc_params;
+    every_partition.m_mode17_partition_estimation_filterbank = false;
     ForEachBlockRow(blocks_x, blocks_y, [&](auto next_row) {
         BlockMemo<16> memo(size / 16u);
         uint8_t block[64];
@@ -223,14 +232,24 @@ static int64_t EncodeInto(
                     if (!best_of) {
                         return;
                     }
-                    const uint32_t error = tessera_bc7f::BlockError(dst, block);
-                    if (error == 0) {
-                        return; // exact already: a second opinion cannot be closer
-                    }
-                    uint8_t alternative[16];
-                    bc7enc_compress_block(alternative, block, &bc7enc_params);
-                    if (tessera_bc7f::BlockError(alternative, block) < error) {
-                        std::memcpy(dst, alternative, 16);
+                    const auto measure = second.exhaustive ? tessera_bc7f::VisibleError : tessera_bc7f::BlockError;
+                    uint32_t error = measure(dst, block);
+                    auto keep_closer = [&](const bc7enc_compress_block_params& params) {
+                        if (error == 0) {
+                            return; // exact already: another opinion cannot be closer
+                        }
+                        uint8_t alternative[16];
+                        bc7enc_compress_block(alternative, block, &params);
+                        const uint32_t alternative_error = measure(alternative, block);
+                        if (alternative_error < error) {
+                            std::memcpy(dst, alternative, 16);
+                            error = alternative_error;
+                        }
+                    };
+                    keep_closer(bc7enc_params);
+                    if (second.exhaustive) {
+                        keep_closer(every_partition);
+                        tessera_bc7f::RefineBlock(dst, block);
                     }
                 });
             }

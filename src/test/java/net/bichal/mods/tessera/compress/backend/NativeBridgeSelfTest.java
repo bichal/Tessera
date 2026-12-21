@@ -65,7 +65,7 @@ class NativeBridgeSelfTest {
         int width = 258, height = 130; // 2145 blocks, above the native threading threshold; partial edges
         ByteBuffer source = cutoutPattern(width, height);
         byte[] first = null;
-        for (int preset = 0; preset <= 7; preset++) {
+        for (int preset = 0; preset <= 8; preset++) {
             ByteBuffer bc7 = new JniCompressionBackend().compressBc7(source, width, height, preset);
             assertNotNull(bc7, "preset " + preset + " rejected the input");
             ByteBuffer decoded = JniCompressionBackend.decompressBc7(bc7, width, height);

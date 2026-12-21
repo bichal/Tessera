@@ -2,6 +2,7 @@ package net.bichal.mods.tessera.atlas;
 
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
+import net.bichal.mods.tessera.config.Config;
 
 import java.util.List;
 import java.util.function.Predicate;
@@ -57,12 +58,23 @@ public final class AtlasFormats {
      * @param mipLevel the atlas's highest mip level (0: no mipmaps)
      */
     public static Target choose(Alpha alpha, int mipLevel) {
-        return choose(alpha, mipLevel, AtlasFormats::usable);
+        return choose(alpha, mipLevel, AtlasFormats::usable, Config.get(Config.HIGH_QUALITY_OPAQUE));
     }
 
     /** {@link #choose(boolean)} with the machine's capabilities given, so the preference order can be tested. */
     public static Target choose(boolean opaque, Predicate<Target> usable) {
         return choose(opaque ? Alpha.OPAQUE : Alpha.BLENDED, 0, usable);
+    }
+
+    /**
+     * {@link #choose(Alpha, int)} with the machine's capabilities given, so the preference order can be tested.
+     *
+     * @param highQuality prefer the formats with alpha, which have twice the bits per texel, whatever the
+     *                    alpha holds; one of the smaller ones where the machine takes none of those
+     */
+    static Target choose(Alpha alpha, int mipLevel, Predicate<Target> usable, boolean highQuality) {
+        Target large = highQuality ? choose(Alpha.BLENDED, mipLevel, usable) : null;
+        return large != null ? large : choose(alpha, mipLevel, usable);
     }
 
     /** {@link #choose(Alpha, int)} with the machine's capabilities given, so the preference order can be tested. */

@@ -1,7 +1,12 @@
 package net.bichal.mods.tessera.compress.backend;
 
+import net.bichal.mods.tessera.util.TesseraHasher;
+import org.lwjgl.system.MemoryUtil;
+
 import java.nio.ByteBuffer;
+import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.List;
 
 /**
  * The texel work around the encoders, in the native bridge ({@code native/atlas_kernel.cpp}): sprite
@@ -68,6 +73,31 @@ public final class AtlasKernel {
                 ? JniCompressionBackend.nativeDigestSprites(sprites.addresses, sprites.places, digest) : -1;
         HexFormat hex = HexFormat.of();
         return alpha < 0 ? null : new Digest(hex.toHexDigits(digest[0]) + hex.toHexDigits(digest[1]), alpha);
+    }
+
+    /**
+     * Digest of some buffers of whole ints, in order, from the position of each one to its limit: the bridge's
+     * where there is one, else SHA-256.
+     */
+    public static String digest(List<ByteBuffer> buffers) {
+        Sprites sprites = new Sprites(buffers.size());
+        for (int i = 0; i < buffers.size(); i++) {
+            ByteBuffer buffer = buffers.get(i);
+            int ints = buffer.remaining() / Integer.BYTES;
+            if (ints > 0 && buffer.isDirect()) { // else the bridge refuses them
+                sprites.set(i, MemoryUtil.memAddress(buffer), ints, i, 0, ints, 1, 0);
+            }
+        }
+        Digest digest = digest(sprites);
+        if (digest != null) {
+            return digest.hex();
+        }
+        MessageDigest sha = TesseraHasher.newDigest();
+        for (ByteBuffer buffer : buffers) {
+            sha.update(ByteBuffer.allocate(Integer.BYTES).putInt(0, buffer.remaining()));
+            sha.update(buffer.duplicate());
+        }
+        return TesseraHasher.hex(sha);
     }
 
     /** Copies the sprites, padding filled in, over a zeroed {@code width x height} RGBA8 atlas at the start of {@code atlas}. */

@@ -2,6 +2,7 @@ package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
+import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
@@ -18,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Experimental (with {@code gpuCompression}): keeps the compressed blocks of animation frames in
+ * Experimental (with {@code animationFramesInVram} or {@code gpuCompression}): keeps the compressed blocks of animation frames in
  * VRAM, so drawing a frame the GPU has already seen is a GPU-side {@code glCopyImageSubData} into the
  * atlas instead of a {@code glCompressedTexSubImage2D} that sends the blocks from the CPU again.
  *
@@ -26,7 +27,7 @@ import java.util.Map;
  * buffer once it is made (a better encode replaces it with a new one), so a buffer always holds the
  * same blocks. A frame is put in the bank the first time it is drawn, in pages of
  * {@value #PAGE_SIZE}x{@value #PAGE_SIZE} texels of the atlas's own format, filled shelf by shelf.
- * When the pages reach {@link #MAX_BYTES}, or one more page would take Tessera past its VRAM budget
+ * When the pages reach {@link #maxBytes}, or one more page would take Tessera past its VRAM budget
  * (the atlases count first), the bank starts over with the pages it has (whatever is in the atlas
  * already stays there); a bank that keeps filling up is more uploads, not fewer, and turns itself
  * off, as does one the budget leaves no page at all.
@@ -38,8 +39,8 @@ final class GpuFrameBank {
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/FrameBank");
 
     static final int PAGE_SIZE = 2048;
-    /** VRAM the pages of one atlas may take. */
-    static final long MAX_BYTES = 64L << 20;
+    /** VRAM the pages of one atlas may take at least; more when its frames may (see {@link #maxBytes}). */
+    private static final long MIN_LIMIT_BYTES = 64L << 20;
     /** Times a bank may fill up and start over before it gives up. */
     private static final int MAX_RESTARTS = 4;
 
@@ -48,6 +49,8 @@ final class GpuFrameBank {
     private final String atlasName;
     private final CompressionPipeline.Target target;
     private final long pageBytes;
+    /** VRAM the pages may take: room for every blended step and the keyframes. */
+    private final long maxBytes = Math.max(MIN_LIMIT_BYTES, 2L * Config.get(Config.ANIMATION_MEMORY_MB) << 20);
     private final List<Integer> pages = new ArrayList<>();
     private final Map<ByteBuffer, Long> slots = new IdentityHashMap<>();
     /** Shelves of the page being filled: {y, height, next free x}. */
@@ -136,7 +139,7 @@ final class GpuFrameBank {
             return position;
         }
         boolean budget = VramBudgetEngine.withinBudget(totalBytes + pageBytes);
-        if (pages.size() * pageBytes + pageBytes <= MAX_BYTES && budget) {
+        if (pages.size() * pageBytes + pageBytes <= maxBytes && budget) {
             int id = GL11.glGenTextures();
             TesseraCompat.bindTexture(id);
             GL42C.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, target.glFormat(), PAGE_SIZE, PAGE_SIZE);
@@ -149,7 +152,7 @@ final class GpuFrameBank {
             return null;
         } else if (++restarts > MAX_RESTARTS) {
             LOGGER.info("Frame bank for {} turned off: its frames do not fit in {} MB", atlasName,
-                    MAX_BYTES >> 20);
+                    maxBytes >> 20);
             release();
             disabled = true;
             return null;

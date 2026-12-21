@@ -18,12 +18,15 @@ public final class Config {
     public static final Setting<Boolean> COMPRESS_ANIMATED_ATLASES;
     public static final Setting<Boolean> GPU_COMPRESSION;
     public static final Setting<Boolean> COMPRESS_GUI_ATLAS;
+    public static final Setting<Boolean> HIGH_QUALITY_OPAQUE;
+    public static final Setting<Integer> ANIMATION_MEMORY_MB;
+    public static final Setting<Boolean> ANIMATION_FRAMES_IN_VRAM;
     public static final Setting<Boolean> SHOW_EXTENDED_DEBUG_BREAKDOWN;
 
     //? if fabric {
     /*static {
-        COMPRESSION_QUALITY = FabricConfig.integer("compression.compressionQuality", 4, 0, 7,
-                "BC7 compression quality preset, 0 (fastest, lowest fidelity) to 7 (slowest, highest fidelity). 0-1 use bc7f alone; 2-7 add bc7enc and keep the better of the two per block.");
+        COMPRESSION_QUALITY = FabricConfig.integer("compression.compressionQuality", 4, 0, 8,
+                "BC7 compression quality preset, 0 (fastest, lowest fidelity) to 8 (slowest, highest fidelity). 0-1 use bc7f alone; 2-7 add bc7enc and keep the better of the two per block; 8 also tries every partition and refines each block bit by bit. Higher presets only slow down the first launch: the result is kept in the disk cache.");
         DISABLE_NATIVE_COMPRESSION = FabricConfig.bool("compression.disableNativeCompression", false,
                 "Disables all atlas compression (native and pure-Java): atlases stay vanilla RGBA8.");
         COMPRESS_ANIMATED_ATLASES = FabricConfig.bool("compression.compressAnimatedAtlases", true,
@@ -32,6 +35,12 @@ public final class Config {
                 "EXPERIMENTAL. Encodes BC7 on the GPU (compute shaders, OpenGL 4.3; not on macOS) instead of the CPU. It may look worse or misbehave on some drivers; Tessera checks the GPU encoder at startup and stays on the CPU if it fails. Also keeps animation frames in VRAM (up to 64 MB per atlas) and copies them on the GPU instead of uploading them every tick.");
         COMPRESS_GUI_ATLAS = FabricConfig.bool("compression.compressGuiAtlas", false,
                 "EXPERIMENTAL. Also compresses the GUI atlas (icons, hotbar, crosshair). Its transparent texels are written so they decode as exactly zero (the crosshair inverts by their colour); blocks that mix transparency with several colours lose some colour detail. BC formats only (not ASTC).");
+        HIGH_QUALITY_OPAQUE = FabricConfig.bool("compression.highQualityOpaqueAtlases", false,
+                "Stores atlases without partial transparency (paintings, for example) as BC7 or ASTC 4x4 instead of BC1 or ASTC 6x6: closer colours for twice their VRAM, still a quarter of vanilla's.");
+        ANIMATION_MEMORY_MB = FabricConfig.integer("animations.animationMemoryMb", 32, 8, 2048,
+                "Memory in megabytes the blended steps of an atlas's animated textures may take. Vanilla's textures need about 2 and keep every step at any value. High-resolution packs blend in fewer steps to stay within it: a 128x pack needs about 100 to keep them all. More takes that much more RAM and a longer first launch.");
+        ANIMATION_FRAMES_IN_VRAM = FabricConfig.bool("animations.animationFramesInVram", false,
+                "EXPERIMENTAL. Keeps the animation frames drawn in VRAM and copies them on the GPU instead of uploading them every tick (OpenGL 4.3; not on macOS). Takes up to 64 MB of VRAM per atlas, or twice animationMemoryMb if that is more. Whether it is faster depends on the driver. Always on with gpuCompression.");
         DEDUP_SIMILARITY_THRESHOLD = FabricConfig.integer("deduplication.dedupSimilarityThreshold", 6, 0, 64,
                 "Maximum Hamming distance, 0 to 64, between two 64-bit pHash fingerprints for sprites to count as duplicates.");
         VRAM_BUDGET_TARGET_MB = FabricConfig.integer("vramBudget.vramBudgetTargetMb", 2048, 256, 16384,
@@ -55,12 +64,14 @@ public final class Config {
 
         COMPRESSION_QUALITY = wrap(builder
                 .comment(
-                        "BC7 compression quality preset, 0 (fastest, lowest fidelity) to 7 (slowest, highest fidelity).",
-                        "0-1 use bc7f alone; 2-7 add bc7enc and keep the better of the two per block.",
+                        "BC7 compression quality preset, 0 (fastest, lowest fidelity) to 8 (slowest, highest fidelity).",
+                        "0-1 use bc7f alone; 2-7 add bc7enc and keep the better of the two per block; 8 also tries",
+                        "every partition and refines each block bit by bit. Higher presets only slow down the first",
+                        "launch: the result is kept in the disk cache.",
                         "Maps to a fixed preset table in the native encoder; the pure-Java fallback ignores it."
                 )
                 .translation("tessera.configuration.compressionQuality")
-                .defineInRange("compressionQuality", 4, 0, 7));
+                .defineInRange("compressionQuality", 4, 0, 8));
 
         DISABLE_NATIVE_COMPRESSION = wrap(builder
                 .comment("Disables all atlas compression (native and pure-Java): atlases stay vanilla RGBA8.")
@@ -95,6 +106,38 @@ public final class Config {
                 )
                 .translation("tessera.configuration.compressGuiAtlas")
                 .define("compressGuiAtlas", false));
+
+        HIGH_QUALITY_OPAQUE = wrap(builder
+                .comment(
+                        "Stores atlases without partial transparency (paintings, for example) as BC7 or ASTC 4x4",
+                        "instead of BC1 or ASTC 6x6: closer colours for twice their VRAM, still a quarter of vanilla's."
+                )
+                .translation("tessera.configuration.highQualityOpaqueAtlases")
+                .define("highQualityOpaqueAtlases", false));
+
+        builder.pop();
+
+        builder.push("animations");
+
+        ANIMATION_MEMORY_MB = wrap(builder
+                .comment(
+                        "Memory in megabytes the blended steps of an atlas's animated textures may take. Vanilla's",
+                        "textures need about 2 and keep every step at any value. High-resolution packs blend in fewer",
+                        "steps to stay within it: a 128x pack needs about 100 to keep them all. More takes that much",
+                        "more RAM and a longer first launch."
+                )
+                .translation("tessera.configuration.animationMemoryMb")
+                .defineInRange("animationMemoryMb", 32, 8, 2048));
+
+        ANIMATION_FRAMES_IN_VRAM = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Keeps the animation frames drawn in VRAM and copies them on the GPU instead of",
+                        "uploading them every tick (OpenGL 4.3; not on macOS). Takes up to 64 MB of VRAM per atlas, or",
+                        "twice animationMemoryMb if that is more. Whether it is faster depends on the driver. Always on",
+                        "with gpuCompression."
+                )
+                .translation("tessera.configuration.animationFramesInVram")
+                .define("animationFramesInVram", false));
 
         builder.pop();
 
@@ -162,12 +205,14 @@ public final class Config {
      */
     public record ReloadSensitiveSnapshot(String cacheDirectory, int compressionQuality, boolean disableNativeCompression,
                                           boolean compressAnimatedAtlases, boolean gpuCompression,
-                                          boolean compressGuiAtlas, int vramBudgetTargetMb,
+                                          boolean compressGuiAtlas, boolean highQualityOpaque,
+                                          int animationMemoryMb, boolean animationFramesInVram, int vramBudgetTargetMb,
                                           boolean vramBudgetAuto) {
         public static ReloadSensitiveSnapshot capture() {
             return new ReloadSensitiveSnapshot(get(CACHE_DIRECTORY), get(COMPRESSION_QUALITY),
                     get(DISABLE_NATIVE_COMPRESSION), get(COMPRESS_ANIMATED_ATLASES), get(GPU_COMPRESSION),
-                    get(COMPRESS_GUI_ATLAS),
+                    get(COMPRESS_GUI_ATLAS), get(HIGH_QUALITY_OPAQUE), get(ANIMATION_MEMORY_MB),
+                    get(ANIMATION_FRAMES_IN_VRAM),
                     get(VRAM_BUDGET_TARGET_MB), get(VRAM_BUDGET_AUTO));
         }
     }

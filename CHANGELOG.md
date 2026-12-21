@@ -7,6 +7,17 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Added
 
+- Settings that trade something for better looks, all off (or at the balanced value) by default:
+  - `compressionQuality` goes up to 8: bc7enc also tries the partitions it normally skips, the closest result is chosen
+    by the texels that can be seen, and each block is refined bit by bit. 0.3-0.4 dB above the default on most vanilla
+    atlases, in 7 to 9 times its encoding time, on the first launch only.
+  - `highQualityOpaqueAtlases`: BC7 (or ASTC 4x4) instead of BC1 (or ASTC 6x6) for atlases without partial transparency,
+    for twice their VRAM. Vanilla's paintings go from 28.7 to 36.9 dB.
+  - `animationMemoryMb` (32): what the blended steps of an atlas's animations may take in memory (see Changed).
+  - `animationFramesInVram`: the experimental GPU frame bank without `gpuCompression`, which still turns it on. Its limit
+    is twice `animationMemoryMb` when that is more than 64 MB.
+- The disk cache keeps the encoded animation frames too, under a digest of the images and timings they come from. Every
+  launch after the first reads them (about 20 ms for vanilla's, 0.1 s for a 128x pack's) instead of encoding them again.
 - `-Dtessera.reportDuplicates=true`: logs how many sprites of each atlas are near-duplicates of another one (see
   Changed).
 - Native test `bc7enc_simd_test` (`-DTESSERA_BUILD_TESTS=ON`): bc7enc with its SIMD loops against bc7enc without them.
@@ -98,7 +109,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - Less work on the render thread and less memory while atlases are compressed. Self-test, 1.21.1, vanilla textures, 4
   cores with software OpenGL, median of three launches: what Tessera takes from the render thread over the first
   resource load goes from 257 to 61 ms, and from 338 to 60 ms with the atlases in the disk cache. With a 128x pack of
-  the block textures: an animation tick from about 9 ms to under 1 ms, the frame precode from 18.4 s to about 5 s, and
+  the block textures: an animation tick from about 9 ms to under 1 ms, the frame precode from 18.4 s to about 4 s, and
   the game's peak memory from 3.9 to 2.2 GB. The encoded blocks are the same, bit for bit. In detail:
   - Every distinct 4x4 block of an image is encoded once per thread and copied for its repeats (four in five blocks of
     a vanilla atlas are one), threads take block rows as they get free instead of a fixed share each, and bc7enc is
@@ -115,8 +126,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
     interpolated sprite each tick, and Tessera hashed the result to find its blocks; now they are found by frame and
     progress before that work starts, as on 1.21.11+.
   - Animation frames are built and encoded a few megabytes at a time. All of them used to be in memory at once: 0.6 GB
-    for a 128x pack. Where every blended step would take more than 32 MB encoded, a transition is blended in fewer
-    steps (128 down to 8) until they fit; vanilla's textures and packs up to 32x keep them all.
+    for a 128x pack. Where every blended step would take more than `animationMemoryMb` encoded, a transition is blended
+    in fewer steps (256 down to 8) until they fit; vanilla's textures and packs up to 32x keep them all by default.
   - Up to 1.21.10, animations hold their current frame while the frames are being precoded, as on 1.21.11+.
   - The native bridge and the disk cache's codec are loaded on a background thread while the game starts. Loading zstd
     alone held the render thread for about 0.1 s on the first atlas served from the cache.

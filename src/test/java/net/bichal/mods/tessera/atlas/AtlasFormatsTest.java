@@ -34,6 +34,17 @@ class AtlasFormatsTest {
     }
 
     @Test
+    void highQualityTakesTheLargerFormatsWhereThereAreAny() {
+        for (AtlasFormats.Alpha alpha : AtlasFormats.Alpha.values()) {
+            assertEquals(Target.BC7, AtlasFormats.choose(alpha, 0, DESKTOP::contains, true));
+            assertEquals(Target.ASTC_4X4, AtlasFormats.choose(alpha, 0, ARM::contains, true));
+            assertEquals(AtlasFormats.choose(alpha, 0, DESKTOP::contains), AtlasFormats.choose(alpha, 0, DESKTOP::contains, false));
+        }
+        // A driver with BC1 alone: opaque atlases are still compressed.
+        assertEquals(Target.BC1, AtlasFormats.choose(AtlasFormats.Alpha.OPAQUE, 0, Set.of(Target.BC1)::contains, true));
+    }
+
+    @Test
     void nothingUsable() {
         assertNull(AtlasFormats.choose(AtlasFormats.Alpha.OPAQUE, 0, target -> false));
     }

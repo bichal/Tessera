@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compress.AnimationFrames.Blend;
 import net.bichal.mods.tessera.compress.AnimationFrames.Images;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
@@ -7,9 +8,12 @@ import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -194,19 +198,116 @@ class AnimationPrecoderTest {
     @Test
     void stepsAreLimitedOnlyWhenTheyWouldNotFit() {
         // Vanilla's largest: 22 frames of 300 ticks at 16x16.
-        assertEquals(Integer.MAX_VALUE, AnimationPrecoder.maxSteps(List.of(sprite("16x", 16, 16, 22, true, 5, 300))));
+        long budget = 32L << 20;
+        assertEquals(Integer.MAX_VALUE, AnimationPrecoder.maxSteps(
+                List.of(sprite("16x", 16, 16, 22, true, 5, 300)), Target.BC7, budget));
         List<AnimationPrecoder.Sprite> large = List.of(sprite("128x", 128, 128, 22, true, 5, 300));
-        int limit = AnimationPrecoder.maxSteps(large);
-        assertEquals(64, limit);
-        long blocks = 0;
-        for (int level = 0; level < large.get(0).alignedLevels(); level++) {
-            blocks += 22L * limit * (128 >> level >> 2) * (128 >> level >> 2);
+        int previous = 0;
+        for (long bytes : new long[]{8L << 20, budget, 64L << 20, 256L << 20}) {
+            int limit = AnimationPrecoder.maxSteps(large, Target.BC7, bytes);
+            assertTrue(limit > previous, "more memory gives finer steps");
+            previous = limit;
+            long used = 0;
+            for (int level = 0; level < large.get(0).alignedLevels(); level++) {
+                used += 22L * Math.min(300, limit) * (128 >> level >> 2) * (128 >> level >> 2) * 16;
+            }
+            assertTrue(used <= bytes, used + " bytes of " + bytes);
         }
-        assertTrue(blocks <= AnimationPrecoder.MAX_BLEND_BLOCKS);
+        assertEquals(Integer.MAX_VALUE, previous);
+        assertTrue(AnimationPrecoder.maxSteps(large, Target.BC1, budget) > AnimationPrecoder.maxSteps(large, Target.BC7, budget),
+                "BC1 takes half the memory");
         // Every step drawn is one of those encoded.
+        int limit = AnimationPrecoder.maxSteps(large, Target.BC7, budget);
         Set<Long> keys = new HashSet<>();
         shown(large.get(0), limit).forEach(frame -> keys.add(AnimationFrames.key(frame)));
         assertTrue(keys.size() <= 22 * (limit + 1), keys.size() + " frames");
+    }
+
+    @Test
+    void repeatedTransitionsCountOnce() {
+        AnimationPrecoder.Sprite sprite = sprite("back and forth", 128, 128, 2, true, 5, 300);
+        int[] indices = new int[60], times = new int[60];
+        for (int i = 0; i < indices.length; i++) {
+            indices[i] = i % 2;
+            times[i] = 300;
+        }
+        AnimationPrecoder.Sprite repeated = new AnimationPrecoder.Sprite("repeated", 128, 128, 0, sprite.columns(),
+                sprite.frameLevels(), sprite.stills(), new Timeline(indices, times, sprite.columns(), true), sprite.images());
+        assertEquals(AnimationPrecoder.maxSteps(List.of(sprite), Target.BC7, 16L << 20),
+                AnimationPrecoder.maxSteps(List.of(repeated), Target.BC7, 16L << 20));
+    }
+
+    // ---- disk cache ----
+
+    @TempDir
+    Path dir;
+
+    @Test
+    void framesReadBackAsTheyWereEncoded() throws IOException {
+        List<AnimationPrecoder.Sprite> sprites = List.of(sprite("one", 16, 16, 4, true, 3), sprite("two", 32, 16, 3, true, 4),
+                sprite("copy of one", 16, 16, 4, true, 3));
+        AtlasCache cache = new AtlasCache(dir);
+        String key = AnimationPrecoder.cacheKey(sprites, 0, 5);
+        assertNull(AnimationPrecoder.load(cache, key, sprites, Target.BC7, 0, 5), "nothing stored yet");
+        AnimationPrecoder.Result encoded = AnimationPrecoder.encode(sprites, Target.BC7, 0, 5);
+        AnimationPrecoder.store(cache, key, encoded, Target.BC7, 0);
+        assertTrue(!cache.hasLevelEntries(), "not taken for an entry of the old layout");
+
+        AnimationPrecoder.Result read = AnimationPrecoder.load(cache, key, sprites, Target.BC7, 0, 5);
+        assertNotNull(read);
+        assertEquals(encoded.stills(), read.stills());
+        assertEquals(encoded.blends(), read.blends());
+        assertEquals(encoded.frames().keySet(), read.frames().keySet());
+        encoded.frames().forEach((owner, frames) -> {
+            Map<Long, ByteBuffer[]> back = read.frames().get(owner);
+            assertEquals(frames.keySet(), back.keySet());
+            frames.forEach((frame, chain) -> {
+                for (int level = 0; level < chain.length; level++) {
+                    if (chain[level] == null) {
+                        assertNull(back.get(frame)[level]);
+                    } else {
+                        assertArrayEquals(bytes(chain[level]), bytes(back.get(frame)[level]), owner + " level " + level);
+                    }
+                }
+            });
+        });
+        read.frames().get("one").forEach((frame, chain) ->
+                assertSame(chain[0], read.frames().get("copy of one").get(frame)[0], "shared blocks stay shared"));
+    }
+
+    @Test
+    void anEntryThatDoesNotFitItsSpritesIsAMiss() throws IOException {
+        List<AnimationPrecoder.Sprite> sprites = List.of(sprite("one", 16, 16, 4, true, 3));
+        AtlasCache cache = new AtlasCache(dir);
+        AnimationPrecoder.store(cache, "k", AnimationPrecoder.encode(sprites, Target.BC7, 0, 5), Target.BC7, 0);
+        assertNotNull(AnimationPrecoder.load(cache, "k", sprites, Target.BC7, 0, 5));
+        assertNull(AnimationPrecoder.load(cache, "k", sprites, Target.BC7, 0, 6), "other steps");
+        assertNull(AnimationPrecoder.load(cache, "k", sprites, Target.BC7, 1, 5), "another quality");
+        assertNull(AnimationPrecoder.load(cache, "k", List.of(sprite("one", 16, 16, 5, true, 3)), Target.BC7, 0, 5), "other frames");
+        assertNull(AnimationPrecoder.load(cache, "k", List.of(sprite("one", 64, 64, 4, true, 3)), Target.BC7, 0, 5), "larger frames");
+        // Places outside the blocks: a damaged table that still decompresses.
+        int places = cache.readChain("k", Target.BC7.cacheFormat(), 0).orElseThrow().get(0).width();
+        for (int place : new int[]{-1, 1 << 27, Integer.MAX_VALUE}) {
+            ByteBuffer table = ByteBuffer.allocateDirect(places * 4).order(ByteOrder.LITTLE_ENDIAN);
+            table.putInt((places - 1) * 4, place);
+            cache.writeParts("bad", Target.BC7.cacheFormat(), 0, List.of(new AtlasCache.ChainPart(places, 1, List.of(table)),
+                    new AtlasCache.ChainPart(1, 1, List.of(ByteBuffer.allocateDirect(4096)))));
+            assertNull(AnimationPrecoder.load(cache, "bad", sprites, Target.BC7, 0, 5), "place " + place);
+        }
+    }
+
+    @Test
+    void theKeyFollowsWhatTheFramesAreMadeFrom() {
+        AnimationPrecoder.Sprite sprite = sprite("one", 16, 16, 4, true, 3);
+        Set<String> keys = new HashSet<>();
+        assertTrue(keys.add(AnimationPrecoder.cacheKey(List.of(sprite), 4, 64)));
+        assertEquals(keys.iterator().next(), AnimationPrecoder.cacheKey(List.of(sprite("another name", 16, 16, 4, true, 3)), 4, 64));
+        assertTrue(keys.add(AnimationPrecoder.cacheKey(List.of(sprite), 5, 64)), "quality");
+        assertTrue(keys.add(AnimationPrecoder.cacheKey(List.of(sprite), 4, 32)), "steps");
+        assertTrue(keys.add(AnimationPrecoder.cacheKey(List.of(sprite, sprite), 4, 64)), "sprites");
+        assertTrue(keys.add(AnimationPrecoder.cacheKey(List.of(sprite("one", 16, 16, 4, true, 4)), 4, 64)), "pixels");
+        assertTrue(keys.add(AnimationPrecoder.cacheKey(List.of(sprite("one", 16, 16, 4, false, 3)), 4, 64)), "blending");
+        assertTrue(keys.add(AnimationPrecoder.cacheKey(List.of(sprite("one", 16, 16, 4, true, 3, 8)), 4, 64)), "times");
     }
 
     // ---- cache ----

@@ -31,11 +31,14 @@ public final class TesseraConfigScreen extends Screen {
     private final Screen parent;
     private final Config.ReloadSensitiveSnapshot before = Config.ReloadSensitiveSnapshot.capture();
 
-    private final Option<Integer> quality = new IntOption("compressionQuality", Config.COMPRESSION_QUALITY, 0, 7, 1);
+    private final Option<Integer> quality = new IntOption("compressionQuality", Config.COMPRESSION_QUALITY, 0, 8, 1);
     private final Option<Boolean> disableNative = new BoolOption("disableNativeCompression", Config.DISABLE_NATIVE_COMPRESSION);
     private final Option<Boolean> compressAnimated = new BoolOption("compressAnimatedAtlases", Config.COMPRESS_ANIMATED_ATLASES);
     private final Option<Boolean> gpuCompression = new BoolOption("gpuCompression", Config.GPU_COMPRESSION);
     private final Option<Boolean> compressGui = new BoolOption("compressGuiAtlas", Config.COMPRESS_GUI_ATLAS);
+    private final Option<Boolean> highQualityOpaque = new BoolOption("highQualityOpaqueAtlases", Config.HIGH_QUALITY_OPAQUE);
+    private final Option<Integer> animationMemory = new IntOption("animationMemoryMb", Config.ANIMATION_MEMORY_MB, 8, 2048, 8);
+    private final Option<Boolean> animationsInVram = new BoolOption("animationFramesInVram", Config.ANIMATION_FRAMES_IN_VRAM);
     private final Option<Integer> dedup = new IntOption("dedupSimilarityThreshold", Config.DEDUP_SIMILARITY_THRESHOLD, 0, 64, 1);
     private final Option<Integer> vramBudget = new IntOption("vramBudgetTargetMb", Config.VRAM_BUDGET_TARGET_MB, 256, 16384, 64);
     private final Option<Boolean> vramBudgetAuto = new BoolOption("vramBudgetAuto", Config.VRAM_BUDGET_AUTO);
@@ -43,7 +46,8 @@ public final class TesseraConfigScreen extends Screen {
     private final Option<Boolean> extendedDebug = new BoolOption("showExtendedDebugBreakdown", Config.SHOW_EXTENDED_DEBUG_BREAKDOWN);
 
     private final List<Section> sections = List.of(
-            new Section("compression", List.of(quality, disableNative, compressAnimated, gpuCompression, compressGui)),
+            new Section("compression", List.of(quality, disableNative, compressAnimated, gpuCompression, compressGui, highQualityOpaque)),
+            new Section("animations", List.of(animationMemory, animationsInVram)),
             new Section("deduplication", List.of(dedup)),
             new Section("vramBudget", List.of(vramBudgetAuto, vramBudget)),
             new Section("cache", List.of(cacheDirectory)),
