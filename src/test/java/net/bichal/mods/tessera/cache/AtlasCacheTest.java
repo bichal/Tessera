@@ -94,6 +94,35 @@ class AtlasCacheTest {
     }
 
     @Test
+    void aChainThatDoesNotShrinkIsStoredAsItIs() throws IOException {
+        java.util.List<AtlasCache.ChainLevel> levels = new java.util.ArrayList<>();
+        for (int size = 128; size >= 32; size /= 2) {
+            byte[] noise = new byte[size * size];
+            new Random(size).nextBytes(noise);
+            levels.add(new AtlasCache.ChainLevel(size, size, ByteBuffer.allocateDirect(noise.length).put(noise).flip()));
+        }
+        AtlasCache cache = new AtlasCache(dir);
+        cache.writeChain("g-chain", AtlasCache.CompressedFormat.BC7, 3, levels);
+        assertTrue(Files.size(dir.resolve("g-chain.bc7")) > 128 * 128 + 64 * 64 + 32 * 32);
+        var back = cache.readChain("g-chain", AtlasCache.CompressedFormat.BC7, 3).orElseThrow();
+        for (int i = 0; i < levels.size(); i++) {
+            assertEquals(levels.get(i).blocks().duplicate(), back.get(i).blocks());
+        }
+    }
+
+    @Test
+    void onlyEntriesOfSingleLevelsCountAsSuch() throws IOException {
+        AtlasCache cache = new AtlasCache(dir);
+        assertTrue(!cache.hasLevelEntries());
+        cache.writeChain("h" + AtlasCache.CHAIN_KEY + "q3", AtlasCache.CompressedFormat.BC7, 3,
+                java.util.List.of(new AtlasCache.ChainLevel(64, 64, filled(4096, 6))));
+        assertTrue(!cache.hasLevelEntries());
+        cache.write("i", AtlasCache.CompressedFormat.BC7, 64, 64, 3, filled(4096, 7));
+        assertTrue(cache.hasLevelEntries());
+        assertTrue(!new AtlasCache(dir.resolve("missing")).hasLevelEntries());
+    }
+
+    @Test
     void aChainForAnotherFormatOrQualityIsAMiss() throws IOException {
         AtlasCache cache = new AtlasCache(dir);
         cache.writeChain("e-chain", AtlasCache.CompressedFormat.BC7, 3,

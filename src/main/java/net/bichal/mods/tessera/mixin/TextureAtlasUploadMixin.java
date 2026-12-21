@@ -25,7 +25,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.nio.ByteBuffer;
 import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.concurrent.CompletableFuture;
@@ -208,34 +207,42 @@ public abstract class TextureAtlasUploadMixin {
         if (stored != null && retainFrom <= mipLevel) {
             // From the cache, but the deep levels' RGBA (for per-block frame patches) is rebuilt.
             AtlasCompressionDriver.AssembledAtlas atlasPixels = AtlasCompressionDriver.assembleAtlasBuffer(
-                    atlasName, sprites, width, height);
+                    atlasName, sprites, width, height, mipLevel);
             if (atlasPixels == null) {
                 return;
             }
             AtlasCompressionDriver.CompressedAtlas chain = stored;
-            job = CompletableFuture.supplyAsync(() -> chain.withRetained(AtlasCompressionDriver.retainedLevels(
-                    atlasPixels.pixels(), width, height, mipLevel, retainFrom)), TesseraCompat.backgroundExecutor());
+            job = CompletableFuture.supplyAsync(() -> {
+                try (atlasPixels) {
+                    return chain.withRetained(AtlasCompressionDriver.retainedLevels(
+                            atlasPixels, width, height, mipLevel, retainFrom));
+                }
+            }, TesseraCompat.backgroundExecutor());
         } else if (stored != null) {
             job = CompletableFuture.completedFuture(stored);
         } else {
             AtlasCompressionDriver.AssembledAtlas atlasPixels = AtlasCompressionDriver.assembleAtlasBuffer(
-                    atlasName, sprites, width, height);
+                    atlasName, sprites, width, height, mipLevel);
             if (atlasPixels == null) {
                 return;
             }
-            ByteBuffer assembled = atlasPixels.pixels();
             // Encoding (and mip generation) runs off the render thread; only the GL
             // upload hops back.
             job = CompletableFuture.supplyAsync(() -> {
-                AtlasCompressionDriver.CompressedAtlas encoded = AtlasCompressionDriver.compress(
-                        atlasName, target, assembled, width, height, mipLevel, retainFrom);
-                boolean refused = encoded.levels().isEmpty() && fallback != null;
-                if (refused) {
-                    encoded = AtlasCompressionDriver.compress(atlasName, fallback, assembled, width, height, mipLevel);
+                AtlasCompressionDriver.CompressedAtlas encoded;
+                boolean refused;
+                try (atlasPixels) {
+                    encoded = AtlasCompressionDriver.compress(
+                            atlasName, target, atlasPixels, width, height, mipLevel, retainFrom);
+                    refused = encoded.levels().isEmpty() && fallback != null;
+                    if (refused) {
+                        encoded = AtlasCompressionDriver.compress(atlasName, fallback, atlasPixels, width, height, mipLevel);
+                    }
                 }
                 // Written to the disk cache on its own task: the upload does not wait for zstd.
                 AtlasCompressionDriver.CompressedAtlas chain = encoded;
-                CompletableFuture.runAsync(() -> AtlasCompressionDriver.storeChain(fingerprint, chain, refused),
+                boolean inFallback = refused;
+                CompletableFuture.runAsync(() -> AtlasCompressionDriver.storeChain(fingerprint, chain, inFallback),
                         TesseraCompat.backgroundExecutor());
                 return encoded;
             }, TesseraCompat.backgroundExecutor());

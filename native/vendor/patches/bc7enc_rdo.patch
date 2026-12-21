@@ -1,0 +1,48 @@
+--- a/bc7enc.cpp	2026-12-21 22:08:18.678745624 +0000
++++ b/bc7enc.cpp	2026-12-21 22:08:18.713277978 +0000
+@@ -1,6 +1,7 @@
+ // File: bc7enc.c - Richard Geldreich, Jr. 3/31/2020 - MIT license or public domain (see end of file)
+ // Currently supports modes 1, 6 for RGB blocks, and modes 5, 6, 7 for RGBA blocks.
+ #include "bc7enc.h"
++#include "bc7enc_simd.h"
+ #include <math.h>
+ #include <memory.h>
+ #include <assert.h>
+@@ -711,6 +712,15 @@
+ 			pResults->m_pSelectors_temp[i] = (uint8_t)best_sel;
+ 		}
+ 	}
++#if TESSERA_BC7ENC_SIMD
++	else if (!pParams->m_perceptual && tessera_bc7enc::Unweighted(pParams->m_weights))
++	{
++		const int da = pParams->m_has_alpha ? actualMaxColor.m_c[3] - actualMinColor.m_c[3] : 0;
++		const float f = N / (float)(squarei(dr) + squarei(dg) + squarei(db) + squarei(da) + .00000125f);
++		total_err = tessera_bc7enc::Evaluate(pParams->m_pPixels[0].m_c, pParams->m_num_pixels, weightedColors[0].m_c, N,
++			pParams->m_has_alpha, f, pResults->m_pSelectors_temp);
++	}
++#endif
+ 	else if (!pParams->m_perceptual)
+ 	{
+ 		if (pParams->m_has_alpha)
+@@ -1442,6 +1452,10 @@
+ 
+ static uint64_t color_cell_compression_est_mode1(uint32_t num_pixels, const color_rgba *pPixels, bool perceptual, uint32_t pweights[4], uint64_t best_err_so_far)
+ {
++#if TESSERA_BC7ENC_SIMD
++	if (!perceptual && tessera_bc7enc::Unweighted(pweights))
++		return tessera_bc7enc::Estimate(pPixels[0].m_c, num_pixels, g_bc7_weights3, 8, false, best_err_so_far);
++#endif
+ 	// Find RGB bounds as an approximation of the block's principle axis
+ 	uint32_t lr = 255, lg = 255, lb = 255;
+ 	uint32_t hr = 0, hg = 0, hb = 0;
+@@ -1580,6 +1594,10 @@
+ 
+ static uint64_t color_cell_compression_est_mode7(uint32_t num_pixels, const color_rgba * pPixels, bool perceptual, uint32_t pweights[4], uint64_t best_err_so_far)
+ {
++#if TESSERA_BC7ENC_SIMD
++	if (!perceptual && tessera_bc7enc::Unweighted(pweights))
++		return tessera_bc7enc::Estimate(pPixels[0].m_c, num_pixels, g_bc7_weights2, 4, true, best_err_so_far);
++#endif
+ 	// Find RGB bounds as an approximation of the block's principle axis
+ 	uint32_t lr = 255, lg = 255, lb = 255, la = 255;
+ 	uint32_t hr = 0, hg = 0, hb = 0, ha = 0;

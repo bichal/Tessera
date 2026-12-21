@@ -1,16 +1,20 @@
 // tessera_bridge.cpp
 
 #include "astc_bridge.h"
+#include "atlas_kernel.h"
 #include "bc7f_bridge.h"
+#include "bc1_punch_through.h"
 #include "bc7enc.h"
 #include "bc7decomp.h"
+#include "frame_kernel.h"
+#include "parallel.h"
 #include "rgbcx.h"
 
 #include <cstring>
 #include <cstdint>
 #include <algorithm>
+#include <memory>
 #include <mutex>
-#include <thread>
 #include <vector>
 
 // Constants and Configuration
@@ -53,6 +57,8 @@ constexpr int kBc1QualityLevels[8] = {
 /// Images below this many blocks (a 128x128 texture) are encoded on the calling thread: animation
 /// frames and the small mip levels would spend more on starting threads than on encoding.
 constexpr uint64_t kMinBlocksForThreads = 1024;
+/// Blocks each thread should have to encode: below this, starting it costs more than it saves.
+constexpr uint64_t kBlocksPerThread = 512;
 
 std::once_flag g_encoders_init;
 
@@ -63,52 +69,97 @@ void InitEncoders() {
     });
 }
 
-/// Copies the 4x4 block at (bx, by), repeating the last row and column for partial edge blocks.
-static void ReadBlock(const uint8_t* rgba8, uint32_t width, uint32_t height, uint32_t bx, uint32_t by,
+/// Reads the 4x4 block at (bx, by), its hidden texels bled when asked (tessera_atlas::BleedBlock), with
+/// the last row and column repeated for partial edge blocks. The image itself is never changed.
+static void ReadBlock(const uint8_t* rgba8, uint32_t width, uint32_t height, uint32_t bx, uint32_t by, bool bleed,
                       uint8_t* block) {
-    for (uint32_t y = 0; y < 4; ++y) {
-        const uint32_t sy = std::min(by * 4u + y, height - 1u);
-        for (uint32_t x = 0; x < 4; ++x) {
-            const uint32_t sx = std::min(bx * 4u + x, width - 1u);
-            std::memcpy(block + (y * 4u + x) * 4u, rgba8 + (static_cast<uint64_t>(sy) * width + sx) * 4u, 4);
+    const uint32_t w = std::min(4u, width - bx * 4u);
+    const uint32_t h = std::min(4u, height - by * 4u);
+    const uint8_t* corner = rgba8 + (static_cast<uint64_t>(by) * 4u * width + bx * 4u) * 4u;
+    for (uint32_t y = 0; y < h; ++y) {
+        std::memcpy(block + y * 16u, corner + static_cast<uint64_t>(y) * width * 4u, w * 4u);
+    }
+    if (bleed) {
+        tessera_atlas::BleedBlock(block, w, h);
+    }
+    for (uint32_t y = 0; y < h; ++y) {
+        for (uint32_t x = w; x < 4; ++x) {
+            std::memcpy(block + (y * 4u + x) * 4u, block + (y * 4u + w - 1u) * 4u, 4);
         }
+    }
+    for (uint32_t y = h; y < 4; ++y) {
+        std::memcpy(block + y * 16u, block + (h - 1u) * 16u, 16);
     }
 }
 
-/// Runs encode_row(by) for every block row, split in contiguous bands over the machine's cores.
-/// Blocks are independent, so the output is the same whatever the thread count.
-template <class EncodeRow>
-static void ForEachBlockRow(uint32_t blocks_x, uint32_t blocks_y, EncodeRow encode_row) {
+/// Runs work(next_row) on enough threads for the image. Blocks are independent, so the output is the same
+/// whatever the thread count.
+template <class Work>
+static void ForEachBlockRow(uint32_t blocks_x, uint32_t blocks_y, Work work) {
     const uint64_t total = static_cast<uint64_t>(blocks_x) * blocks_y;
-    const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
-    const unsigned threads = total < kMinBlocksForThreads ? 1u
-            : static_cast<unsigned>(std::min<uint64_t>(hardware, blocks_y));
-    auto band = [&](uint32_t from, uint32_t to) {
-        for (uint32_t by = from; by < to; ++by) {
-            encode_row(by);
-        }
-    };
-    if (threads <= 1) {
-        band(0, blocks_y);
-        return;
-    }
-    std::vector<std::thread> workers;
-    workers.reserve(threads - 1);
-    for (unsigned i = 1; i < threads; ++i) {
-        workers.emplace_back(band, static_cast<uint32_t>(static_cast<uint64_t>(blocks_y) * i / threads),
-                             static_cast<uint32_t>(static_cast<uint64_t>(blocks_y) * (i + 1) / threads));
-    }
-    band(0, static_cast<uint32_t>(blocks_y / threads));
-    for (auto& worker : workers) {
-        worker.join();
-    }
+    tessera::ParallelItems(blocks_y, total < kMinBlocksForThreads ? 1u : total / kBlocksPerThread, work);
 }
+
+/// Blocks already encoded by one thread. Four in five blocks of a Minecraft atlas are copies of another
+/// one (empty space, flat colours, sprites sharing rows), and an encoder gives the same bytes for the
+/// same texels, so a repeat is copied instead of encoded: same output, a fraction of the work.
+/// Direct-mapped: a collision only costs an encode.
+template <uint32_t kBlockBytes>
+class BlockMemo {
+public:
+    /// Entries for an image of this many blocks: small images (animation frames) get a small table.
+    explicit BlockMemo(uint64_t blocks) {
+        uint32_t size = 16;
+        while (size < kMaxEntries && size < blocks) {
+            size *= 2;
+        }
+        shift_ = 64;
+        for (uint32_t s = size; s > 1; s /= 2) {
+            --shift_;
+        }
+        entries_.reset(new Entry[size]());
+    }
+
+    /// Writes the encoded form of `texels` (64 bytes) to `out`, calling encode(out) if it is new.
+    template <class Encode>
+    void Get(const uint8_t* texels, uint8_t* out, Encode encode) {
+        uint64_t words[8];
+        std::memcpy(words, texels, 64);
+        uint64_t hash = 0;
+        for (uint64_t word : words) {
+            hash = (hash ^ word) * 0x9E3779B97F4A7C15ull;
+            hash ^= hash >> 32;
+        }
+        Entry& entry = entries_[(hash * 0x9E3779B97F4A7C15ull) >> shift_];
+        if (entry.used && std::memcmp(entry.texels, texels, 64) == 0) {
+            std::memcpy(out, entry.blocks, kBlockBytes);
+            return;
+        }
+        encode(out);
+        std::memcpy(entry.texels, texels, 64);
+        std::memcpy(entry.blocks, out, kBlockBytes);
+        entry.used = 1;
+    }
+
+private:
+    static constexpr uint32_t kMaxEntries = 2048;
+
+    struct Entry {
+        uint8_t texels[64];
+        uint8_t blocks[kBlockBytes];
+        uint8_t used;
+    };
+
+    std::unique_ptr<Entry[]> entries_;
+    unsigned shift_;
+};
 
 // Core Encoding Implementation
 
 /// Encodes straight into a caller-owned buffer: no output allocation, no
 /// second copy on the Java side.
 ///
+/// @param bleed  give fully transparent texels their block's visible colour first
 /// @return bytes written, -1 on invalid input, or
 ///         -(required size) - 2 if out_capacity is too small.
 static int64_t EncodeInto(
@@ -117,6 +168,7 @@ static int64_t EncodeInto(
     uint32_t height,
     int32_t quality_preset,
     bool bc7,
+    bool bleed,
     uint8_t* out,
     uint64_t out_capacity
 ) {
@@ -135,11 +187,16 @@ static int64_t EncodeInto(
 
     if (!bc7) {
         const int level = kBc1QualityLevels[preset];
-        ForEachBlockRow(blocks_x, blocks_y, [&](uint32_t by) {
+        ForEachBlockRow(blocks_x, blocks_y, [&](auto next_row) {
+            BlockMemo<8> memo(size / 8u);
             uint8_t block[64];
-            for (uint32_t bx = 0; bx < blocks_x; ++bx) {
-                ReadBlock(rgba8, width, height, bx, by, block);
-                rgbcx::encode_bc1(level, out + (static_cast<uint64_t>(by) * blocks_x + bx) * 8u, block, true, true);
+            for (uint32_t by; (by = next_row()) < blocks_y;) {
+                for (uint32_t bx = 0; bx < blocks_x; ++bx) {
+                    ReadBlock(rgba8, width, height, bx, by, bleed, block);
+                    memo.Get(block, out + (static_cast<uint64_t>(by) * blocks_x + bx) * 8u, [&](uint8_t* dst) {
+                        rgbcx::encode_bc1(level, dst, block, true, true);
+                    });
+                }
             }
         });
         return static_cast<int64_t>(size);
@@ -155,18 +212,27 @@ static int64_t EncodeInto(
         bc7enc_params.m_uber_level = static_cast<uint32_t>(second.uber_level);
         bc7enc_params.m_max_partitions = static_cast<uint32_t>(second.max_partitions);
     }
-    ForEachBlockRow(blocks_x, blocks_y, [&](uint32_t by) {
+    ForEachBlockRow(blocks_x, blocks_y, [&](auto next_row) {
+        BlockMemo<16> memo(size / 16u);
         uint8_t block[64];
-        for (uint32_t bx = 0; bx < blocks_x; ++bx) {
-            uint8_t* dst = out + (static_cast<uint64_t>(by) * blocks_x + bx) * 16u;
-            ReadBlock(rgba8, width, height, bx, by, block);
-            tessera_bc7f::EncodeBlock(dst, block, flags);
-            if (best_of) {
-                uint8_t alternative[16];
-                bc7enc_compress_block(alternative, block, &bc7enc_params);
-                if (tessera_bc7f::BlockError(alternative, block) < tessera_bc7f::BlockError(dst, block)) {
-                    std::memcpy(dst, alternative, 16);
-                }
+        for (uint32_t by; (by = next_row()) < blocks_y;) {
+            for (uint32_t bx = 0; bx < blocks_x; ++bx) {
+                ReadBlock(rgba8, width, height, bx, by, bleed, block);
+                memo.Get(block, out + (static_cast<uint64_t>(by) * blocks_x + bx) * 16u, [&](uint8_t* dst) {
+                    tessera_bc7f::EncodeBlock(dst, block, flags);
+                    if (!best_of) {
+                        return;
+                    }
+                    const uint32_t error = tessera_bc7f::BlockError(dst, block);
+                    if (error == 0) {
+                        return; // exact already: a second opinion cannot be closer
+                    }
+                    uint8_t alternative[16];
+                    bc7enc_compress_block(alternative, block, &bc7enc_params);
+                    if (tessera_bc7f::BlockError(alternative, block) < error) {
+                        std::memcpy(dst, alternative, 16);
+                    }
+                });
             }
         }
     });
@@ -184,7 +250,7 @@ static int64_t EncodeInto(
 
 /// Bumped on any signature/semantics change; checked by JniCompressionBackend
 /// so a stale library in the extraction cache is rejected instead of misbehaving.
-static constexpr jint kTesseraJniAbiVersion = 3;
+static constexpr jint kTesseraJniAbiVersion = 4;
 
 extern "C" {
 
@@ -194,11 +260,13 @@ Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeAbiVer
 }
 
 /// @param src  direct ByteBuffer, RGBA8 at its base address (Java passes a slice)
+/// @param bleed  give fully transparent texels their block's visible colour before encoding (src stays as it is)
 /// @param dst  direct ByteBuffer receiving BC blocks at its base address
 /// @return bytes written, -1 on failure, or -(required) - 2 if dst is too small
 JNIEXPORT jlong JNICALL
 Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeCompress(
-    JNIEnv* env, jclass, jobject src, jint width, jint height, jint quality, jboolean bc7, jobject dst
+    JNIEnv* env, jclass, jobject src, jint width, jint height, jint quality, jboolean bc7, jboolean bleed,
+    jobject dst
 ) {
     if (width <= 0 || height <= 0) {
         return -1;
@@ -214,7 +282,202 @@ Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeCompre
         return -1;
     }
     return static_cast<jlong>(EncodeInto(in, static_cast<uint32_t>(width), static_cast<uint32_t>(height),
-                                         quality, bc7 == JNI_TRUE, out, static_cast<uint64_t>(out_capacity)));
+                                         quality, bc7 == JNI_TRUE, bleed == JNI_TRUE, out, static_cast<uint64_t>(out_capacity)));
+}
+
+/// Ints per sprite in the `places` array of the sprite entry points: x, y, width, height, padding, stride.
+static constexpr jsize kPlaceInts = 6;
+
+/// Reads the sprites Java describes; empty if any of them makes no sense (a closed image, a bad size).
+static std::vector<tessera_atlas::Sprite> ReadSprites(JNIEnv* env, jlongArray addresses, jintArray places) {
+    if (addresses == nullptr || places == nullptr) {
+        return {};
+    }
+    const jsize count = env->GetArrayLength(addresses);
+    if (count <= 0 || env->GetArrayLength(places) != count * kPlaceInts) {
+        return {};
+    }
+    std::vector<jlong> address(static_cast<size_t>(count));
+    std::vector<jint> place(static_cast<size_t>(count) * kPlaceInts);
+    env->GetLongArrayRegion(addresses, 0, count, address.data());
+    env->GetIntArrayRegion(places, 0, count * kPlaceInts, place.data());
+    std::vector<tessera_atlas::Sprite> sprites(static_cast<size_t>(count));
+    for (size_t i = 0; i < sprites.size(); ++i) {
+        const jint* p = &place[i * kPlaceInts];
+        if (address[i] == 0 || p[2] <= 0 || p[3] <= 0 || p[4] < 0 || p[5] < p[2]) {
+            return {};
+        }
+        sprites[i] = {reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(address[i])),
+                      p[5], p[0], p[1], p[2], p[3], p[4]};
+    }
+    return sprites;
+}
+
+/// Digest of an atlas's sprites (tessera_atlas::DigestSprites).
+/// @param addresses  each sprite's first texel, RGBA8 in native memory
+/// @param places     kPlaceInts ints per sprite
+/// @param digest     receives the 128-bit digest
+/// @return the alpha class (AtlasFormats.Alpha's ordinal), or -1 on bad arguments
+JNIEXPORT jint JNICALL
+Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeDigestSprites(
+    JNIEnv* env, jclass, jlongArray addresses, jintArray places, jlongArray digest
+) {
+    const std::vector<tessera_atlas::Sprite> sprites = ReadSprites(env, addresses, places);
+    if (sprites.empty() || digest == nullptr || env->GetArrayLength(digest) != 2) {
+        return -1;
+    }
+    uint64_t hash[2];
+    const tessera_atlas::Alpha alpha = tessera_atlas::DigestSprites(sprites.data(), sprites.size(), hash);
+    const jlong out[2] = {static_cast<jlong>(hash[0]), static_cast<jlong>(hash[1])};
+    env->SetLongArrayRegion(digest, 0, 2, out);
+    return alpha;
+}
+
+/// Copies the sprites into an atlas (tessera_atlas::AssembleSprites).
+/// @param dst  direct ByteBuffer whose first width * height * 4 bytes are the atlas
+/// @return 0 on success, -1 on bad arguments
+JNIEXPORT jint JNICALL
+Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeAssembleSprites(
+    JNIEnv* env, jclass, jlongArray addresses, jintArray places, jobject dst, jint width, jint height
+) {
+    if (width <= 0 || height <= 0) {
+        return -1;
+    }
+    auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(dst));
+    const jlong capacity = env->GetDirectBufferCapacity(dst);
+    const std::vector<tessera_atlas::Sprite> sprites = ReadSprites(env, addresses, places);
+    if (out == nullptr || capacity < 0 || sprites.empty()
+        || static_cast<uint64_t>(capacity) < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u) {
+        return -1;
+    }
+    tessera_atlas::AssembleSprites(sprites.data(), sprites.size(), out, width, height);
+    return 0;
+}
+
+/// Fills in the mip levels of a chain whose base level is in place (tessera_atlas::BuildMipChain).
+/// @param chain   direct ByteBuffer holding every level, one after the other
+/// @param levels  how many, the base included
+/// @return 0 on success, -1 on bad arguments
+JNIEXPORT jint JNICALL
+Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeBuildMipChain(
+    JNIEnv* env, jclass, jobject chain, jint width, jint height, jint levels
+) {
+    if (width <= 0 || height <= 0 || levels <= 0 || levels > 32) {
+        return -1;
+    }
+    auto* texels = static_cast<uint8_t*>(env->GetDirectBufferAddress(chain));
+    const jlong capacity = env->GetDirectBufferCapacity(chain);
+    if (texels == nullptr || capacity < 0
+        || static_cast<uint64_t>(capacity) < tessera_atlas::ChainBytes(static_cast<uint32_t>(width),
+                                                                       static_cast<uint32_t>(height), levels)) {
+        return -1;
+    }
+    tessera_atlas::BuildMipChain(texels, static_cast<uint32_t>(width), static_cast<uint32_t>(height), levels);
+    return 0;
+}
+
+/// Gives an opaque BC1 encode one-bit alpha, in place (tessera_bc1::PunchThrough).
+/// @param rgba    direct ByteBuffer, the image as RGBA8
+/// @param blocks  direct ByteBuffer, its opaque BC1 blocks
+/// @return PSNR of the visible texels, or -1 on bad arguments
+JNIEXPORT jdouble JNICALL
+Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativePunchThrough(
+    JNIEnv* env, jclass, jobject rgba, jint width, jint height, jobject blocks
+) {
+    if (width <= 0 || height <= 0) {
+        return -1.0;
+    }
+    auto* texels = static_cast<const uint8_t*>(env->GetDirectBufferAddress(rgba));
+    auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(blocks));
+    const jlong in_capacity = env->GetDirectBufferCapacity(rgba);
+    const jlong out_capacity = env->GetDirectBufferCapacity(blocks);
+    const uint64_t need = ((static_cast<uint64_t>(width) + 3u) / 4u) * ((static_cast<uint64_t>(height) + 3u) / 4u) * 8u;
+    if (texels == nullptr || out == nullptr || in_capacity < 0 || out_capacity < 0
+        || static_cast<uint64_t>(in_capacity) < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u
+        || static_cast<uint64_t>(out_capacity) < need) {
+        return -1.0;
+    }
+    return tessera_bc1::PunchThrough(texels, static_cast<uint32_t>(width), static_cast<uint32_t>(height), out);
+}
+
+/// Builds frames of an animated sprite (tessera_frames::BuildFrames).
+/// @param image    direct ByteBuffer of the sprite's image at one mip level, stride * image_height RGBA8 texels
+/// @param map_x    per region column, its offset from a frame's left edge; map_y the same per row
+/// @param corners  per frame: x, y of the frame shown and x, y of the next one
+/// @param weights  per frame: how much of the next one, or negative for none
+/// @param dst      direct ByteBuffer receiving the frames, one after the other
+/// @param hashes   receives each frame's content hash
+/// @return 0 on success, -1 on bad arguments (a frame outside the image included)
+JNIEXPORT jint JNICALL
+Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeBuildFrames(
+    JNIEnv* env, jclass, jobject image, jint stride, jint image_height, jintArray map_x, jintArray map_y,
+    jintArray corners, jdoubleArray weights, jint blend, jlong seed, jobject dst, jlongArray hashes
+) {
+    if (stride <= 0 || image_height <= 0 || map_x == nullptr || map_y == nullptr || corners == nullptr
+        || weights == nullptr || hashes == nullptr || blend < 0 || blend > tessera_frames::kShader) {
+        return -1;
+    }
+    const jsize width = env->GetArrayLength(map_x), height = env->GetArrayLength(map_y);
+    const jsize count = env->GetArrayLength(weights);
+    auto* texels = static_cast<const uint8_t*>(env->GetDirectBufferAddress(image));
+    auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(dst));
+    const jlong in_capacity = env->GetDirectBufferCapacity(image);
+    const jlong out_capacity = env->GetDirectBufferCapacity(dst);
+    if (width <= 0 || height <= 0 || count <= 0 || env->GetArrayLength(corners) != count * 4
+        || env->GetArrayLength(hashes) < count || texels == nullptr || out == nullptr
+        || in_capacity < static_cast<jlong>(stride) * image_height * 4
+        || out_capacity < static_cast<jlong>(width) * height * 4 * count) {
+        return -1;
+    }
+    std::vector<jint> columns(static_cast<size_t>(width)), rows(static_cast<size_t>(height));
+    std::vector<jint> corner(static_cast<size_t>(count) * 4u);
+    std::vector<jdouble> weight(static_cast<size_t>(count));
+    env->GetIntArrayRegion(map_x, 0, width, columns.data());
+    env->GetIntArrayRegion(map_y, 0, height, rows.data());
+    env->GetIntArrayRegion(corners, 0, count * 4, corner.data());
+    env->GetDoubleArrayRegion(weights, 0, count, weight.data());
+    const jint last_x = *std::max_element(columns.begin(), columns.end());
+    const jint last_y = *std::max_element(rows.begin(), rows.end());
+    if (*std::min_element(columns.begin(), columns.end()) < 0 || *std::min_element(rows.begin(), rows.end()) < 0
+        || last_x >= stride || last_y >= image_height) {
+        return -1;
+    }
+    auto inside = [&](jint x, jint y) {
+        return x >= 0 && y >= 0 && x < stride - last_x && y < image_height - last_y;
+    };
+    std::vector<tessera_frames::Frame> frames(static_cast<size_t>(count));
+    for (size_t i = 0; i < frames.size(); ++i) {
+        const jint* c = &corner[i * 4];
+        if (!inside(c[0], c[1]) || (weight[i] >= 0.0 && !inside(c[2], c[3]))) {
+            return -1;
+        }
+        frames[i] = {c[0], c[1], c[2], c[3], weight[i]};
+    }
+    std::vector<uint64_t> hash(static_cast<size_t>(count));
+    const tessera_frames::Region region{texels, stride, width, height, columns.data(), rows.data()};
+    tessera_frames::BuildFrames(region, frames.data(), frames.size(), static_cast<tessera_frames::Blend>(blend),
+                                static_cast<uint64_t>(seed), out, hash.data());
+    env->SetLongArrayRegion(hashes, 0, count, reinterpret_cast<const jlong*>(hash.data()));
+    return 0;
+}
+
+/// Bleeds an image in place (tessera_atlas::BleedImage).
+/// @return 0 on success, -1 on bad arguments
+JNIEXPORT jint JNICALL
+Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeBleed(
+    JNIEnv* env, jclass, jobject rgba, jint width, jint height
+) {
+    if (width <= 0 || height <= 0) {
+        return -1;
+    }
+    auto* texels = static_cast<uint8_t*>(env->GetDirectBufferAddress(rgba));
+    const jlong capacity = env->GetDirectBufferCapacity(rgba);
+    if (texels == nullptr || capacity < 0
+        || static_cast<uint64_t>(capacity) < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u) {
+        return -1;
+    }
+    tessera_atlas::BleedImage(texels, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+    return 0;
 }
 
 /// Decodes BC7 blocks back to RGBA8 (the round trip the self-test checks).

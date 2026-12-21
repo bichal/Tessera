@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.compress.backend;
 import net.bichal.mods.tessera.compress.software.SoftwareAstcEncoder;
 import net.bichal.mods.tessera.compress.software.SoftwareBc1Encoder;
 import net.bichal.mods.tessera.compress.software.SoftwareBc7Encoder;
+import net.bichal.mods.tessera.compress.software.TransparentTexelBleed;
 
 import java.nio.ByteBuffer;
 
@@ -22,12 +23,18 @@ import java.nio.ByteBuffer;
 final class SoftwareCompressionBackend implements CompressionBackend {
 
     @Override
-    public ByteBuffer compressBc7(ByteBuffer rgba8Direct, int width, int height, int qualityPreset) {
+    public ByteBuffer compressBc7(ByteBuffer rgba8Direct, int width, int height, int qualityPreset, boolean bleed) {
+        if (bleed) {
+            TransparentTexelBleed.apply(rgba8Direct, width, height);
+        }
         return SoftwareBc7Encoder.encode(rgba8Direct, width, height);
     }
 
     @Override
-    public ByteBuffer compressBc1(ByteBuffer rgba8Direct, int width, int height, int qualityPreset) {
+    public ByteBuffer compressBc1(ByteBuffer rgba8Direct, int width, int height, int qualityPreset, boolean bleed) {
+        if (bleed) {
+            TransparentTexelBleed.apply(rgba8Direct, width, height);
+        }
         return SoftwareBc1Encoder.encode(rgba8Direct, width, height);
     }
 

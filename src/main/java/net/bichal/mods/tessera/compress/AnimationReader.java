@@ -38,7 +38,7 @@ final class AnimationReader {
      * The frame grid cells (column, row in the sprite's image) shown now and
      * next, and the blend between them (0 when the sprite does not interpolate).
      */
-    record Frame(int column, int row, int nextColumn, int nextRow, float progress, boolean interpolated) {
+    record Frame(int column, int row, int nextColumn, int nextRow, double progress, boolean interpolated) {
     }
 
     /**
@@ -104,7 +104,7 @@ final class AnimationReader {
         return ((net.minecraft.client.renderer.texture.SpriteContents.AnimationState) state).needsToDraw();
     }
 
-    static Frame read(Object state) {
+    static Frame read(Object state, int maxSteps) {
         var animation = (net.minecraft.client.renderer.texture.SpriteContents.AnimationState) state;
         var info = animation.animationInfo;
         java.util.List<net.minecraft.client.renderer.texture.SpriteContents.FrameInfo> frames = info.frames;
@@ -112,8 +112,9 @@ final class AnimationReader {
         var current = frames.get(animation.frame);
         int index = current.index();
         int next = frames.get((animation.frame + 1) % frames.size()).index();
-        float progress = info.interpolateFrames
-                ? (int) ((float) animation.subFrame / current.time() * 1000.0F) / 1000.0F : 0.0F;
+        int time = Math.max(1, current.time());
+        double progress = info.interpolateFrames
+                ? AnimationFrames.weight(AnimationFrames.step(animation.subFrame, time, maxSteps), time) : 0.0;
         return new Frame(index % rowSize, index / rowSize, next % rowSize, next / rowSize, progress, info.interpolateFrames);
     }
 
@@ -184,8 +185,8 @@ final class AnimationReader {
         }
     }
 
-    /** What AnimationState.drawToAtlas would draw now. */
-    static Frame read(Object state) {
+    /** What AnimationState.drawToAtlas would draw now, blended in at most {@code maxSteps} steps. */
+    static Frame read(Object state, int maxSteps) {
         try {
             int frame = (int) FRAME.invokeExact(state);
             int subFrame = (int) SUB_FRAME.invokeExact(state);
@@ -195,10 +196,10 @@ final class AnimationReader {
             boolean interpolate = (boolean) INTERPOLATE.invokeExact(info);
             Object current = frames.get(frame);
             int index = (int) INDEX.invokeExact(current);
-            int time = (int) TIME.invokeExact(current);
+            int time = Math.max(1, (int) TIME.invokeExact(current));
             int next = (int) INDEX.invokeExact((Object) frames.get((frame + 1) % frames.size()));
-            // drawToAtlas passes (int) (subFrame / time * 1000) to the shader, which divides by 1000.
-            float progress = interpolate ? (int) ((float) subFrame / time * 1000.0F) / 1000.0F : 0.0F;
+            double progress = interpolate
+                    ? AnimationFrames.weight(AnimationFrames.step(subFrame, time, maxSteps), time) : 0.0;
             return new Frame(index % rowSize, index / rowSize, next % rowSize, next / rowSize, progress, interpolate);
         } catch (Throwable t) {
             throw new IllegalStateException(t);

@@ -108,6 +108,13 @@ public final class TesseraRuntime {
         }
     }
 
+    /** Selects the backend and encodes one block, which makes the native encoders build their tables. */
+    public static void warmUp() {
+        java.nio.ByteBuffer block = java.nio.ByteBuffer.allocateDirect(64);
+        backend().compressBc7(block, 4, 4, 7);
+        backend().compressBc1(block, 4, 4, 7);
+    }
+
     private static CompressionBackend selectBackend() {
         if (isCompatModeForced()) {
             LOGGER.info("Tessera compat mode forced -- using software (pure Java) compression backend");

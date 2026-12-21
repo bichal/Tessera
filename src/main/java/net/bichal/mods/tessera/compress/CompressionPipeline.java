@@ -2,10 +2,12 @@ package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
 import net.bichal.mods.tessera.cache.AtlasCache;
+import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.backend.CompressionBackend;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.compress.software.Bc1PunchThrough;
 import net.bichal.mods.tessera.compress.software.ExactTransparency;
+import net.bichal.mods.tessera.compress.gpu.GpuCompression;
 import net.bichal.mods.tessera.compress.gpu.GpuDispatch;
 import net.bichal.mods.tessera.compress.software.TransparentTexelBleed;
 import org.slf4j.Logger;
@@ -16,7 +18,7 @@ import java.nio.ByteOrder;
 
 /**
  * BC7/BC1/ASTC encoding entry point. {@link #compressBlocking} encodes on the
- * calling thread (callers run it off the render thread): it applies alpha
+ * calling thread (callers run it off the render thread; a direct input may be changed): it applies alpha
  * bleeding (exact zeros for the GUI atlas instead, see {@link ExactTransparency}),
  * guarantees direct buffers in and out, and retries once on the pure-Java
  * encoder if the native one fails.
@@ -150,26 +152,32 @@ public final class CompressionPipeline {
         }
         ByteBuffer input = toDirect(rgba8);
         boolean exactTransparency = AtlasPolicy.isGuiAtlas(atlasKey);
+        // BC7 on the GPU when that experimental path is on and working.
+        boolean tryGpu = allowGpu && target == Target.BC7 && GpuCompression.activeEncoder() != null;
+        // Invisible texels must not steer block endpoints (white/grey fringes). The BC encoders bleed each
+        // block as they read it; the GPU and ASTC ones take the image as it is.
+        boolean bleedInEncoder = !exactTransparency && !tryGpu && !target.isAstc();
         if (exactTransparency) {
             // The crosshair inverts by the colour of transparent texels: they must decode as 0.
             ExactTransparency.clearHidden(input, width, height);
-        } else {
-            // Invisible texels must not steer block endpoints (white/grey fringes).
+        } else if (!bleedInEncoder && !AtlasKernel.bleed(input, width, height)) {
             TransparentTexelBleed.apply(input, width, height);
         }
         CompressionBackend backend = TesseraRuntime.backend();
         ByteBuffer compressed;
         try {
-            // BC7 on the GPU when that experimental path is on and working; null means the CPU.
-            ByteBuffer gpu = allowGpu && target == Target.BC7 ? GpuDispatch.encodeBc7(input, width, height, qualityPreset) : null;
-            compressed = gpu != null ? gpu : encode(backend, target, input, width, height, qualityPreset, mipLevel == 0);
+            // null means the CPU.
+            ByteBuffer gpu = tryGpu ? GpuDispatch.encodeBc7(input, width, height, qualityPreset) : null;
+            compressed = gpu != null ? gpu : encode(backend, target, input, width, height, qualityPreset,
+                    bleedInEncoder, mipLevel == 0);
         } catch (Throwable t) {
             LOGGER.warn("Backend {} threw while compressing atlas '{}' -- retrying with software encoder",
                     backend.name(), atlasKey, t);
             compressed = null;
         }
         if (compressed == null && TesseraRuntime.isNativeActive()) {
-            compressed = encode(TesseraRuntime.softwareBackend(), target, input, width, height, qualityPreset, mipLevel == 0);
+            compressed = encode(TesseraRuntime.softwareBackend(), target, input, width, height, qualityPreset,
+                    bleedInEncoder, mipLevel == 0);
         }
         if (compressed == null) {
             LOGGER.warn("Compression failed for atlas '{}' ({} path) on every backend", atlasKey, target);
@@ -201,11 +209,11 @@ public final class CompressionPipeline {
     }
 
     private static ByteBuffer encode(CompressionBackend backend, Target target, ByteBuffer input, int width,
-                                     int height, int quality, boolean guardQuality) {
+                                     int height, int quality, boolean bleed, boolean guardQuality) {
         return switch (target) {
-            case BC7 -> backend.compressBc7(input, width, height, quality);
+            case BC7 -> backend.compressBc7(input, width, height, quality, bleed);
             // BC1_ALPHA starts from the opaque encode; compressBlocking adds the alpha afterwards.
-            case BC1, BC1_ALPHA -> backend.compressBc1(input, width, height, quality);
+            case BC1, BC1_ALPHA -> backend.compressBc1(input, width, height, quality, bleed);
             case ASTC_4X4, ASTC_6X6 -> backend.supportsAstc()
                     ? backend.compressAstc(input, width, height, target.blockWidth(), target.blockHeight(), quality, guardQuality)
                     : null;
@@ -220,7 +228,9 @@ public final class CompressionPipeline {
     static final double MIN_PUNCH_THROUGH_PSNR = 32.0;
 
     private static ByteBuffer punchThrough(String atlasKey, ByteBuffer opaqueBlocks, ByteBuffer input, int width, int height) {
-        Bc1PunchThrough.Result result = Bc1PunchThrough.encode(input, width, height, opaqueBlocks);
+        double psnr = AtlasKernel.punchThrough(input, width, height, opaqueBlocks);
+        Bc1PunchThrough.Result result = psnr >= 0 ? new Bc1PunchThrough.Result(opaqueBlocks, psnr)
+                : Bc1PunchThrough.encode(input, width, height, opaqueBlocks);
         if (result == null) {
             return null;
         }

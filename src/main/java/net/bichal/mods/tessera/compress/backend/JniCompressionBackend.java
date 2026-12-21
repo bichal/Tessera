@@ -26,7 +26,7 @@ import java.util.Locale;
 final class JniCompressionBackend implements CompressionBackend {
 
     /** Must match kTesseraJniAbiVersion in tessera_bridge.cpp. */
-    static final int EXPECTED_ABI_VERSION = 3;
+    static final int EXPECTED_ABI_VERSION = 4;
     private static final int BC7_BYTES_PER_BLOCK = 16;
     private static final int BC1_BYTES_PER_BLOCK = 8;
 
@@ -41,7 +41,22 @@ final class JniCompressionBackend implements CompressionBackend {
     private static native int nativeAbiVersion();
 
     private static native long nativeCompress(ByteBuffer src, int width, int height, int quality,
-                                              boolean bc7, ByteBuffer dst);
+                                              boolean bc7, boolean bleed, ByteBuffer dst);
+
+    /** See {@link AtlasKernel}, which calls these six. */
+    static native double nativePunchThrough(ByteBuffer rgba, int width, int height, ByteBuffer blocks);
+
+    static native int nativeBuildFrames(ByteBuffer image, int stride, int imageHeight, int[] mapX, int[] mapY,
+                                        int[] corners, double[] weights, int blend, long seed, ByteBuffer dst,
+                                        long[] hashes);
+
+    static native int nativeDigestSprites(long[] addresses, int[] places, long[] digest);
+
+    static native int nativeAssembleSprites(long[] addresses, int[] places, ByteBuffer dst, int width, int height);
+
+    static native int nativeBuildMipChain(ByteBuffer chain, int width, int height, int levels);
+
+    static native int nativeBleed(ByteBuffer rgba, int width, int height);
 
     private static native int nativeDecompressBc7(ByteBuffer src, int width, int height, ByteBuffer dst);
 
@@ -114,16 +129,17 @@ final class JniCompressionBackend implements CompressionBackend {
     }
 
     @Override
-    public ByteBuffer compressBc7(ByteBuffer rgba8Direct, int width, int height, int qualityPreset) {
-        return compress(rgba8Direct, width, height, qualityPreset, true);
+    public ByteBuffer compressBc7(ByteBuffer rgba8Direct, int width, int height, int qualityPreset, boolean bleed) {
+        return compress(rgba8Direct, width, height, qualityPreset, true, bleed);
     }
 
     @Override
-    public ByteBuffer compressBc1(ByteBuffer rgba8Direct, int width, int height, int qualityPreset) {
-        return compress(rgba8Direct, width, height, qualityPreset, false);
+    public ByteBuffer compressBc1(ByteBuffer rgba8Direct, int width, int height, int qualityPreset, boolean bleed) {
+        return compress(rgba8Direct, width, height, qualityPreset, false, bleed);
     }
 
-    private static ByteBuffer compress(ByteBuffer rgba8Direct, int width, int height, int quality, boolean bc7) {
+    private static ByteBuffer compress(ByteBuffer rgba8Direct, int width, int height, int quality, boolean bc7,
+                                       boolean bleed) {
         if (!rgba8Direct.isDirect()) {
             throw new IllegalArgumentException("JniCompressionBackend requires a direct source buffer");
         }
@@ -136,7 +152,7 @@ final class JniCompressionBackend implements CompressionBackend {
             return null;
         }
         ByteBuffer dst = ByteBuffer.allocateDirect((int) size).order(ByteOrder.LITTLE_ENDIAN);
-        long written = nativeCompress(src, width, height, quality, bc7, dst);
+        long written = nativeCompress(src, width, height, quality, bc7, bleed, dst);
         if (written <= 0) {
             return null; // -1: encoder failure; < -1: undersized dst (should be unreachable)
         }
@@ -194,6 +210,11 @@ final class JniCompressionBackend implements CompressionBackend {
         return os.contains("mac") ? "libtessera_bridge.dylib" : "libtessera_bridge.so";
     }
 
+    private static boolean matches(Path file, byte[] expected) throws IOException {
+        return Files.isRegularFile(file) && Files.size(file) == expected.length
+                && java.util.Arrays.equals(Files.readAllBytes(file), expected);
+    }
+
     /**
      * Extracts the bundled library into a content-addressed temp directory and
      * reuses it on later launches (Windows cannot delete a loaded DLL, so a
@@ -209,7 +230,8 @@ final class JniCompressionBackend implements CompressionBackend {
             String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes), 0, 8);
             Path dir = Path.of(System.getProperty("java.io.tmpdir"), "tessera-natives", digest);
             Path extracted = dir.resolve(libraryFileName());
-            if (Files.isRegularFile(extracted) && Files.size(extracted) == bytes.length) {
+            // The temp directory may be shared with other users: only the exact bytes of the jar are loaded.
+            if (matches(extracted, bytes)) {
                 return extracted;
             }
             Files.createDirectories(dir);
@@ -217,10 +239,10 @@ final class JniCompressionBackend implements CompressionBackend {
             Path tmp = Files.createTempFile(dir, "lib", ".part");
             try {
                 Files.write(tmp, bytes);
-                Files.move(tmp, extracted, StandardCopyOption.ATOMIC_MOVE);
+                Files.move(tmp, extracted, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException moveFailure) {
                 Files.deleteIfExists(tmp);
-                if (!Files.isRegularFile(extracted)) {
+                if (!matches(extracted, bytes)) {
                     throw moveFailure; // otherwise another process won the race; use its copy
                 }
             }

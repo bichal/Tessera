@@ -158,18 +158,17 @@ public final class Config {
 
     /**
      * The settings that only take effect when atlases are compressed again (a resource reload):
-     * everything but the debug overlay. A change of any of them reloads resources.
+     * everything but the debug overlay and the near-duplicate report's threshold. A change of any of them reloads resources.
      */
     public record ReloadSensitiveSnapshot(String cacheDirectory, int compressionQuality, boolean disableNativeCompression,
                                           boolean compressAnimatedAtlases, boolean gpuCompression,
-                                          boolean compressGuiAtlas,
-                                          int dedupSimilarityThreshold, int vramBudgetTargetMb,
+                                          boolean compressGuiAtlas, int vramBudgetTargetMb,
                                           boolean vramBudgetAuto) {
         public static ReloadSensitiveSnapshot capture() {
             return new ReloadSensitiveSnapshot(get(CACHE_DIRECTORY), get(COMPRESSION_QUALITY),
                     get(DISABLE_NATIVE_COMPRESSION), get(COMPRESS_ANIMATED_ATLASES), get(GPU_COMPRESSION),
                     get(COMPRESS_GUI_ATLAS),
-                    get(DEDUP_SIMILARITY_THRESHOLD), get(VRAM_BUDGET_TARGET_MB), get(VRAM_BUDGET_AUTO));
+                    get(VRAM_BUDGET_TARGET_MB), get(VRAM_BUDGET_AUTO));
         }
     }
 

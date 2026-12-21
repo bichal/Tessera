@@ -95,7 +95,20 @@ add_library(tessera_bridge SHARED
     ${VENDOR_SOURCES}
     ${VENDOR_DIR}/tessera_bridge.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/astc_bridge.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/atlas_kernel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/frame_kernel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/bc1_punch_through.cpp
 )
+# These must round exactly as the Java code they stand in for. A source's options come after its target's,
+# so they win over the fast floating point the encoders use.
+foreach(exact frame_kernel.cpp bc1_punch_through.cpp)
+    if(MSVC)
+        set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/${exact} PROPERTIES COMPILE_OPTIONS "/fp:precise")
+    else()
+        set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/${exact} PROPERTIES COMPILE_OPTIONS
+            "-fno-fast-math;-ffp-contract=off")
+    endif()
+endforeach()
 
 target_include_directories(tessera_bridge PRIVATE ${VENDOR_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tessera_bridge PRIVATE astcenc basisu_bc7f)
@@ -152,8 +165,9 @@ else()
         -O3 -ffast-math -fno-exceptions -fno-rtti -fomit-frame-pointer
     )
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-        # Baseline SSE4.1 only (see the MSVC note above). For AVX2, ship a second
-        # binary and select it at load time instead of raising this floor.
+        # Baseline SSE4.1 only (see the MSVC note above). An AVX2 build of the same
+        # sources (astcenc with its AVX2 code too) was measured on vanilla's atlases:
+        # no encoder gained anything beyond noise, so there is no second binary to select.
         target_compile_options(tessera_bridge PRIVATE -msse4.1)
     elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
         target_compile_options(tessera_bridge PRIVATE -ftree-vectorize)
@@ -187,3 +201,26 @@ install(TARGETS tessera_bridge
     RUNTIME DESTINATION natives
     LIBRARY DESTINATION natives
 )
+
+# Native tests, off by default: see native/test/.
+option(TESSERA_BUILD_TESTS "Build the native tests" OFF)
+if(TESSERA_BUILD_TESTS)
+    enable_testing()
+    # The same source without its SIMD loops, renamed so both can be linked.
+    add_library(bc7enc_scalar OBJECT ${VENDOR_DIR}/bc7enc.cpp)
+    target_compile_definitions(bc7enc_scalar PRIVATE TESSERA_BC7ENC_SIMD=0 NDEBUG
+        bc7enc_compress_block=scalar_bc7enc_compress_block
+        bc7enc_compress_block_init=scalar_bc7enc_compress_block_init
+        encode_bc7_block=scalar_encode_bc7_block)
+    add_executable(bc7enc_simd_test test/bc7enc_simd_test.cpp ${VENDOR_DIR}/bc7enc.cpp $<TARGET_OBJECTS:bc7enc_scalar>)
+    foreach(target bc7enc_scalar bc7enc_simd_test)
+        target_include_directories(${target} PRIVATE ${VENDOR_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
+        # As the bridge compiles it.
+        if(MSVC)
+            target_compile_options(${target} PRIVATE /O2 /fp:fast)
+        else()
+            target_compile_options(${target} PRIVATE -O3 -ffast-math)
+        endif()
+    endforeach()
+    add_test(NAME bc7enc_simd_test COMMAND bc7enc_simd_test)
+endif()

@@ -21,10 +21,34 @@ public final class AtlasCache {
     private static final int HEADER_BYTES = MAGIC.length + Integer.BYTES * 7;
     private static final int PAYLOAD_RAW = 0;
     private static final int PAYLOAD_CELERIS = 1;
+    /** Part of the key of every whole-chain entry, and of no other. */
+    public static final String CHAIN_KEY = "-chain-";
     private final Path cacheDirectory;
 
     public AtlasCache(Path cacheDirectory) {
         this.cacheDirectory = cacheDirectory;
+    }
+
+    /** Loads the codec entries are stored with, by one round trip. */
+    public static void warmUp() {
+        ByteBuffer sample = ByteBuffer.allocateDirect(4096);
+        ByteBuffer packed = CacheCodec.compress(sample);
+        if (packed != null) {
+            CacheCodec.decompress(packed, sample.remaining());
+        }
+    }
+
+    /** Whether any entry of a single mip level is left, from the versions that wrote them. */
+    public boolean hasLevelEntries() {
+        if (!Files.isDirectory(cacheDirectory)) {
+            return false;
+        }
+        try (java.util.stream.Stream<Path> files = Files.list(cacheDirectory)) {
+            return files.map(file -> file.getFileName().toString())
+                    .anyMatch(name -> !name.contains(CHAIN_KEY) && !name.endsWith(".tmp"));
+        } catch (IOException | java.io.UncheckedIOException e) {
+            return false;
+        }
     }
 
     public String hashHex(ByteBuffer rgba8Direct, int length) {
@@ -178,7 +202,7 @@ public final class AtlasCache {
         if (!Files.isRegularFile(file)) {
             return Optional.empty();
         }
-        ByteBuffer all = ByteBuffer.wrap(Files.readAllBytes(file)).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer all = readDirect(file);
         if (all.remaining() < CHAIN_MAGIC.length + Integer.BYTES * 6) {
             return Optional.empty();
         }
@@ -214,8 +238,7 @@ public final class AtlasCache {
         if (sum != payloadLength) {
             return Optional.empty();
         }
-        ByteBuffer stored = ByteBuffer.allocateDirect(storedLength).order(ByteOrder.LITTLE_ENDIAN);
-        stored.put(all.slice(all.position(), storedLength)).flip();
+        ByteBuffer stored = all.slice(all.position(), storedLength);
         ByteBuffer payload = stored;
         if (encoding == PAYLOAD_CELERIS) {
             payload = CacheCodec.decompress(stored, payloadLength);
@@ -226,8 +249,8 @@ public final class AtlasCache {
         java.util.List<ChainLevel> levels = new java.util.ArrayList<>(levelCount);
         int offset = 0;
         for (int i = 0; i < levelCount; i++) {
-            ByteBuffer blocks = ByteBuffer.allocateDirect(lengths[i]).order(ByteOrder.LITTLE_ENDIAN);
-            blocks.put(payload.slice(offset, lengths[i])).flip();
+            // Views of the one payload buffer, which lives until the last level is uploaded.
+            ByteBuffer blocks = payload.slice(offset, lengths[i]).order(ByteOrder.LITTLE_ENDIAN);
             levels.add(new ChainLevel(widths[i], heights[i], blocks));
             offset += lengths[i];
         }
@@ -235,20 +258,30 @@ public final class AtlasCache {
         return Optional.of(levels);
     }
 
+    /** A whole file in a direct buffer; cut short if the file shrinks meanwhile. */
+    private static ByteBuffer readDirect(Path file) throws IOException {
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            ByteBuffer all = ByteBuffer.allocateDirect(Math.toIntExact(channel.size())).order(ByteOrder.LITTLE_ENDIAN);
+            while (all.hasRemaining() && channel.read(all) >= 0) {
+                // until it is full or the file ends
+            }
+            return all.flip();
+        }
+    }
+
     /** Stores a whole mip chain under an atlas fingerprint (all levels in one file). */
     public void writeChain(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainLevel> levels) throws IOException {
         Files.createDirectories(cacheDirectory);
-        int payloadLength = 0;
+        long total = 0;
+        java.util.List<ByteBuffer> blocks = new java.util.ArrayList<>(levels.size());
         for (ChainLevel level : levels) {
-            payloadLength += level.blocks().remaining();
+            blocks.add(level.blocks().duplicate());
+            total += level.blocks().remaining();
         }
-        ByteBuffer raw = ByteBuffer.allocateDirect(payloadLength).order(ByteOrder.LITTLE_ENDIAN);
-        for (ChainLevel level : levels) {
-            raw.put(level.blocks().duplicate());
-        }
-        raw.flip();
-        ByteBuffer packed = CacheCodec.compress(raw);
-        ByteBuffer stored = packed != null ? packed : raw;
+        int payloadLength = Math.toIntExact(total);
+        ByteBuffer packed = CacheCodec.compress(blocks, payloadLength);
+        // Not smaller compressed: the levels go to the file as they are, one after the other.
+        java.util.List<ByteBuffer> parts = new java.util.ArrayList<>(packed != null ? java.util.List.of(packed) : blocks);
         ByteBuffer header = ByteBuffer.allocate(CHAIN_MAGIC.length + Integer.BYTES * 6 + levels.size() * Integer.BYTES * 3)
                 .order(ByteOrder.LITTLE_ENDIAN);
         header.put(CHAIN_MAGIC);
@@ -256,23 +289,21 @@ public final class AtlasCache {
         header.putInt(qualityPreset);
         header.putInt(levels.size());
         header.putInt(payloadLength);
-        header.putInt(stored.remaining());
+        header.putInt(packed != null ? packed.remaining() : payloadLength);
         header.putInt(packed != null ? PAYLOAD_CELERIS : PAYLOAD_RAW);
         for (ChainLevel level : levels) {
             header.putInt(level.width());
             header.putInt(level.height());
             header.putInt(level.blocks().remaining());
         }
-        header.flip();
+        parts.add(0, header.flip());
 
         Path tempFile = Files.createTempFile(cacheDirectory, key, ".tmp");
         try {
             try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-                ByteBuffer[] parts = {header, stored};
-                long total = (long) header.remaining() + stored.remaining();
-                long written = 0;
-                while (written < total) {
-                    written += channel.write(parts);
+                ByteBuffer[] sources = parts.toArray(new ByteBuffer[0]);
+                while (parts.get(parts.size() - 1).hasRemaining()) { // written in order: the last one ends it
+                    channel.write(sources);
                 }
             }
             Files.move(tempFile, fileFor(key, format), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

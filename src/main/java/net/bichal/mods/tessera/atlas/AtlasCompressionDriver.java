@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
+import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
 import net.bichal.mods.tessera.config.Config;
@@ -11,6 +12,7 @@ import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.opengl.*;
+import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,11 +49,22 @@ public final class AtlasCompressionDriver {
     }
 
     /**
-     * An assembled atlas.
+     * An assembled atlas: its RGBA8 texels at the start of {@code pixels}, which may have room for the mip
+     * chain after them.
      *
-     * @param opaque every sprite texel (padding ring included) has alpha 255, so BC1 loses nothing
+     * @param address where {@code pixels} was allocated outside the JVM, to be freed by {@link #close}; 0
+     *                when the garbage collector owns it
      */
-    public record AssembledAtlas(ByteBuffer pixels, boolean opaque) {
+    public record AssembledAtlas(ByteBuffer pixels, long address) implements AutoCloseable {
+
+        /**
+         * Frees the texels now rather than at some later garbage collection (they take a third more than the
+         * uncompressed atlas). Nothing may read them, or a slice of them, afterwards.
+         */
+        @Override
+        public void close() {
+            MemoryUtil.nmemFree(address);
+        }
     }
 
     /** At most this many sprites per parallel chunk when copying or digesting an atlas's sprites... */
@@ -86,18 +99,19 @@ public final class AtlasCompressionDriver {
     /**
      * Assembles one contiguous RGBA8 buffer for an entire atlas from its
      * stitched sprites' pixel data, placed at each sprite's atlas position
-     * ({@code TextureAtlasSprite.getX()/getY()}), and logs how many sprites are
-     * perceptual near-duplicates of another (see {@link SpriteFamilyAnalyzer#groupBySimilarity}).
+     * ({@code TextureAtlasSprite.getX()/getY()}): in the native bridge, in memory of its own with room for
+     * the mip chain, or in Java without it.
      *
-     * @param label       for logging only (e.g. {@code "OPAQUE"}/{@code "ALPHA"})
+     * @param label       for logging only
      * @param regions     every sprite placed in this atlas by its own stitch pass
      * @param atlasWidth  the atlas's own packed width (from {@code Preparations.width()})
      * @param atlasHeight the atlas's own packed height (from {@code Preparations.height()})
-     * @return the assembled RGBA8 buffer and whether it is opaque, or {@code null} when native
+     * @param mipLevel    the deepest mip level the caller will build
+     * @return the assembled atlas, to be closed once compressed, or {@code null} when native
      * compression is disabled and the caller should fall back to an uncompressed upload
      */
     public static AssembledAtlas assembleAtlasBuffer(
-            String label, Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight
+            String label, Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight, int mipLevel
     ) {
 
         // Mirrors compress(): with native compression disabled the atlas stays vanilla, so there
@@ -107,16 +121,48 @@ public final class AtlasCompressionDriver {
             return null;
         }
 
-        // Each sprite writes its own rectangle of the atlas, so groups of sprites are copied in
-        // parallel, each fingerprinted where it lands. A rectangle that does not fit is left out.
-        byte[] atlas = new byte[atlasWidth * atlasHeight * 4];
         TextureAtlasSprite[] sprites = regions.toArray(new TextureAtlasSprite[0]);
-        long[] fingerprints = new long[sprites.length];
+        AssembledAtlas atlas = assembleNative(sprites, atlasWidth, atlasHeight, mipLevel);
+        if (atlas == null) {
+            atlas = new AssembledAtlas(ByteBuffer.wrap(assembleInJava(sprites, atlasWidth, atlasHeight)), 0L);
+        }
+        if (REPORT_DUPLICATES) {
+            reportDuplicates(label, sprites, atlas.pixels(), atlasWidth, atlasHeight);
+        }
+        return atlas;
+    }
+
+    /** {@code null} without the native bridge, when it cannot read a sprite, or when there is no memory. */
+    private static AssembledAtlas assembleNative(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight, int mipLevel) {
+        long bytes = MipChainBuilder.chainBytes(atlasWidth, atlasHeight, mipLevel);
+        AtlasKernel.Sprites source = bytes > Integer.MAX_VALUE ? null : TesseraCompat.nativeSprites(sprites);
+        if (source == null) {
+            return null;
+        }
+        AssembledAtlas atlas;
+        if (Config.get(Config.GPU_COMPRESSION)) {
+            // The GPU path may still be reading an image after giving up on it (a timeout).
+            atlas = new AssembledAtlas(ByteBuffer.allocateDirect((int) bytes), 0L);
+        } else {
+            long address = MemoryUtil.nmemCalloc(1, bytes);
+            if (address == MemoryUtil.NULL) {
+                return null;
+            }
+            atlas = new AssembledAtlas(MemoryUtil.memByteBuffer(address, (int) bytes), address);
+        }
+        if (!AtlasKernel.assemble(source, atlas.pixels(), atlasWidth, atlasHeight)) {
+            atlas.close();
+            return null;
+        }
+        return atlas;
+    }
+
+    private static byte[] assembleInJava(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight) {
+        // Each sprite writes its own rectangle of the atlas, so groups of sprites are copied in
+        // parallel. A rectangle that does not fit is left out.
+        byte[] atlas = new byte[atlasWidth * atlasHeight * 4];
         int[] chunks = spriteChunks(sprites);
-        int groups = chunks.length - 1;
-        boolean[] opaqueGroups = new boolean[groups];
-        ParallelWork.forEach(groups, group -> {
-            int texelAnd = -1;
+        ParallelWork.forEach(chunks.length - 1, group -> {
             int[] row = new int[0];
             // Rows go in with one bulk copy each: no per-texel stores, which are slow before the JIT compiles them.
             IntBuffer atlasInts = ByteBuffer.wrap(atlas).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
@@ -147,30 +193,36 @@ public final class AtlasCompressionDriver {
                             row[x] = row[padding];
                             row[padding + contentWidth + x] = row[padding + contentWidth - 1];
                         }
-                        for (int x = 0; x < width; x++) {
-                            texelAnd &= row[x];
-                        }
                     }
                     atlasInts.put((originY + y) * atlasWidth + originX, row, 0, width);
                 }
-                fingerprints[i] = SpriteFamilyAnalyzer.fingerprint(
-                        atlas, (originY * atlasWidth + originX) * 4, width, height, atlasWidth);
             }
-            opaqueGroups[group] = (texelAnd >>> 24) == 0xFF;
         });
-        boolean opaque = true;
-        for (boolean groupOpaque : opaqueGroups) {
-            opaque &= groupOpaque;
-        }
+        return atlas;
+    }
 
+    /**
+     * {@code -Dtessera.reportDuplicates=true}: logs how many sprites of each atlas are perceptual
+     * near-duplicates of another one, within {@code dedupSimilarityThreshold}. A diagnostic for pack
+     * authors: nothing else depends on it, and comparing every pair takes a while in a large modpack.
+     */
+    private static final boolean REPORT_DUPLICATES = Boolean.getBoolean("tessera.reportDuplicates");
+
+    private static void reportDuplicates(String label, TextureAtlasSprite[] sprites, ByteBuffer pixels,
+                                         int atlasWidth, int atlasHeight) {
+        byte[] atlas = new byte[atlasWidth * atlasHeight * 4];
+        pixels.get(0, atlas);
+        long[] fingerprints = new long[sprites.length];
+        ParallelWork.forEach(sprites.length, i -> {
+            int padding = TesseraCompat.padding(sprites[i]);
+            fingerprints[i] = SpriteFamilyAnalyzer.fingerprint(atlas,
+                    (sprites[i].getY() * atlasWidth + sprites[i].getX()) * 4,
+                    sprites[i].contents().width() + 2 * padding, sprites[i].contents().height() + 2 * padding, atlasWidth);
+        });
         int families = SpriteFamilyAnalyzer.groupBySimilarity(
                 fingerprints, new boolean[sprites.length], Config.get(Config.DEDUP_SIMILARITY_THRESHOLD)).size();
-        if (families < sprites.length) {
-            LOGGER.info("{} of {} sprites in the {} atlas are perceptual near-duplicates of another sprite in this atlas.",
-                    sprites.length - families, sprites.length, label);
-        }
-
-        return new AssembledAtlas(ByteBuffer.wrap(atlas), opaque);
+        LOGGER.info("{} of {} sprites in the {} atlas are perceptual near-duplicates of another sprite in this atlas.",
+                sprites.length - families, sprites.length, label);
     }
 
     /**
@@ -192,14 +244,24 @@ public final class AtlasCompressionDriver {
      */
     public static Fingerprint fingerprint(
             Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight, int mipLevel) {
+        TextureAtlasSprite[] sprites = regions.toArray(new TextureAtlasSprite[0]);
+        AtlasKernel.Sprites source = TesseraCompat.nativeSprites(sprites);
+        AtlasKernel.Digest content = source != null ? AtlasKernel.digest(source) : null;
+        if (content != null) {
+            return new Fingerprint(content.hex() + "-" + atlasWidth + "x" + atlasHeight + "-m" + mipLevel,
+                    AtlasFormats.Alpha.values()[content.alpha()]);
+        }
+        return fingerprintInJava(sprites, atlasWidth, atlasHeight, mipLevel);
+    }
+
+    private static Fingerprint fingerprintInJava(
+            TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight, int mipLevel) {
         MessageDigest digest = TesseraHasher.newDigest();
-        ByteBuffer head = ByteBuffer.allocate(Integer.BYTES * 5).order(ByteOrder.LITTLE_ENDIAN);
-        head.putInt(atlasWidth).putInt(atlasHeight).putInt(mipLevel)
-                .putInt(Config.get(Config.DEDUP_SIMILARITY_THRESHOLD).hashCode()).putInt(regions.size());
+        ByteBuffer head = ByteBuffer.allocate(Integer.BYTES * 4).order(ByteOrder.LITTLE_ENDIAN);
+        head.putInt(atlasWidth).putInt(atlasHeight).putInt(mipLevel).putInt(sprites.length);
         digest.update(head.array());
 
         // Each sprite is digested on its own, in parallel; the atlas digest takes those in order.
-        TextureAtlasSprite[] sprites = regions.toArray(new TextureAtlasSprite[0]);
         byte[][] spriteDigests = new byte[sprites.length][];
         AtlasFormats.Alpha[] alphas = new AtlasFormats.Alpha[sprites.length];
         int[] chunks = spriteChunks(sprites);
@@ -268,7 +330,7 @@ public final class AtlasCompressionDriver {
      *                (kept apart, so it is never served for an atlas that format would take)
      */
     private static String chainKey(Fingerprint fingerprint, int quality, boolean refused) {
-        return fingerprint.digest() + "-chain-q" + quality + backendTag() + CACHE_VERSION
+        return fingerprint.digest() + AtlasCache.CHAIN_KEY + "q" + quality + backendTag() + CACHE_VERSION
                 + (refused ? "-r" : "");
     }
 
@@ -369,9 +431,9 @@ public final class AtlasCompressionDriver {
      */
     public static CompressedAtlas compress(
             String atlasLocation, CompressionPipeline.Target target,
-            ByteBuffer baseRgba8, int baseWidth, int baseHeight, int requestedMaxLevel
+            AssembledAtlas atlas, int baseWidth, int baseHeight, int requestedMaxLevel
     ) {
-        return compress(atlasLocation, target, baseRgba8, baseWidth, baseHeight, requestedMaxLevel, Integer.MAX_VALUE);
+        return compress(atlasLocation, target, atlas, baseWidth, baseHeight, requestedMaxLevel, Integer.MAX_VALUE);
     }
 
     /**
@@ -382,7 +444,7 @@ public final class AtlasCompressionDriver {
     @SuppressWarnings("LoggingSimilarMessage")
     public static CompressedAtlas compress(
             String atlasLocation, CompressionPipeline.Target target,
-            ByteBuffer baseRgba8, int baseWidth, int baseHeight, int requestedMaxLevel, int retainRgbaFromLevel
+            AssembledAtlas atlas, int baseWidth, int baseHeight, int requestedMaxLevel, int retainRgbaFromLevel
     ) {
         if (!target.gpuSupported()) {
             LOGGER.info("[Tessera coverage] Atlas {} SKIPPED ({} unsupported on this GPU).", atlasLocation, target);
@@ -393,12 +455,12 @@ public final class AtlasCompressionDriver {
         // is over budget would put back the RGBA atlas, which takes two to eight times more.
         VramBudgetEngine.isWithinBudget(atlasLocation, estimateFullMipChainBytes(baseWidth, baseHeight, target, requestedMaxLevel));
 
-        List<MipChainBuilder.MipLevel> mipLevels = MipChainBuilder.build(baseRgba8, baseWidth, baseHeight, requestedMaxLevel);
-        if (mipLevels == null || mipLevels.isEmpty()) {
-            // Native mip-chain generation unavailable/failed entirely --
-            // fall back to compressing level 0 only.
-            mipLevels = List.of(new MipChainBuilder.MipLevel(baseWidth, baseHeight, baseRgba8));
-        }
+        List<MipChainBuilder.MipLevel> mipLevels =
+                MipChainBuilder.build(atlas.pixels(), baseWidth, baseHeight, requestedMaxLevel);
+        // Copied before the encoders see the levels: some bleed their input in place.
+        Map<Integer, MipChainBuilder.MipLevel> retained = retained(mipLevels, retainRgbaFromLevel);
+        // Never memory that is freed when the atlas is closed (see assembleNative).
+        boolean allowGpu = atlas.address() == 0L;
 
         // Synchronous on the caller's thread: the split-atlas path already runs this
         // off the render thread, and the native encoder parallelises each level
@@ -410,6 +472,8 @@ public final class AtlasCompressionDriver {
         AtlasCache.CompressedFormat format = target.cacheFormat();
         String backendTag = backendTag();
         int cacheHits = 0;
+        // Only versions before the whole-chain entries wrote one entry per level.
+        boolean levelEntries = cache.hasLevelEntries();
 
         for (int level = 0; level < mipLevels.size(); level++) {
             MipChainBuilder.MipLevel mipLevel = mipLevels.get(level);
@@ -418,13 +482,12 @@ public final class AtlasCompressionDriver {
             // Clamp so a short buffer reaches compressBlocking's validation instead of throwing here.
             int rgbaBytes = Math.min(width * height * 4, mipLevel.rgba8().remaining());
             // Key on the input pixels per level, so any mip-filter change also invalidates.
-            String cacheKey = cache.hashHex(mipLevel.rgba8(), rgbaBytes) + "-q" + quality + backendTag + CACHE_VERSION;
-
-            ByteBuffer blocks = readCached(cache, cacheKey, format, width, height, quality);
+            ByteBuffer blocks = levelEntries ? readCached(cache, cache.hashHex(mipLevel.rgba8(), rgbaBytes) + "-q" + quality
+                    + backendTag + CACHE_VERSION, format, width, height, quality) : null;
             if (blocks != null) {
                 cacheHits++;
             } else {
-                blocks = CompressionPipeline.compressBlocking(key, mipLevel.rgba8(), width, height, target, quality, level, true);
+                blocks = CompressionPipeline.compressBlocking(key, mipLevel.rgba8(), width, height, target, quality, level, allowGpu);
                 if (blocks == null) {
                     // Keep the levels already produced; upload() caps MAX_LEVEL accordingly.
                     break;
@@ -439,8 +502,7 @@ public final class AtlasCompressionDriver {
             LOGGER.info("Atlas {}: {} of {} mip level(s) served from disk cache.", atlasLocation, cacheHits, compressedLevels.size());
         }
 
-        return new CompressedAtlas(atlasLocation, target, compressedLevels, requestedMaxLevel,
-                retained(mipLevels, retainRgbaFromLevel));
+        return new CompressedAtlas(atlasLocation, target, compressedLevels, requestedMaxLevel, retained);
     }
 
     /**
@@ -449,17 +511,21 @@ public final class AtlasCompressionDriver {
      * need those levels patched per frame.
      */
     public static Map<Integer, MipChainBuilder.MipLevel> retainedLevels(
-            ByteBuffer baseRgba8, int baseWidth, int baseHeight, int requestedMaxLevel, int fromLevel) {
+            AssembledAtlas atlas, int baseWidth, int baseHeight, int requestedMaxLevel, int fromLevel) {
         if (fromLevel > requestedMaxLevel) {
             return Map.of();
         }
-        return retained(MipChainBuilder.build(baseRgba8, baseWidth, baseHeight, requestedMaxLevel), fromLevel);
+        return retained(MipChainBuilder.build(atlas.pixels(), baseWidth, baseHeight, requestedMaxLevel), fromLevel);
     }
 
+    /** Copies of the levels from {@code fromLevel} on: they outlive the atlas they come from. */
     private static Map<Integer, MipChainBuilder.MipLevel> retained(List<MipChainBuilder.MipLevel> levels, int fromLevel) {
         Map<Integer, MipChainBuilder.MipLevel> retained = new HashMap<>();
         for (int level = Math.max(0, fromLevel); level < levels.size(); level++) {
-            retained.put(level, levels.get(level));
+            MipChainBuilder.MipLevel from = levels.get(level);
+            ByteBuffer copy = ByteBuffer.allocate(from.rgba8().remaining()).order(ByteOrder.LITTLE_ENDIAN);
+            copy.put(from.rgba8().duplicate()).flip();
+            retained.put(level, new MipChainBuilder.MipLevel(from.width(), from.height(), copy));
         }
         return Map.copyOf(retained);
     }

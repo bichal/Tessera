@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera;
 
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
+import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
@@ -36,7 +37,7 @@ public final class Tessera {
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera");
 
     /**
-     * Startup shared by both loaders: log filter, compression backend and the self-test hook.
+     * Startup shared by both loaders: log filter, background warm-up and the self-test hook.
      */
     public static void init() {
         // Installed at mod construction rather than later: it only configures Log4j2 and
@@ -45,14 +46,28 @@ public final class Tessera {
         // KnownEngineBugLogFilter's own class doc for what this suppresses.
         KnownEngineBugLogFilter.install();
 
-        // Select the compression backend (native JNI or pure Java) up front,
-        // so the choice is logged at startup rather than on the first reload.
-        TesseraRuntime.backend();
+        Thread warmUp = new Thread(Tessera::warmUpCpu, "Tessera warm-up");
+        warmUp.setDaemon(true);
+        warmUp.start();
 
         ModCompat.isKerriaLoaded();
 
         if (TesseraSelfTest.ENABLED) {
             TesseraSelfTest.register();
+        }
+    }
+
+    /**
+     * Loads, while the game starts, what the first atlas would otherwise wait for on the render thread:
+     * the native bridge (unpacked from the jar) with its encoders' tables, and the codec of the disk cache,
+     * whose native library alone takes about 0.1 s. An atlas that comes earlier waits for it as before.
+     */
+    private static void warmUpCpu() {
+        try {
+            TesseraRuntime.warmUp();
+            AtlasCache.warmUp();
+        } catch (Throwable t) {
+            LOGGER.debug("Tessera warm-up failed; what it loads is loaded when first used", t);
         }
     }
 

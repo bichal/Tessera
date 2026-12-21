@@ -3,10 +3,10 @@ package net.bichal.mods.tessera.compress;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.MipChainBuilder;
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compress.AnimationFrames.FramePixels;
+import net.bichal.mods.tessera.compress.AnimationFrames.Images;
+import net.bichal.mods.tessera.compress.AnimationFrames.PixelSource;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
-import net.bichal.mods.tessera.compress.software.SoftwareBc1Encoder;
-import net.bichal.mods.tessera.compress.software.SoftwareBc7Encoder;
-import net.bichal.mods.tessera.compress.software.TransparentTexelBleed;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -27,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import net.bichal.mods.celeris.framework.async.AsyncResultQueue;
-import net.bichal.mods.tessera.util.ParallelWork;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -50,22 +49,20 @@ import java.util.concurrent.atomic.AtomicInteger;
  * thread pool), and a tick can need over a hundred small encodes, which the
  * self-test measured at 100-800 ms per tick against under 1 ms in software.
  * <ul>
- *   <li>Keyframes (frames read straight from the sprite's own mip images) are
- *       precoded: when the atlas is registered, every keyframe of every animated
- *       sprite is encoded once in the background with the atlas's own encoder and
- *       quality, all of a mip level's in one call ({@link #precodeKeyframes}).
- *       Steady-state cost is one small GPU upload per sprite per frame change, no
- *       CPU encoding. A keyframe shown before the precode lands is encoded in
- *       software meanwhile, and replaced.</li>
- *   <li>Interpolated frames (blended per tick) and deep mip levels (patched per
- *       frame change, mixed with neighbouring sprites) are looked up by content:
- *       animations repeat, so each distinct image is encoded once (in software,
- *       and in the background with the native encoder for interpolated frames),
+ *   <li>Every frame is precoded: when the atlas is registered, each keyframe and each
+ *       blended step of every animated sprite is encoded once in the background with the
+ *       atlas's own encoder and quality ({@link AnimationPrecoder}). Steady-state cost is a
+ *       lookup by which frame it is ({@link AnimationFrames#key}) and one small GPU upload per
+ *       sprite and mip level; no pixel is read. A frame shown before the precode lands is
+ *       encoded in software meanwhile, and replaced.</li>
+ *   <li>Deep mip levels (patched per frame change, mixed with neighbouring sprites) and frames
+ *       other mods upload are looked up by content: each distinct image is encoded once,
  *       then only hashed.</li>
  * </ul>
  *
  * <p>Up to 1.21.10 frames arrive through {@code SpriteContents.upload}
- * ({@link #upload}); from 1.21.11 Tessera draws them itself, replacing
+ * ({@link #upload}), and blended ones before that, before the game blends their pixels
+ * ({@link #uploadBlend}); from 1.21.11 Tessera draws them itself, replacing
  * {@code TextureAtlas.uploadAnimationFrames} for compressed atlases
  * ({@link #drawFrames}), with the same padding and blending as vanilla's
  * {@code animate_sprite} shaders.
@@ -88,41 +85,36 @@ public final class CompressedAnimationUploader {
      * @param bank           frames kept in VRAM and copied on the GPU (experimental, with
      *                       {@code gpuCompression}), or {@code null}
      * @param deep           the smallest levels' pending frames and compressed blocks
+     * @param frames         encoded frames per sprite: blocks per mip level by {@link AnimationFrames#key}
+     * @param shown          blocks each sprite's region holds now, per mip level
+     * @param timelines      up to 1.21.10: the sequence of each interpolated sprite
      */
     private record AtlasState(int glId, CompressionPipeline.Target target, int maxLevel, int alignedLevel,
                               Map<Integer, MipChainBuilder.MipLevel> deepLevels,
                               Map<Object, TextureAtlasSprite> spritesByState,
                               Map<SpriteContents, PixelSource> deepSources, GpuFrameBank bank,
-                              DeepBatch deep, Map<SpriteContents, ByteBuffer[]> shown, Precode precode) {
+                              DeepBatch deep, Map<SpriteContents, Map<Long, ByteBuffer[]>> frames,
+                              Map<SpriteContents, ByteBuffer[]> shown,
+                              Map<SpriteContents, AnimationReader.Timeline> timelines, Precode precode) {
     }
 
     /**
-     * 1.21.11+: while an atlas's frames are being precoded, its animations hold the frame the atlas
-     * has instead of encoding every frame they show on the render thread; once the precoded frames
-     * are in, every animation is drawn again from them. Render thread only.
+     * While an atlas's frames are being precoded, its animations hold the frame the atlas has instead of
+     * encoding every frame they show on the render thread; once the precoded frames are in, every animation
+     * is drawn again from them. Render thread only.
      */
     private static final class Precode {
         boolean running;
+        /** From 1.21.11: every animation is drawn on the next tick, whether its frame changed or not. */
         boolean redrawAll;
-    }
-
-    /** One frame's pixels, as ABGR, at {@code (x, y)} of its region at a mip level. */
-    @FunctionalInterface
-    private interface FramePixels {
-        int abgr(int level, int x, int y);
+        /** Up to 1.21.10: the last frame held back for each region, by its place in the atlas. */
+        final Map<Long, Runnable> held = new LinkedHashMap<>();
+        /** Most steps a transition between two frames is blended in, see {@link AnimationPrecoder#maxSteps}. */
+        int maxSteps = Integer.MAX_VALUE;
     }
 
     /** Compressed atlases. */
     private static final Map<TextureAtlas, AtlasState> COMPRESSED_ATLASES = new IdentityHashMap<>();
-    /**
-     * 1.21.11+: the content key ({@link #contentHash}) of each blended frame per mip level, by sprite and
-     * {@link #blendKey}. Lets the render thread find a blend in {@link #BY_CONTENT} without building its
-     * pixels and hashing them every tick. Filled by the precode and by the first draw of each blend.
-     */
-    private static final Map<SpriteContents, Map<Long, long[]>> BLEND_KEYS = new IdentityHashMap<>();
-    /** Encoded keyframes per sprite: key = frame column << 32 | frame row (or pixel offsets), value = blocks per mip level. */
-    private static final Map<SpriteContents, Map<Long, ByteBuffer[]>> KEYFRAME_CACHE = new IdentityHashMap<>();
-
     /** Atlas currently inside cycleAnimationFrames (up to 1.21.10), or null when it is not compressed. */
     private static AtlasState active;
     /** Atlas bound for this tick's uploads (see {@link #prepareUploads}). */
@@ -209,13 +201,8 @@ public final class CompressedAnimationUploader {
             }
         }
     }
-    /** Blocks by rectangle content, worker only (least recently used out first). */
-    private static final Map<Long, ByteBuffer> DEEP_BY_CONTENT = new LinkedHashMap<>(256, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Long, ByteBuffer> eldest) {
-            return size() > MAX_BY_CONTENT;
-        }
-    };
+    /** Blocks by rectangle content, worker only. */
+    private static final BlockCache DEEP_BY_CONTENT = new BlockCache(8L << 20);
     /** Worker only. */
     private static ByteBuffer deepScratch = ByteBuffer.allocateDirect(16 * 16 * 4).order(ByteOrder.LITTLE_ENDIAN);
 
@@ -241,14 +228,8 @@ public final class CompressedAnimationUploader {
     private static final ConcurrentLinkedQueue<Runnable> UPGRADE_OVERFLOW = new ConcurrentLinkedQueue<>();
     private static final AtomicInteger PENDING_UPGRADES = new AtomicInteger();
 
-    /** Encoded blocks by image content (see {@link #encodeByContent}); render thread only, least recently used out first. */
-    private static final int MAX_BY_CONTENT = 65536;
-    private static final Map<Long, ByteBuffer> BY_CONTENT = new LinkedHashMap<>(256, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Long, ByteBuffer> eldest) {
-            return size() > MAX_BY_CONTENT;
-        }
-    };
+    /** Encoded blocks by image content (see {@link #encodeByContent}); render thread only. */
+    private static final BlockCache BY_CONTENT = new BlockCache(16L << 20);
 
     /** One aligned mip level of a new keyframe, kept for its best-quality re-encode. */
     private record LevelInput(ByteBuffer rgba, int width, int height) {
@@ -291,13 +272,14 @@ public final class CompressedAnimationUploader {
         GpuFrameBank bank = Config.get(Config.GPU_COMPRESSION)
                 ? GpuFrameBank.create(atlas.location().toString(), target) : null;
         AtlasState state = new AtlasState(glId, target, maxLevel, alignedLevel, deepLevels, spritesByState,
-                deepSources(atlas, alignedLevel, maxLevel), bank, new DeepBatch(), new IdentityHashMap<>(), new Precode());
+                deepSources(atlas, alignedLevel, maxLevel), bank, new DeepBatch(), new IdentityHashMap<>(),
+                new IdentityHashMap<>(), new IdentityHashMap<>(), new Precode());
         AtlasState previous = COMPRESSED_ATLASES.put(atlas, state);
         if (previous != null && previous.bank() != null) {
             previous.bank().release();
         }
         registrations++;
-        precodeKeyframes(atlas, state);
+        precode(atlas, state);
         if (TesseraCompat.GPU_ANIMATION) {
             // The compressed chain holds frame 0 of every animated sprite; show
             // the frame each animation is on now.
@@ -306,9 +288,8 @@ public final class CompressedAnimationUploader {
     }
 
     /**
-     * Called when vanilla re-uploads the atlas as RGBA (reload). Drops the whole
-     * keyframe cache: sprites from the previous reload are dead, and the cache is
-     * small enough that rebuilding it lazily is cheaper than tracking ownership.
+     * Called when vanilla re-uploads the atlas as RGBA (reload): its state goes, and every frame encoded for
+     * it. A precode still running finishes into the dropped state. Other atlases keep theirs.
      */
     public static void unregister(TextureAtlas atlas) {
         AtlasState removed = COMPRESSED_ATLASES.remove(atlas);
@@ -316,11 +297,10 @@ public final class CompressedAnimationUploader {
             if (removed.bank() != null) {
                 removed.bank().release();
             }
-            epoch++;
             prepared = null;
-            KEYFRAME_CACHE.clear();
-            BY_CONTENT.clear();
-            BLEND_KEYS.clear();
+            if (COMPRESSED_ATLASES.isEmpty()) {
+                BY_CONTENT.clear();
+            }
         }
     }
 
@@ -354,51 +334,16 @@ public final class CompressedAnimationUploader {
         }
     }
 
-    /** Bumped whenever the keyframe cache is dropped, so a precode finishing late is discarded. */
-    private static int epoch;
-
-    /** One keyframe region at one mip level, read on the render thread for the precode. */
-    private record PrecodeRegion(SpriteContents owner, long key, int levels, ByteBuffer rgba, int width, int height) {
-
-        /** A blended frame: looked up by content ({@code key} is its content hash), not per sprite. */
-        boolean blend() {
-            return owner == null;
-        }
-    }
-
-    /** At most this many blended frames are precoded per atlas (a 22-frame prismarine blends into 6600). */
-    private static final int MAX_PRECODED_BLENDS = 16384;
-
-    /** Pixels of a sprite's mip images, ABGR, by level and coordinates. */
-    @FunctionalInterface
-    private interface PixelSource {
-        int abgr(int level, int x, int y);
-    }
-
-    /** One animated sprite as the precode needs it, copied on the render thread. */
-    private record SpriteSnapshot(SpriteContents owner, int width, int height, int padding, int columns, int frameLevels,
-                                  int[] uniqueFrames, AnimationReader.Timeline timeline, int[][] pixels, int[] imageWidths) {
-
-        PixelSource source() {
-            return (level, x, y) -> pixels[level][y * imageWidths[level] + x];
-        }
-    }
-
     /**
-     * Encodes every keyframe of every animated sprite in the atlas once, and every blended step of
-     * the interpolated ones, in the background with the atlas's own encoder, so frames are written
-     * from caches from the start instead of being encoded on the render thread when first shown.
-     * Only the sprites' images are copied here (a later reload may close them); building the frames,
-     * hashing and encoding happen on the background thread. Each mip level's frames are stacked in one
-     * image and encoded in a single call, since the native encoder's fixed cost per call outweighs one
-     * small frame.
+     * Encodes every frame of every animated sprite in the atlas in the background ({@link AnimationPrecoder}).
+     * Only the sprites' images are copied here (a later reload may close them).
      */
-    private static void precodeKeyframes(TextureAtlas atlas, AtlasState state) {
+    private static void precode(TextureAtlas atlas, AtlasState state) {
         long readStart = System.nanoTime();
         int levels = state.alignedLevel();
         Map<SpriteContents, Object> stateBySprite = new IdentityHashMap<>();
         state.spritesByState().forEach((animation, sprite) -> stateBySprite.put(sprite.contents(), animation));
-        List<SpriteSnapshot> sprites = new ArrayList<>();
+        List<AnimationPrecoder.Sprite> sprites = new ArrayList<>();
         for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
             SpriteContents contents = sprite.contents();
             if (!TesseraCompat.isAnimated(contents)) {
@@ -406,93 +351,44 @@ public final class CompressedAnimationUploader {
             }
             NativeImage[] images = contents.byMipLevel;
             int frameLevels = Math.min(levels, images.length - 1);
-            int[][] pixels = new int[frameLevels + 1][];
-            int[] widths = new int[frameLevels + 1];
-            copyLevels(images, 0, frameLevels, pixels, widths);
             Object animation = stateBySprite.get(contents);
             AnimationReader.Timeline timeline = TesseraCompat.GPU_ANIMATION
                     ? (animation != null && AnimationReader.AVAILABLE ? AnimationReader.timeline(animation) : null)
                     : AnimationReader.legacyTimeline(contents);
-            sprites.add(new SpriteSnapshot(contents, contents.width(), contents.height(), TesseraCompat.padding(sprite),
-                    Math.max(1, images[0].getWidth() / contents.width()), frameLevels,
-                    TesseraCompat.uniqueFrames(contents), timeline, pixels, widths));
+            if (!TesseraCompat.GPU_ANIMATION && timeline != null && timeline.interpolated()) {
+                state.timelines().put(contents, timeline);
+            }
+            sprites.add(new AnimationPrecoder.Sprite(contents, contents.width(), contents.height(),
+                    TesseraCompat.padding(sprite), Math.max(1, images[0].getWidth() / contents.width()), frameLevels,
+                    TesseraCompat.uniqueFrames(contents), timeline, Images.copy(images, 0, frameLevels)));
         }
         if (sprites.isEmpty()) {
             return;
         }
         long readMillis = (System.nanoTime() - readStart) / 1_000_000;
-        int startEpoch = epoch;
         CompressionPipeline.Target target = state.target();
         int quality = Config.get(Config.COMPRESSION_QUALITY);
+        int maxSteps = state.precode().maxSteps = AnimationPrecoder.maxSteps(sprites);
+        if (maxSteps < Integer.MAX_VALUE) {
+            LOGGER.info("Blended animation frames would take more than {} MB: at most {} steps between two frames.",
+                    AnimationPrecoder.MAX_BLEND_BLOCKS * target.bytesPerBlock() >> 20, maxSteps);
+        }
         PENDING_UPGRADES.incrementAndGet();
         state.precode().running = true;
         try {
             WORKER.execute(() -> {
                 try {
                     long start = System.nanoTime();
-                    List<List<PrecodeRegion>> byLevel = new ArrayList<>();
-                    List<java.util.Set<Long>> blendSeen = new ArrayList<>();
-                    for (int level = 0; level <= levels; level++) {
-                        byLevel.add(new ArrayList<>());
-                        blendSeen.add(new java.util.HashSet<>());
-                    }
-                    int[] counts = new int[2]; // keyframes, blends
-                    // Blend keys found on the way, recorded on the render thread with the blocks.
-                    List<BlendKey> blendKeys = new ArrayList<>();
-                    // Each sprite's frames are built and hashed in parallel, then taken in sprite order,
-                    // so the regions (and which blends the cap leaves out) do not depend on the threads.
-                    int[] blendQuota = new int[sprites.size()];
-                    int blendsBefore = 0;
-                    for (int i = 0; i < sprites.size(); i++) {
-                        blendQuota[i] = Math.max(0, MAX_PRECODED_BLENDS - blendsBefore);
-                        blendsBefore += blendCount(sprites.get(i));
-                    }
-                    SpriteRegions[] perSprite = new SpriteRegions[sprites.size()];
-                    ParallelWork.forEach(sprites.size(),
-                            i -> perSprite[i] = collectRegions(sprites.get(i), target, levels, blendQuota[i]));
-                    for (SpriteRegions regions : perSprite) {
-                        regions.addTo(byLevel, blendSeen, counts, blendKeys);
-                    }
-                    List<ByteBuffer[]> encoded = new ArrayList<>();
-                    for (int level = 0; level < byLevel.size(); level++) {
-                        encoded.add(encodeStacked(byLevel.get(level), target, quality, level));
-                    }
+                    AnimationPrecoder.Result result = AnimationPrecoder.encode(sprites, target, quality, maxSteps);
                     LOGGER.info("Precoded {} animation frames and {} blended frames ({} mip level(s)): {} ms copying"
                                     + " sprite images on the render thread, {} ms building and encoding in the background.",
-                            counts[0], counts[1], byLevel.size(), readMillis, (System.nanoTime() - start) / 1_000_000);
+                            result.stills(), result.blends(), levels + 1, readMillis, (System.nanoTime() - start) / 1_000_000);
                     handOff(() -> {
                         finishPrecode(state);
-                        if (epoch != startEpoch) {
-                            return; // a reload dropped these sprites
-                        }
-                        for (BlendKey blend : blendKeys) {
-                            blendContentKeys(blend.owner(), blend.key(), blend.levels())[blend.level()] = blend.content();
-                        }
-                        for (int level = 0; level < byLevel.size(); level++) {
-                            List<PrecodeRegion> regions = byLevel.get(level);
-                            ByteBuffer[] blocks = encoded.get(level);
-                            for (int i = 0; i < regions.size(); i++) {
-                                if (blocks[i] == null) {
-                                    continue;
-                                }
-                                PrecodeRegion region = regions.get(i);
-                                if (region.blend()) {
-                                    BY_CONTENT.put(region.key(), blocks[i]);
-                                    continue;
-                                }
-                                Map<Long, ByteBuffer[]> spriteCache =
-                                        KEYFRAME_CACHE.computeIfAbsent(region.owner(), c -> new HashMap<>());
-                                ByteBuffer[] chain = spriteCache.get(region.key());
-                                chain = chain != null ? chain.clone() : new ByteBuffer[region.levels() + 1];
-                                if (level < chain.length) {
-                                    chain[level] = blocks[i];
-                                    spriteCache.put(region.key(), chain);
-                                }
-                            }
-                        }
+                        result.frames().forEach((owner, frames) -> addPrecoded(state, (SpriteContents) owner, frames));
                     });
-                } catch (RuntimeException e) {
-                    LOGGER.warn("Precoding animation frames failed; they are encoded when first shown", e);
+                } catch (Throwable t) { // running out of memory included: the animations must move again
+                    LOGGER.warn("Precoding animation frames failed; they are encoded when first shown", t);
                     handOff(() -> finishPrecode(state));
                 } finally {
                     PENDING_UPGRADES.decrementAndGet();
@@ -504,211 +400,28 @@ public final class CompressedAnimationUploader {
         }
     }
 
+    /** Puts a sprite's precoded frames in the cache, over those encoded in software meanwhile (render thread). */
+    private static void addPrecoded(AtlasState state, SpriteContents owner, Map<Long, ByteBuffer[]> frames) {
+        Map<Long, ByteBuffer[]> cache = state.frames().putIfAbsent(owner, frames);
+        if (cache == null) {
+            return;
+        }
+        frames.forEach((key, precoded) -> cache.merge(key, precoded, (shown, best) -> {
+            // A level that failed to encode, or that was not precoded, keeps what it has.
+            ByteBuffer[] chain = java.util.Arrays.copyOf(shown, Math.max(shown.length, best.length));
+            for (int level = 0; level < best.length; level++) {
+                if (best[level] != null) {
+                    chain[level] = best[level];
+                }
+            }
+            return chain;
+        }));
+    }
+
     /** The precode of {@code state} is over: its animations move again, all drawn on the next tick (render thread). */
     private static void finishPrecode(AtlasState state) {
         state.precode().running = false;
         state.precode().redrawAll = true;
-    }
-
-    /** One sprite's precode regions per level, keyframes first, then its blends in timeline order. */
-    private record SpriteRegions(List<List<PrecodeRegion>> keyframes, List<List<PrecodeRegion>> blends,
-                                 List<BlendKey> blendKeys, int keyframeCount, int blendCount) {
-
-        /** Adds these regions to the atlas's, dropping blends another sprite already brought. */
-        void addTo(List<List<PrecodeRegion>> byLevel, List<java.util.Set<Long>> blendSeen, int[] counts,
-                   List<BlendKey> allBlendKeys) {
-            for (int level = 0; level < byLevel.size(); level++) {
-                byLevel.get(level).addAll(keyframes.get(level));
-                for (PrecodeRegion blend : blends.get(level)) {
-                    if (blendSeen.get(level).add(blend.key())) {
-                        byLevel.get(level).add(blend);
-                    }
-                }
-            }
-            allBlendKeys.addAll(blendKeys);
-            counts[0] += keyframeCount;
-            counts[1] += blendCount;
-        }
-    }
-
-    /** How many blended frames {@link #collectRegions} would build for a sprite without a cap. */
-    private static int blendCount(SpriteSnapshot sprite) {
-        AnimationReader.Timeline timeline = sprite.timeline();
-        if (timeline == null || !timeline.interpolated()) {
-            return 0;
-        }
-        int[] indices = timeline.indices();
-        int count = 0;
-        for (int i = 0; i < indices.length; i++) {
-            if (!TesseraCompat.GPU_ANIMATION && indices[i] == indices[(i + 1) % indices.length]) {
-                continue;
-            }
-            count += Math.max(1, timeline.times()[i]);
-        }
-        return count;
-    }
-
-    /**
-     * One sprite's keyframes (by sprite and frame) and up to {@code blendQuota} blended frames (by
-     * content, repeats within the sprite dropped). Reads only the sprite's own snapshot: safe on any thread.
-     */
-    /** Levels 0.. whose padded region is still whole 4x4 blocks (at most {@code frameLevels} + 1). */
-    private static int blockAlignedLevels(int width, int height, int frameLevels) {
-        int level = 0;
-        while (level <= frameLevels) {
-            int rw = width >> level, rh = height >> level;
-            if (rw < 1 || rh < 1 || ((rw | rh) & 3) != 0) {
-                break;
-            }
-            level++;
-        }
-        return level;
-    }
-
-    /** Copies mip levels {@code from..to} of a sprite into ABGR arrays, with each level's width. */
-    private static void copyLevels(NativeImage[] images, int from, int to, int[][] pixels, int[] widths) {
-        for (int level = from; level <= to; level++) {
-            NativeImage image = images[level];
-            int[] copy = new int[image.getWidth() * image.getHeight()];
-            TesseraCompat.imageAbgr(image, copy);
-            pixels[level] = copy;
-            widths[level] = image.getWidth();
-        }
-    }
-
-    private static SpriteRegions collectRegions(SpriteSnapshot sprite, CompressionPipeline.Target target,
-                                                int levels, int blendQuota) {
-        List<List<PrecodeRegion>> keyframes = new ArrayList<>();
-        List<List<PrecodeRegion>> blends = new ArrayList<>();
-        List<java.util.Set<Long>> seen = new ArrayList<>();
-        for (int level = 0; level <= levels; level++) {
-            keyframes.add(new ArrayList<>());
-            blends.add(new ArrayList<>());
-            seen.add(new java.util.HashSet<>());
-        }
-        List<BlendKey> blendKeys = new ArrayList<>();
-        PixelSource source = sprite.source();
-        int w = sprite.width();
-        int h = sprite.height();
-        int padding = sprite.padding();
-        int alignedLevels = blockAlignedLevels(w + 2 * padding, h + 2 * padding, sprite.frameLevels());
-        int keyframeCount = 0;
-        for (int frame : sprite.uniqueFrames()) {
-            int column = frame % sprite.columns();
-            int row = frame / sprite.columns();
-            long key;
-            FramePixels pixels;
-            if (TesseraCompat.GPU_ANIMATION) {
-                key = ((long) column << 32) | (row & 0xFFFFFFFFL);
-                pixels = gpuFramePixels(source, w, h, padding,
-                        new AnimationReader.Frame(column, row, column, row, 0.0F, false));
-            } else {
-                int frameX = column * w;
-                int frameY = row * h;
-                key = ((long) frameX << 32) | (frameY & 0xFFFFFFFFL);
-                pixels = (level, px, py) -> source.abgr(level, (frameX >> level) + px, (frameY >> level) + py);
-            }
-            for (int level = 0; level < alignedLevels; level++) {
-                int rw = (w + 2 * padding) >> level;
-                int rh = (h + 2 * padding) >> level;
-                keyframes.get(level).add(new PrecodeRegion(sprite.owner(), key, sprite.frameLevels(),
-                        newFrameRgba(pixels, level, rw, rh), rw, rh));
-            }
-            keyframeCount++;
-        }
-
-        int blendCount = 0;
-        AnimationReader.Timeline timeline = sprite.timeline();
-        if (timeline == null || !timeline.interpolated()) {
-            return new SpriteRegions(keyframes, blends, blendKeys, keyframeCount, 0);
-        }
-        int[] indices = timeline.indices();
-        for (int i = 0; i < indices.length && blendCount < blendQuota; i++) {
-            int current = indices[i];
-            int next = indices[(i + 1) % indices.length];
-            int time = Math.max(1, timeline.times()[i]);
-            if (!TesseraCompat.GPU_ANIMATION && current == next) {
-                continue; // vanilla uploads nothing between two equal frames
-            }
-            for (int subFrame = 0; subFrame < time && blendCount < blendQuota; subFrame++) {
-                FramePixels pixels;
-                long blend = 0L;
-                if (TesseraCompat.GPU_ANIMATION) {
-                    float progress = (int) ((float) subFrame / time * 1000.0F) / 1000.0F;
-                    AnimationReader.Frame frame = new AnimationReader.Frame(
-                            current % timeline.rowSize(), current / timeline.rowSize(),
-                            next % timeline.rowSize(), next / timeline.rowSize(), progress, true);
-                    pixels = gpuFramePixels(source, w, h, padding, frame);
-                    blend = blendKey(frame);
-                } else {
-                    pixels = legacyBlendPixels(source, w, h, current, next, timeline.rowSize(), subFrame, time);
-                }
-                for (int level = 0; level < alignedLevels; level++) {
-                    int rw = (w + 2 * padding) >> level;
-                    int rh = (h + 2 * padding) >> level;
-                    ByteBuffer rgba = newFrameRgba(pixels, level, rw, rh);
-                    long hash = contentHash(rgba, rw, rh, target);
-                    if (blend != 0L) {
-                        blendKeys.add(new BlendKey(sprite.owner(), blend, sprite.frameLevels(), level, hash));
-                    }
-                    if (seen.get(level).add(hash)) {
-                        blends.get(level).add(new PrecodeRegion(null, hash, sprite.frameLevels(), rgba, rw, rh));
-                    }
-                }
-                blendCount++;
-            }
-        }
-        return new SpriteRegions(keyframes, blends, blendKeys, keyframeCount, blendCount);
-    }
-
-    /**
-     * Encodes regions (each a multiple of 4 texels on both sides) stacked in one image, and returns
-     * each region's blocks; an entry is {@code null} where encoding failed.
-     */
-    private static ByteBuffer[] encodeStacked(List<PrecodeRegion> regions, CompressionPipeline.Target target,
-                                              int quality, int level) {
-        ByteBuffer[] out = new ByteBuffer[regions.size()];
-        if (regions.isEmpty()) {
-            return out;
-        }
-        int width = 0;
-        int height = 0;
-        for (PrecodeRegion region : regions) {
-            width = Math.max(width, region.width());
-            height += region.height();
-        }
-        ByteBuffer strip = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
-        int y = 0;
-        for (PrecodeRegion region : regions) {
-            ByteBuffer src = region.rgba().duplicate().order(ByteOrder.LITTLE_ENDIAN);
-            for (int row = 0; row < region.height(); row++) {
-                int from = row * region.width() * 4;
-                strip.put(((y + row) * width) * 4, src, from, region.width() * 4);
-            }
-            y += region.height();
-        }
-        ByteBuffer blocks = CompressionPipeline.compressBlocking("animation frames", strip, width, height, target,
-                quality, Math.max(1, level));
-        if (blocks == null) {
-            return out;
-        }
-        int bytesPerBlock = target.bytesPerBlock();
-        int stripBlocksX = width / 4;
-        int blockRow = 0;
-        for (int i = 0; i < regions.size(); i++) {
-            PrecodeRegion region = regions.get(i);
-            int blocksX = region.width() / 4;
-            int blocksY = region.height() / 4;
-            ByteBuffer slice = ByteBuffer.allocateDirect(blocksX * blocksY * bytesPerBlock).order(ByteOrder.LITTLE_ENDIAN);
-            for (int by = 0; by < blocksY; by++) {
-                int from = ((blockRow + by) * stripBlocksX) * bytesPerBlock;
-                slice.put(slice.position(), blocks, blocks.position() + from, blocksX * bytesPerBlock);
-                slice.position(slice.position() + blocksX * bytesPerBlock);
-            }
-            out[i] = slice.flip();
-            blockRow += blocksY;
-        }
-        return out;
     }
 
     public static void beginAnimationCycle(TextureAtlas atlas) {
@@ -718,6 +431,9 @@ public final class CompressedAnimationUploader {
 
     public static void endAnimationCycle() {
         if (active != null) {
+            if (!active.precode().held.isEmpty()) {
+                prepareUploads(active); // in case nothing else is drawn after the precode ends
+            }
             flushDeepRequests(active);
         }
         active = null;
@@ -741,6 +457,12 @@ public final class CompressedAnimationUploader {
         bindForUploads(state);
         drainBound = null;
         prepared = state;
+        Precode precode = state.precode();
+        if (!precode.running && !precode.held.isEmpty()) {
+            List<Runnable> frames = List.copyOf(precode.held.values());
+            precode.held.clear();
+            frames.forEach(Runnable::run);
+        }
     }
 
     /** Binds the atlas, unless the work being drained already did. */
@@ -805,12 +527,52 @@ public final class CompressedAnimationUploader {
             return false;
         }
         long drawStart = TesseraSelfTest.ENABLED ? System.nanoTime() : 0L;
-        boolean keyframe = images == contents.byMipLevel;
-        long key = ((long) frameX << 32) | (frameY & 0xFFFFFFFFL);
-        FramePixels pixels = (level, px, py) -> TesseraCompat.abgr(images[level], (frameX >> level) + px, (frameY >> level) + py);
-        writeFrame(state, contents, keyframe, keyframe, key, 0L, x, y, contents.width(), contents.height(),
-                images.length - 1, pixels,
-                source -> (level, px, py) -> source.abgr(level, (frameX >> level) + px, (frameY >> level) + py));
+        int w = contents.width();
+        int h = contents.height();
+        // Any other images are not the sprite's own (a blend made by the game or by another mod): by content.
+        boolean own = images == contents.byMipLevel;
+        AnimationReader.Frame frame = AnimationFrames.still(frameX / w, frameY / h);
+        Runnable write = () -> writeFrame(state, contents, own ? AnimationFrames.key(frame) : UNKEYED, own, x, y, w, h,
+                images.length - 1,
+                AnimationFrames.pixels((level, px, py) -> TesseraCompat.abgr(images[level], px, py), w, h, 0, frame),
+                source -> AnimationFrames.pixels(source, w, h, 0, frame));
+        prepareUploads(state); // applies a finished precode
+        if (own && state.precode().running) {
+            state.precode().held.put(((long) x << 32) | (y & 0xFFFFFFFFL), write);
+        } else {
+            write.run();
+        }
+        if (TesseraSelfTest.ENABLED) {
+            EncodeStats.addDraw(System.nanoTime() - drawStart);
+        }
+        return true;
+    }
+
+    /**
+     * Up to 1.21.10: replacement for {@code InterpolationData.uploadInterpolatedFrame} on a compressed atlas.
+     * The game blends every pixel of every mip level there, each tick, to upload the result: a blend known
+     * by its frames and progress needs none of that.
+     *
+     * @param index    where the sprite is in its sequence
+     * @param subFrame ticks since that frame started
+     * @return false when the active atlas is not compressed (caller runs vanilla's blend)
+     */
+    public static boolean uploadBlend(SpriteContents contents, int index, int subFrame, int x, int y) {
+        AtlasState state = active;
+        AnimationReader.Timeline timeline = state != null ? state.timelines().get(contents) : null;
+        if (timeline == null || index >= timeline.indices().length) {
+            return false;
+        }
+        prepareUploads(state); // applies a finished precode, even where every animation is a blend
+        if (state.precode().running || !AnimationFrames.drawsBlend(timeline, index, subFrame)) {
+            return true;
+        }
+        long drawStart = TesseraSelfTest.ENABLED ? System.nanoTime() : 0L;
+        NativeImage[] images = contents.byMipLevel;
+        AnimationReader.Frame frame = AnimationFrames.blendAt(timeline, index, subFrame, state.precode().maxSteps);
+        writeFrame(state, contents, AnimationFrames.key(frame), false, x, y, contents.width(), contents.height(),
+                images.length - 1, AnimationFrames.pixels((level, px, py) -> TesseraCompat.abgr(images[level], px, py),
+                        contents.width(), contents.height(), 0, frame), null);
         if (TesseraSelfTest.ENABLED) {
             EncodeStats.addDraw(System.nanoTime() - drawStart);
         }
@@ -848,25 +610,19 @@ public final class CompressedAnimationUploader {
                 continue;
             }
             TextureAtlasSprite sprite = entry.getValue();
-            AnimationReader.Frame frame = AnimationReader.read(animation);
+            AnimationReader.Frame frame = AnimationReader.read(animation, precode.maxSteps);
             SpriteContents contents = sprite.contents();
             NativeImage[] images = contents.byMipLevel;
             int w = contents.width();
             int h = contents.height();
             int padding = TesseraCompat.padding(sprite);
-            FramePixels pixels = gpuFramePixels((level, px, py) -> TesseraCompat.abgr(images[level], px, py),
-                    w, h, padding, frame);
-            long key = ((long) frame.column() << 32) | (frame.row() & 0xFFFFFFFFL);
-            // Interpolated sprites never draw a pure keyframe here: their smallest levels follow the
-            // start of each frame (progress 0) instead.
-            int column = frame.column();
-            int row = frame.row();
-            // The smallest levels show the frame itself (an interpolated one at progress 0).
-            writeFrame(state, contents, !frame.interpolated(), !frame.interpolated() || frame.progress() == 0.0F,
-                    key, frame.interpolated() ? blendKey(frame) : 0L, sprite.getX(), sprite.getY(),
-                    w + 2 * padding, h + 2 * padding, images.length - 1, pixels,
-                    source -> gpuFramePixels(source, w, h, padding,
-                            new AnimationReader.Frame(column, row, column, row, 0.0F, false)));
+            // The smallest levels show the frame itself. Interpolated sprites never draw a pure keyframe
+            // here: theirs follow the start of each frame (progress 0) instead.
+            AnimationReader.Frame start = AnimationFrames.still(frame.column(), frame.row());
+            writeFrame(state, contents, AnimationFrames.key(frame), !frame.interpolated() || frame.progress() == 0.0,
+                    sprite.getX(), sprite.getY(), w + 2 * padding, h + 2 * padding, images.length - 1,
+                    AnimationFrames.pixels((level, px, py) -> TesseraCompat.abgr(images[level], px, py), w, h, padding, frame),
+                    source -> AnimationFrames.pixels(source, w, h, padding, start));
         }
         flushDeepRequests(state);
         prepared = null;
@@ -876,135 +632,37 @@ public final class CompressedAnimationUploader {
         return true;
     }
 
-    /**
-     * 1.21.11+: what {@code animate_sprite} draws over a sprite's padded region for {@code frame}.
-     * Frame textures are w x h with the sprite's mip chain; animate_sprite.vsh stretches them over the
-     * padded region, the clamp-to-edge sampler fills the ring. Shared by drawing and precoding, so a
-     * precoded frame hashes the same as the one drawn.
-     */
-    private static FramePixels gpuFramePixels(PixelSource images, int w, int h, int padding, AnimationReader.Frame frame) {
-        return new GpuFramePixels(images, w, h, padding, frame);
-    }
-
-    /**
-     * {@link #gpuFramePixels}: built for every sprite drawn each tick but read only when its blocks are
-     * not cached, so the texel maps (region pixel to frame texel per level) wait for the first read.
-     */
-    private static final class GpuFramePixels implements FramePixels {
-        private final PixelSource images;
-        private final int w, h, padding;
-        private final AnimationReader.Frame frame;
-        private int[][] mapX, mapY;
-
-        GpuFramePixels(PixelSource images, int w, int h, int padding, AnimationReader.Frame frame) {
-            this.images = images;
-            this.w = w;
-            this.h = h;
-            this.padding = padding;
-            this.frame = frame;
-        }
-
-        @Override
-        public int abgr(int level, int px, int py) {
-            if (mapX == null) {
-                mapX = new int[MAX_LEVELS][];
-                mapY = new int[MAX_LEVELS][];
-            }
-            int[] mx = mapX[level];
-            if (mx == null) {
-                mx = mapX[level] = texelMap((w + 2 * padding) >> level, (float) padding / w, Math.max(1, w >> level));
-            }
-            int[] my = mapY[level];
-            if (my == null) {
-                my = mapY[level] = texelMap((h + 2 * padding) >> level, (float) padding / h, Math.max(1, h >> level));
-            }
-            int tx = mx[px];
-            int ty = my[py];
-            int current = images.abgr(level, ((frame.column() * w) >> level) + tx, ((frame.row() * h) >> level) + ty);
-            if (!frame.interpolated()) {
-                return current;
-            }
-            int next = images.abgr(level, ((frame.nextColumn() * w) >> level) + tx, ((frame.nextRow() * h) >> level) + ty);
-            return mix(current, next, frame.progress());
-        }
-    }
-
-    /**
-     * Up to 1.21.10: the blended frame vanilla's {@code InterpolationData} builds at {@code subFrame}
-     * of a frame lasting {@code time} ticks: each colour channel {@code (int) (d * current + (1 - d) * next)}
-     * with {@code d = 1 - subFrame / time}, alpha from the current frame.
-     */
-    private static FramePixels legacyBlendPixels(PixelSource images, int w, int h, int current, int next,
-                                                 int rowSize, int subFrame, int time) {
-        double d = 1.0 - (double) subFrame / time;
-        int cx = (current % rowSize) * w, cy = (current / rowSize) * h;
-        int nx = (next % rowSize) * w, ny = (next / rowSize) * h;
-        return (level, px, py) -> {
-            int a = images.abgr(level, (cx >> level) + px, (cy >> level) + py);
-            int b = images.abgr(level, (nx >> level) + px, (ny >> level) + py);
-            int out = a & 0xFF000000;
-            for (int shift = 0; shift <= 16; shift += 8) {
-                int channel = (int) (d * ((a >>> shift) & 0xFF) + (1.0 - d) * ((b >>> shift) & 0xFF));
-                out |= (channel & 0xFF) << shift;
-            }
-            return out;
-        };
-    }
-
-    /** Mip levels a frame can have (Minecraft stops at 4; this leaves room). */
-    private static final int MAX_LEVELS = 16;
-
-    /** {@link #texel} for every pixel of a region. */
-    private static int[] texelMap(int region, float padding, int size) {
-        int[] map = new int[Math.max(0, region)];
-        for (int i = 0; i < map.length; i++) {
-            map[i] = texel(i, region, padding, size);
-        }
-        return map;
-    }
-
-    /** animate_sprite.vsh plus a NEAREST clamp-to-edge sampler: pixel i of a padded region to a frame texel. */
-    private static int texel(int i, int region, float padding, int size) {
-        float uv = (i + 0.5F) / region;
-        float tex = uv + padding * (uv * 2.0F - 1.0F);
-        int t = (int) Math.floor(tex * size);
-        return Math.max(0, Math.min(size - 1, t));
-    }
-
-    /** animate_sprite_interpolate.fsh: mix(current, next, progress) per channel, stored as 8-bit. */
-    private static int mix(int current, int next, float progress) {
-        int out = 0;
-        for (int shift = 0; shift < 32; shift += 8) {
-            float a = ((current >>> shift) & 0xFF) / 255.0F;
-            float b = ((next >>> shift) & 0xFF) / 255.0F;
-            int c = Math.round((a * (1.0F - progress) + b * progress) * 255.0F);
-            out |= Math.max(0, Math.min(255, c)) << shift;
-        }
-        return out;
-    }
+    /** The key of a frame that is not one of its sprite's: looked up by its pixels. */
+    private static final long UNKEYED = -1L;
 
     /**
      * Writes one frame over the region at {@code (x, y)} of size {@code width x height}
      * (level 0; halved per level) at every compressed level the frame has.
+     *
+     * @param key        {@link AnimationFrames#key}, or {@link #UNKEYED}
+     * @param updateDeep also patch the levels past the aligned ones, with {@code deepFrame} (keyframes and
+     *                   frame starts only)
      */
-    /**
-     * @param updateDeep also patch the levels past the aligned ones (keyframes and frame starts only)
-     */
-    private static void writeFrame(AtlasState state, SpriteContents owner, boolean cacheable, boolean updateDeep, long cacheKey,
-                                   long blendKey, int x, int y, int width, int height, int frameLevels, FramePixels pixels,
+    private static void writeFrame(AtlasState state, SpriteContents owner, long key, boolean updateDeep,
+                                   int x, int y, int width, int height, int frameLevels, FramePixels pixels,
                                    java.util.function.Function<PixelSource, FramePixels> deepFrame) {
         prepareUploads(state);
+        boolean cacheable = key != UNKEYED;
+        boolean blend = cacheable && key < 0;
         ByteBuffer[] cached = null;
         Map<Long, ByteBuffer[]> spriteCache = null;
         if (cacheable) {
-            spriteCache = KEYFRAME_CACHE.computeIfAbsent(owner, c -> new HashMap<>());
-            cached = spriteCache.get(cacheKey);
+            spriteCache = state.frames().computeIfAbsent(owner, c -> new HashMap<>());
+            cached = spriteCache.get(key);
+        }
+        if (blend && TesseraSelfTest.ENABLED) {
+            EncodeStats.countBlend(cached != null);
         }
         int levels = Math.min(state.maxLevel(), frameLevels);
         ByteBuffer[] encoded = cached != null ? cached : new ByteBuffer[levels + 1];
-        ByteBuffer[] shown = state.shown().computeIfAbsent(owner, c -> new ByteBuffer[MAX_LEVELS]);
+        ByteBuffer[] shown = state.shown().computeIfAbsent(owner, c -> new ByteBuffer[AnimationFrames.MAX_LEVELS]);
         int glFormat = state.target().glFormat();
-        // A new keyframe: its pixels per level, for the best-quality re-encode.
+        // A new frame: its pixels per level, for the best-quality re-encode.
         LevelInput[] inputs = cacheable && cached == null && TesseraRuntime.isNativeActive()
                 ? new LevelInput[levels + 1] : null;
 
@@ -1028,38 +686,14 @@ public final class CompressedAnimationUploader {
             }
             ByteBuffer blocks = encoded[level];
             if (blocks == null) {
+                ByteBuffer rgba = frameRgba(pixels, level, w, h);
                 if (!cacheable) {
-                    // Interpolated: not a keyframe, but the same blend comes back every cycle. Known
-                    // blends are found by their frame and progress, without building their pixels.
-                    if (TesseraSelfTest.ENABLED) {
-                        EncodeStats.blendLookups++;
-                    }
-                    long[] contentKeys = blendKey != 0L ? blendContentKeys(owner, blendKey, frameLevels) : null;
-                    ByteBuffer known = contentKeys != null && contentKeys[level] != 0L ? BY_CONTENT.get(contentKeys[level]) : null;
-                    if (known != null) {
-                        blocks = known;
-                        if (TesseraSelfTest.ENABLED) {
-                            EncodeStats.found++;
-                            EncodeStats.foundByFrame++;
-                        }
-                    } else {
-                        ByteBuffer rgba = frameRgba(pixels, level, w, h);
-                        long hash = contentHash(rgba, w, h, state.target());
-                        if (contentKeys != null) {
-                            contentKeys[level] = hash;
-                        }
-                        long foundBefore = EncodeStats.found;
-                        blocks = encodeByContent(hash, rgba, w, h, state.target(), true);
-                        if (TesseraSelfTest.ENABLED && EncodeStats.found == foundBefore) {
-                            EncodeStats.blendMisses++;
-                        }
-                    }
+                    blocks = encodeByContent(rgba, w, h, state.target());
                 } else {
-                    ByteBuffer rgba = frameRgba(pixels, level, w, h);
                     if (inputs != null) {
                         inputs[level] = new LevelInput(copyOf(rgba), w, h);
                     }
-                    if (TesseraSelfTest.ENABLED) {
+                    if (TesseraSelfTest.ENABLED && !blend) {
                         EncodeStats.keyframeMisses++;
                     }
                     blocks = encodeFast(rgba, w, h, state.target());
@@ -1077,15 +711,15 @@ public final class CompressedAnimationUploader {
             shown[level] = blocks;
         }
         if (cacheable && cached == null) {
-            spriteCache.put(cacheKey, encoded);
+            spriteCache.put(key, encoded);
             if (inputs != null) {
-                encodeBestLater(spriteCache, cacheKey, encoded, inputs, state.target());
+                encodeBestLater(spriteCache, key, encoded, inputs, state.target());
             }
         }
     }
 
     /**
-     * Re-encodes a new keyframe with the atlas's own encoder on the background
+     * Re-encodes a new frame with the atlas's own encoder on the background
      * thread; the next frame drawn on the render thread puts it in the cache,
      * unless the entry changed meanwhile (a reload dropped the cache).
      */
@@ -1139,18 +773,11 @@ public final class CompressedAnimationUploader {
     /**
      * Blocks for an image that may have been encoded before: by a 64-bit hash of its
      * pixels, size and format; the cached buffer itself, never to be changed (callers upload a
-     * duplicate). A new image is encoded in software now; with
-     * {@code best}, the native encoder redoes it in the background and the cache
-     * takes that version.
+     * duplicate). A new image is encoded in software now, and the native encoder redoes it in the
+     * background; the cache takes that version.
      */
-    private static ByteBuffer encodeByContent(ByteBuffer rgba, int w, int h, CompressionPipeline.Target target,
-                                             boolean best) {
-        return encodeByContent(contentHash(rgba, w, h, target), rgba, w, h, target, best);
-    }
-
-    /** {@link #encodeByContent(ByteBuffer, int, int, CompressionPipeline.Target, boolean)} with the key already computed. */
-    private static ByteBuffer encodeByContent(long key, ByteBuffer rgba, int w, int h, CompressionPipeline.Target target,
-                                             boolean best) {
+    private static ByteBuffer encodeByContent(ByteBuffer rgba, int w, int h, CompressionPipeline.Target target) {
+        long key = AnimationFrames.contentHash(rgba, w, h, target);
         ByteBuffer known = BY_CONTENT.get(key);
         if (known != null) {
             if (TesseraSelfTest.ENABLED) {
@@ -1158,8 +785,7 @@ public final class CompressedAnimationUploader {
             }
             return known;
         }
-        ByteBuffer input = best && TesseraRuntime.isNativeActive() && (w & 3) == 0 && (h & 3) == 0
-                ? copyOf(rgba) : null;
+        ByteBuffer input = TesseraRuntime.isNativeActive() && (w & 3) == 0 && (h & 3) == 0 ? copyOf(rgba) : null;
         ByteBuffer blocks = encodeFast(rgba, w, h, target);
         BY_CONTENT.put(key, blocks);
         if (input != null) {
@@ -1171,46 +797,6 @@ public final class CompressedAnimationUploader {
                     });
         }
         return blocks;
-    }
-
-    private static long contentHash(ByteBuffer rgba, int w, int h, CompressionPipeline.Target target) {
-        long hash = 0x9E3779B97F4A7C15L ^ ((long) w << 32 | (long) h << 1 | target.ordinal());
-        int base = rgba.position();
-        int bytes = w * h * 4;
-        int i = 0;
-        for (; i + 8 <= bytes; i += 8) {
-            hash = mix(hash ^ rgba.getLong(base + i));
-        }
-        for (; i < bytes; i++) {
-            hash = mix(hash ^ (rgba.get(base + i) & 0xFFL));
-        }
-        return hash;
-    }
-
-    /** A blended frame's identity: both frames and the progress between them (never 0). */
-    private static long blendKey(AnimationReader.Frame frame) {
-        long key = mix(((long) frame.column() << 32) ^ (frame.row() & 0xFFFFFFFFL));
-        key = mix(key ^ (((long) frame.nextColumn() << 32) ^ (frame.nextRow() & 0xFFFFFFFFL)));
-        key = mix(key ^ Float.floatToIntBits(frame.progress()));
-        return key == 0L ? 1L : key;
-    }
-
-    /** The content keys of one blend per mip level (0 = not known yet); render thread only. */
-    private static long[] blendContentKeys(SpriteContents owner, long blendKey, int frameLevels) {
-        long[] keys = BLEND_KEYS.computeIfAbsent(owner, c -> new HashMap<>())
-                .computeIfAbsent(blendKey, k -> new long[frameLevels + 1]);
-        return keys;
-    }
-
-    /** One blend's content key at one level, found by the precode. */
-    private record BlendKey(SpriteContents owner, long key, int levels, int level, long content) {
-    }
-
-    /** SplitMix64's finalizer: every input bit reaches every output bit. */
-    private static long mix(long z) {
-        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
-        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
-        return z ^ (z >>> 31);
     }
 
     private static ByteBuffer copyOf(ByteBuffer rgba) {
@@ -1231,11 +817,7 @@ public final class CompressedAnimationUploader {
                 continue;
             }
             NativeImage[] images = contents.byMipLevel;
-            int top = Math.min(maxLevel, images.length - 1);
-            int[][] pixels = new int[top + 1][];
-            int[] widths = new int[top + 1];
-            copyLevels(images, alignedLevel + 1, top, pixels, widths);
-            sources.put(contents, (level, x, y) -> pixels[level][y * widths[level] + x]);
+            sources.put(contents, Images.copy(images, alignedLevel + 1, Math.min(maxLevel, images.length - 1)));
         }
         return sources;
     }
@@ -1424,7 +1006,7 @@ public final class CompressedAnimationUploader {
             rect.position(rect.position() + rw * 4);
         }
         rect.flip();
-        long key = contentHash(rect, rw, rh, state.target());
+        long key = AnimationFrames.contentHash(rect, rw, rh, state.target());
         ByteBuffer blocks = DEEP_BY_CONTENT.get(key);
         if (blocks == null) {
             blocks = encodeOffThread(rect, rw, rh, state.target(), quality);
@@ -1440,12 +1022,11 @@ public final class CompressedAnimationUploader {
      */
     private static ByteBuffer encodeOffThread(ByteBuffer rgba, int w, int h, CompressionPipeline.Target target,
                                               int quality) {
-        TransparentTexelBleed.apply(rgba, w, h);
         if (TesseraRuntime.isNativeActive() && rgba.isDirect()) {
             try {
                 ByteBuffer blocks = target == CompressionPipeline.Target.BC7
-                        ? TesseraRuntime.backend().compressBc7(rgba, w, h, quality)
-                        : TesseraRuntime.backend().compressBc1(rgba, w, h, quality);
+                        ? TesseraRuntime.backend().compressBc7(rgba, w, h, quality, true)
+                        : TesseraRuntime.backend().compressBc1(rgba, w, h, quality, true);
                 if (blocks != null) {
                     return blocks;
                 }
@@ -1453,20 +1034,14 @@ public final class CompressedAnimationUploader {
                 // pure Java below
             }
         }
-        return target == CompressionPipeline.Target.BC7
-                ? SoftwareBc7Encoder.encode(rgba, w, h)
-                : SoftwareBc1Encoder.encode(rgba, w, h);
+        return encodeInJava(rgba, w, h, target);
     }
 
-    /** One frame's pixels at a mip level as RGBA8, in a buffer of its own (any thread). */
-    private static ByteBuffer newFrameRgba(FramePixels pixels, int level, int w, int h) {
-        ByteBuffer rgba = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.LITTLE_ENDIAN);
-        for (int py = 0; py < h; py++) {
-            for (int px = 0; px < w; px++) {
-                rgba.putInt(pixels.abgr(level, px, py));
-            }
-        }
-        return rgba.flip();
+    /** The pure-Java encoder (bleeds {@code rgba} in place). */
+    private static ByteBuffer encodeInJava(ByteBuffer rgba, int w, int h, CompressionPipeline.Target target) {
+        return target == CompressionPipeline.Target.BC7
+                ? TesseraRuntime.softwareBackend().compressBc7(rgba, w, h, 0, true)
+                : TesseraRuntime.softwareBackend().compressBc1(rgba, w, h, 0, true);
     }
 
     /** One frame's pixels at a mip level as RGBA8, in the shared scratch buffer (render thread only). */
@@ -1494,21 +1069,18 @@ public final class CompressedAnimationUploader {
      */
     private static ByteBuffer encodeFast(ByteBuffer rgba, int w, int h, CompressionPipeline.Target target) {
         long start = TesseraSelfTest.ENABLED ? System.nanoTime() : 0L;
-        TransparentTexelBleed.apply(rgba, w, h);
         ByteBuffer blocks = null;
         if (TesseraRuntime.isNativeActive() && rgba.isDirect()) {
             try {
                 blocks = target == CompressionPipeline.Target.BC7
-                        ? TesseraRuntime.backend().compressBc7(rgba, w, h, 0)
-                        : TesseraRuntime.backend().compressBc1(rgba, w, h, 0);
+                        ? TesseraRuntime.backend().compressBc7(rgba, w, h, 0, true)
+                        : TesseraRuntime.backend().compressBc1(rgba, w, h, 0, true);
             } catch (RuntimeException | UnsatisfiedLinkError e) {
                 blocks = null;
             }
         }
         if (blocks == null) {
-            blocks = target == CompressionPipeline.Target.BC7
-                    ? SoftwareBc7Encoder.encode(rgba, w, h)
-                    : SoftwareBc1Encoder.encode(rgba, w, h);
+            blocks = encodeInJava(rgba, w, h, target);
         }
         if (TesseraSelfTest.ENABLED) {
             EncodeStats.addFast(System.nanoTime() - start);
@@ -1522,7 +1094,7 @@ public final class CompressedAnimationUploader {
      */
     public static final class EncodeStats {
         public static long calls, nanos, maxNanos, found;
-        /** Keyframes not in the cache yet, blended frames looked up by content, deep-level patches. */
+        /** Keyframes not in the cache yet, blended frames looked up, and those that were not in it. */
         public static long keyframeMisses, blendLookups, blendMisses;
         /** Smallest-level patches on the worker, how many needed a new encode, and the time it took. */
         private static long deepPatches, deepMisses, deepNanos;
@@ -1545,6 +1117,16 @@ public final class CompressedAnimationUploader {
             calls++;
             nanos += used;
             maxNanos = Math.max(maxNanos, used);
+        }
+
+        static void countBlend(boolean known) {
+            blendLookups++;
+            if (known) {
+                found++;
+                foundByFrame++;
+            } else {
+                blendMisses++;
+            }
         }
 
         static void addDraw(long used) {

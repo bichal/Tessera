@@ -7,7 +7,7 @@ License: dual MIT / public-domain-equivalent, per upstream `LICENSE`. Compatible
 ## Why vendored, not a Git submodule
 
 `native/CMakeLists.txt` compiles these sources directly into `tessera_bridge`. `bichal vendor` fetches the
-exact upstream commit (`[vendor.bc7enc_rdo]` in `mod.stonecutter.properties.toml`) and applies two small patches (see below) without adding submodule
+exact upstream commit (`[vendor.bc7enc_rdo]` in `mod.stonecutter.properties.toml`) and applies one small patch (see below) without adding submodule
 management to `git clone`.
 
 ## What's actually needed
@@ -23,7 +23,16 @@ block encoders directly, so only these are fetched and compiled:
 
 Not vendored: `rdo_bc_encoder.*`, `ert.*`, `utils.*`, `dds_defs.h` (the image-level encoder and its
 RDO post-pass, which the bridge used to drive single-threaded), `bc7decomp_ref.cpp`, `lodepng.*`,
-`test.cpp` and the ISPC backend. Nothing is patched.
+`test.cpp` and the ISPC backend.
+
+## The patch
+
+`native/vendor/patches/bc7enc_rdo.patch` makes `bc7enc.cpp` call SSE2 versions of its three hottest loops
+(`evaluate_solution` and the two partition estimates), which live in `native/bc7enc_simd.h`. They do the
+same arithmetic in the same order: the output is identical bit for bit, about 1.9 times as fast at the
+default preset. Only the unweighted, non-perceptual errors Tessera uses take them, and only on x86-64.
+To move the pin, apply the patch to the new `bc7enc.cpp`; `native/test/bc7enc_simd_test.cpp` compares
+the result with the scalar code, block by block.
 
 ## Populating this directory
 

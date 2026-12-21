@@ -48,7 +48,8 @@ ci_linux_script = "native/build-linux.sh"
 
 # Sources the bridge compiles but the repository does not carry: `bichal vendor` (and CI, before
 # the native build) fetches them at the pinned commit. From bc7enc_rdo only the block encoders
-# (bc7enc, rgbcx) and the BC7 decoder; astc-encoder is used as published.
+# (bc7enc, rgbcx) and the BC7 decoder, patched to call native/bc7enc_simd.h; astc-encoder is used as
+# published.
 [vendor.bc7enc_rdo]
 git = "https://github.com/richgel999/bc7enc_rdo.git"
 commit = "b9438627eef73a1157e84201b6fa6eb2ffd6d9f0"
@@ -57,6 +58,7 @@ copy = [
   "bc7enc.h", "bc7enc.cpp", "rgbcx.h", "rgbcx.cpp", "rgbcx_table4.h", "rgbcx_table4_small.h",
   "bc7decomp.h", "bc7decomp.cpp", "LICENSE",
 ]
+patches = ["native/vendor/patches/bc7enc_rdo.patch"]
 
 [vendor.astcenc]
 git = "https://github.com/ARM-software/astc-encoder.git"

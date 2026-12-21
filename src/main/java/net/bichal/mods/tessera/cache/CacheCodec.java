@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.List;
 
 /**
  * Lossless compression of cache payloads with Celeris's codec (native zstd when it is
@@ -37,7 +38,15 @@ final class CacheCodec {
 
     /** {@code raw} compressed, or {@code null} when the codec fails or the result is not smaller. */
     static ByteBuffer compress(ByteBuffer raw) {
-        int length = raw.remaining();
+        return compress(List.of(raw), raw.remaining());
+    }
+
+    /**
+     * {@link #compress(ByteBuffer)} of several buffers as if they were one, straight into the codec's input.
+     *
+     * @param length bytes of all of them together
+     */
+    static ByteBuffer compress(List<ByteBuffer> parts, int length) {
         try {
             MemoryBackend backend = CelerisRuntime.backend();
             CompressionCodec codec = CelerisCodecs.compressionCodec();
@@ -46,7 +55,11 @@ final class CacheCodec {
             try {
                 long dst = backend.allocate(bound, 64);
                 try {
-                    store(backend, src, raw.duplicate());
+                    long offset = 0;
+                    for (ByteBuffer part : parts) {
+                        store(backend, src, offset, part.duplicate());
+                        offset += part.remaining();
+                    }
                     long written = codec.compress(backend, dst, bound, src, 0, length, LEVEL);
                     if (written <= 0 || written >= length) {
                         return null;
@@ -74,7 +87,7 @@ final class CacheCodec {
             try {
                 long dst = backend.allocate(rawLength, 64);
                 try {
-                    store(backend, src, stored.duplicate());
+                    store(backend, src, 0, stored.duplicate());
                     long written = codec.decompress(backend, dst, rawLength, src, 0, storedLength);
                     return written == rawLength ? load(backend, dst, rawLength) : null;
                 } finally {
@@ -89,10 +102,10 @@ final class CacheCodec {
         }
     }
 
-    /** Copies {@code from}'s remaining bytes to the start of the allocation. */
-    private static void store(MemoryBackend backend, long handle, ByteBuffer from) {
+    /** Copies {@code from}'s remaining bytes into the allocation at {@code at}. */
+    private static void store(MemoryBackend backend, long handle, long at, ByteBuffer from) {
         int length = from.remaining();
-        ByteBuffer view = backend.byteBuffer(handle, 0, length);
+        ByteBuffer view = backend.byteBuffer(handle, at, length);
         if (view != null) {
             view.put(from);
             return;
@@ -101,7 +114,7 @@ final class CacheCodec {
         for (int offset = 0; offset < length; ) {
             int n = Math.min(chunk.length, length - offset);
             from.get(chunk, 0, n);
-            backend.copyFromHeap(handle, offset, chunk, 0, n);
+            backend.copyFromHeap(handle, at + offset, chunk, 0, n);
             offset += n;
         }
     }

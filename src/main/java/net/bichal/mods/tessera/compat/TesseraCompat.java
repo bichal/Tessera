@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compat;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -220,21 +221,56 @@ public final class TesseraCompat {
         //?}
     }
 
-    /** Every pixel of {@code image}, as ABGR, row by row into {@code dst} (at least width * height long). */
-    public static void imageAbgr(NativeImage image, int[] dst) {
+    /** Copies a whole image into {@code dst} from {@code offset} on, as RGBA8 (ABGR ints, little-endian). */
+    public static void copyImage(NativeImage image, java.nio.ByteBuffer dst, int offset) {
         int width = image.getWidth();
         int height = image.getHeight();
-        //? >=1.21.10 {
-        /*if (image.format() == NativeImage.Format.RGBA) {
-            org.lwjgl.system.MemoryUtil.memIntBuffer(image.getPointer(), width * height).get(0, dst, 0, width * height);
+        long texels = texels(image);
+        if (texels != 0L) {
+            dst.put(offset, org.lwjgl.system.MemoryUtil.memByteBuffer(texels, width * height * 4), 0, width * height * 4);
             return;
         }
-        *///?}
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
-                dst[y * width + x] = abgr(image, x, y);
+                dst.putInt(offset + (y * width + x) * 4, abgr(image, x, y));
             }
         }
+    }
+
+    /**
+     * Address of an open RGBA image's texels (R, G, B, A bytes, rows of {@code image.getWidth()}
+     * texels), or 0 when it has another format or is closed. Valid until the image is closed.
+     */
+    private static long texels(NativeImage image) {
+        if (image.format() != NativeImage.Format.RGBA) {
+            return 0L;
+        }
+        //? >=1.21.10 {
+        /*return image.getPointer();
+        *///?} else
+        return ((net.bichal.mods.tessera.mixin.NativeImageAccessor) (Object) image).tessera$pixels();
+    }
+
+    /**
+     * The sprites (their first frame) as the native bridge reads them, or {@code null} when it is not
+     * loaded or cannot read one of them. Valid while their images stay open.
+     */
+    public static AtlasKernel.Sprites nativeSprites(TextureAtlasSprite[] sprites) {
+        if (!AtlasKernel.available()) {
+            return null;
+        }
+        AtlasKernel.Sprites result = new AtlasKernel.Sprites(sprites.length);
+        for (int i = 0; i < sprites.length; i++) {
+            SpriteContents contents = sprites[i].contents();
+            NativeImage strip = contents.byMipLevel[0];
+            long texels = texels(strip);
+            if (texels == 0L || contents.width() > strip.getWidth() || contents.height() > strip.getHeight()) {
+                return null;
+            }
+            result.set(i, texels, strip.getWidth(), sprites[i].getX(), sprites[i].getY(),
+                    contents.width(), contents.height(), padding(sprites[i]));
+        }
+        return result;
     }
 
     /**
