@@ -276,6 +276,10 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- Compressed atlases have the game's own mip levels. Tessera used to average the texels itself, but the game does more:
+  it keeps leaves and other cutout textures from thinning out with distance, and from 1.21.11 on a pack can choose how
+  the levels of each texture are made. On 1.21.11 the block atlas's levels go from 16-27 dB away from the game's to
+  35-50 dB, which is what BC7 leaves. The self-test compares every level with the game's.
 - Fabric, from Minecraft 26.2 on: the settings screen crashed the game when a section was opened or it was closed, as
   the game shows screens in another way there.
 - NeoForge 21.5 to 21.8 (Minecraft 1.21.5 to 1.21.8): other mods were never detected, as the way Tessera asked for them

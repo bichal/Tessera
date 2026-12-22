@@ -53,10 +53,17 @@ public final class AtlasCompressionDriver {
      * An assembled atlas: its RGBA8 texels at the start of {@code pixels}, which may have room for the mip
      * chain after them.
      *
+     * @param levels  how many mip levels are in place, the game's own as it made them for each sprite; 1 for the base alone
      * @param address where {@code pixels} was allocated outside the JVM, to be freed by {@link #close}; 0
      *                when the garbage collector owns it
      */
-    public record AssembledAtlas(ByteBuffer pixels, long address) implements AutoCloseable {
+    public record AssembledAtlas(ByteBuffer pixels, int levels, long address) implements AutoCloseable {
+
+        /** The mip chain down to {@code maxLevel}: what is in place, or else made from the base. */
+        private List<MipChainBuilder.MipLevel> chain(int width, int height, int maxLevel) {
+            return levels > 1 && levels == maxLevel + 1 ? MipChainBuilder.levelsOf(pixels, width, height, levels)
+                    : MipChainBuilder.build(pixels, width, height, maxLevel);
+        }
 
         /**
          * Frees the texels now rather than at some later garbage collection (they take a third more than the
@@ -131,7 +138,7 @@ public final class AtlasCompressionDriver {
         TextureAtlasSprite[] sprites = regions.toArray(new TextureAtlasSprite[0]);
         AssembledAtlas atlas = assembleNative(sprites, atlasWidth, atlasHeight, mipLevel, frames);
         if (atlas == null && frames == null) {
-            atlas = new AssembledAtlas(ByteBuffer.wrap(assembleInJava(sprites, atlasWidth, atlasHeight)), 0L);
+            atlas = new AssembledAtlas(ByteBuffer.wrap(assembleInJava(sprites, atlasWidth, atlasHeight)), 1, 0L);
         }
         return atlas;
     }
@@ -147,19 +154,41 @@ public final class AtlasCompressionDriver {
         AssembledAtlas atlas;
         if (Config.get(Config.GPU_COMPRESSION)) {
             // The GPU path may still be reading an image after giving up on it (a timeout).
-            atlas = new AssembledAtlas(ByteBuffer.allocateDirect((int) bytes), 0L);
+            atlas = new AssembledAtlas(ByteBuffer.allocateDirect((int) bytes), 1, 0L);
         } else {
             long address = MemoryUtil.nmemCalloc(1, bytes);
             if (address == MemoryUtil.NULL) {
                 return null;
             }
-            atlas = new AssembledAtlas(MemoryUtil.memByteBuffer(address, (int) bytes), address);
+            atlas = new AssembledAtlas(MemoryUtil.memByteBuffer(address, (int) bytes), 1, address);
         }
         if (!AtlasKernel.assemble(source, atlas.pixels(), atlasWidth, atlasHeight)) {
             atlas.close();
             return null;
         }
-        return atlas;
+        return assembleLevels(sprites, frames, atlas.pixels(), atlasWidth, atlasHeight, mipLevel)
+                ? new AssembledAtlas(atlas.pixels(), mipLevel + 1, atlas.address()) : atlas;
+    }
+
+    /**
+     * Puts the game's own mip levels after the base. It does not just average texels: it keeps cutout textures, such
+     * as leaves, from thinning out with distance, and from 1.21.11 on a pack can choose how for each texture.
+     */
+    private static boolean assembleLevels(TextureAtlasSprite[] sprites, ShaderAnimations.Layout frames, ByteBuffer chain,
+                                          int width, int height, int mipLevel) {
+        int offset = 0;
+        for (int level = 1; level <= mipLevel; level++) {
+            if (width >> level < 1 || height >> level < 1) {
+                return false;
+            }
+            offset += (width >> level - 1) * (height >> level - 1) * 4;
+            int bytes = (width >> level) * (height >> level) * 4;
+            AtlasKernel.Sprites source = TesseraCompat.nativeSprites(sprites, frames, level);
+            if (source == null || !AtlasKernel.assemble(source, chain.slice(offset, bytes), width >> level, height >> level)) {
+                return false; // the box filter writes over whatever is there
+            }
+        }
+        return mipLevel > 0;
     }
 
     private static byte[] assembleInJava(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight) {
@@ -234,8 +263,18 @@ public final class AtlasCompressionDriver {
         TextureAtlasSprite[] sprites = regions.toArray(new TextureAtlasSprite[0]);
         AtlasKernel.Sprites source = TesseraCompat.nativeSprites(sprites, frames);
         AtlasKernel.Digest content = source != null ? AtlasKernel.digest(source) : null;
+        StringBuilder levels = new StringBuilder();
+        for (int level = 1; content != null && level <= mipLevel; level++) {
+            // Not all of them can be told from the base: a pack may choose how a texture's are made.
+            AtlasKernel.Sprites deeper = TesseraCompat.nativeSprites(sprites, frames, level);
+            AtlasKernel.Digest digest = deeper != null ? AtlasKernel.digest(deeper) : null;
+            if (digest == null) {
+                break;
+            }
+            levels.append(digest.hex(), 0, 8);
+        }
         if (content != null) {
-            return new Fingerprint(content.hex() + "-" + atlasWidth + "x" + atlasHeight + "-m" + mipLevel,
+            return new Fingerprint(content.hex() + levels + "-" + atlasWidth + "x" + atlasHeight + "-m" + mipLevel,
                     AtlasFormats.Alpha.values()[content.alpha()]);
         }
         return frames != null ? null : fingerprintInJava(sprites, atlasWidth, atlasHeight, mipLevel);
@@ -445,7 +484,7 @@ public final class AtlasCompressionDriver {
         VramBudgetEngine.isWithinBudget(atlasLocation, estimateFullMipChainBytes(baseWidth, baseHeight, target, requestedMaxLevel));
 
         List<MipChainBuilder.MipLevel> mipLevels =
-                MipChainBuilder.build(atlas.pixels(), baseWidth, baseHeight, requestedMaxLevel);
+                atlas.chain(baseWidth, baseHeight, requestedMaxLevel);
         // Copied before the encoders see the levels: some bleed their input in place.
         Map<Integer, MipChainBuilder.MipLevel> retained = retained(mipLevels, retainRgbaFromLevel);
         // Never memory that is freed when the atlas is closed (see assembleNative).
@@ -507,7 +546,7 @@ public final class AtlasCompressionDriver {
         if (fromLevel > requestedMaxLevel) {
             return Map.of();
         }
-        return retained(MipChainBuilder.build(atlas.pixels(), baseWidth, baseHeight, requestedMaxLevel), fromLevel);
+        return retained(atlas.chain(baseWidth, baseHeight, requestedMaxLevel), fromLevel);
     }
 
     /** Copies of the levels from {@code fromLevel} on: they outlive the atlas they come from. */

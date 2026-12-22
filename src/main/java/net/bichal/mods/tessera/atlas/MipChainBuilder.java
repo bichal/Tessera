@@ -7,7 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Builds the RGBA8 mip chain for an atlas with a 2x2 box filter. Level 0 is the input buffer itself.
+ * Builds the RGBA8 mip chain for an atlas with a 2x2 box filter, for when the game's own mip levels cannot be had
+ * (see {@link AtlasCompressionDriver.AssembledAtlas}). Level 0 is the input buffer itself.
  * In a direct buffer with room for the whole chain (see {@link #chainBytes}) the native bridge writes
  * the deeper levels right after it; otherwise {@link BoxFilter#buildMipChain} makes them, as
  * new heap buffers with the same texels.
@@ -67,6 +68,11 @@ public final class MipChainBuilder {
                 || !AtlasKernel.buildMipChain(base, width, height, levels)) {
             return null;
         }
+        return levelsOf(base, width, height, levels);
+    }
+
+    /** The levels of a whole chain in one buffer, the base first. */
+    static List<MipLevel> levelsOf(ByteBuffer base, int width, int height, int levels) {
         ByteBuffer all = base.duplicate().clear();
         List<MipLevel> chain = new ArrayList<>(levels);
         int offset = 0;

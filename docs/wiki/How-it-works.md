@@ -41,6 +41,8 @@
 - Fully transparent texels are colour-bled as they are encoded, so cutout and GUI textures get no fringes.
 - Most of an atlas repeats itself: four in five 4x4 blocks of vanilla's are a copy of another one (empty space, flat
   colours). Each thread remembers the blocks it has encoded and copies the result for a repeat.
+- The mip levels are the ones the game made for each sprite, so leaves are as dense from afar as in vanilla. Without the
+  native library, texels are averaged instead.
 - The work around the encoders (reading the sprites, assembling the atlas, its mip levels, the animation frames) is in
   the native library as well. It runs once per resource reload, before Java has compiled the same loops, and takes
   Java tens of times longer then. Where the library is not available the Java versions do it, with the same result.

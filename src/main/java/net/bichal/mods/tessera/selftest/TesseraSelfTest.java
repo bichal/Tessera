@@ -604,6 +604,7 @@ public final class TesseraSelfTest {
             if (AtlasPolicy.isGuiAtlas(name)) {
                 ok &= checkHiddenTexels(name, atlas, pixels, width, out);
             }
+            ok &= checkMipLevels(name, atlas, out);
             if (DUMP_DIR != null) {
                 dump(name, expectedFormat, atlas, pixels, width, height);
             }
@@ -618,6 +619,61 @@ public final class TesseraSelfTest {
             MemoryUtil.memFree(pixels);
         }
         return ok;
+    }
+
+    /** Every mip level against those the game made for each sprite, where they are still in memory (releaseSpriteMipmaps off). */
+    private static boolean checkMipLevels(String name, TextureAtlas atlas, List<String> out) {
+        boolean ok = true;
+        for (int level = 1; ; level++) {
+            int width = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, level, GL11.GL_TEXTURE_WIDTH);
+            int height = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, level, GL11.GL_TEXTURE_HEIGHT);
+            List<TextureAtlasSprite> sprites = new ArrayList<>();
+            for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
+                var images = sprite.contents().byMipLevel;
+                if (images.length > level && TesseraCompat.isOpen(images[level]) && !TesseraCompat.isAnimated(sprite.contents())) {
+                    sprites.add(sprite);
+                }
+            }
+            if (width <= 0 || sprites.size() < 2) {
+                return ok;
+            }
+            ByteBuffer pixels = MemoryUtil.memAlloc(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
+            try {
+                TesseraCompat.resetUnpackState();
+                GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
+                GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
+                GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, 0);
+                GL11.glGetTexImage(GL11.GL_TEXTURE_2D, level, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+                double squared = 0;
+                long seen = 0, crossed = 0;
+                for (TextureAtlasSprite sprite : sprites) {
+                    int padding = TesseraCompat.padding(sprite) >> level;
+                    int left = (sprite.getX() >> level) + padding, top = (sprite.getY() >> level) + padding;
+                    for (int y = 0; y < sprite.contents().height() >> level; y++) {
+                        for (int x = 0; x < sprite.contents().width() >> level; x++) {
+                            int a = TesseraCompat.abgr(sprite.contents().byMipLevel[level], x, y);
+                            int b = pixels.getInt(((top + y) * width + left + x) * 4);
+                            crossed += (a >>> 24 >= 26) != (b >>> 24 >= 26) ? 1 : 0;
+                            if (a >>> 24 != 0) {
+                                for (int shift = 0; shift < 24; shift += 8) {
+                                    int d = (a >>> shift & 255) - (b >>> shift & 255);
+                                    squared += d * d;
+                                }
+                                seen++;
+                            }
+                        }
+                    }
+                }
+                double psnr = seen == 0 ? 99 : 10 * Math.log10(65025.0 * 3 * seen / Math.max(squared, 1e-9));
+                // From level 3 on a 4x4 block has the texels of several sprites, and no format takes that many colours.
+                boolean right = psnr >= (level < 3 ? 24 : 20) && crossed <= seen / 200;
+                ok &= right;
+                out.add(String.format("  %s level %d against the game's own: PSNR %.1f dB, %d of %d texels across the cutout threshold%s",
+                        name, level, psnr, crossed, seen, right ? "" : " (NOT its mip levels)"));
+            } finally {
+                MemoryUtil.memFree(pixels);
+            }
+        }
     }
 
     /** The sprites' own pixels and what the driver decodes, side by side as raw RGBA files (see DUMP_DIR). */

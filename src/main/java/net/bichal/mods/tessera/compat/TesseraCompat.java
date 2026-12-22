@@ -271,8 +271,8 @@ public final class TesseraCompat {
      * Address of an open RGBA image's texels (R, G, B, A bytes, rows of {@code image.getWidth()}
      * texels), or 0 when it has another format or is closed. Valid until the image is closed.
      */
-    private static long texels(NativeImage image) {
-        if (image.format() != NativeImage.Format.RGBA) {
+    public static long texels(NativeImage image) {
+        if (image == null || image.format() != NativeImage.Format.RGBA) {
             return 0L;
         }
         //? >=1.21.10 {
@@ -306,6 +306,11 @@ public final class TesseraCompat {
 
     /** @param layout the animations' other frames, which come after the sprites; null when they are not in the atlas */
     public static AtlasKernel.Sprites nativeSprites(TextureAtlasSprite[] sprites, ShaderAnimations.Layout layout) {
+        return nativeSprites(sprites, layout, 0);
+    }
+
+    /** @param level the mip level of each one's image to read, and to give its place at */
+    public static AtlasKernel.Sprites nativeSprites(TextureAtlasSprite[] sprites, ShaderAnimations.Layout layout, int level) {
         if (!AtlasKernel.available()) {
             return null;
         }
@@ -318,27 +323,31 @@ public final class TesseraCompat {
         AtlasKernel.Sprites result = new AtlasKernel.Sprites(sprites.length + frames);
         for (int i = 0; i < sprites.length; i++) {
             SpriteContents contents = sprites[i].contents();
-            NativeImage strip = contents.byMipLevel[0];
-            long texels = texels(strip);
-            if (texels == 0L || contents.width() > strip.getWidth() || contents.height() > strip.getHeight()) {
+            if (level >= contents.byMipLevel.length) {
                 return null;
             }
-            result.set(i, texels, strip.getWidth(), sprites[i].getX(), sprites[i].getY(),
-                    contents.width(), contents.height(), padding(sprites[i]));
+            NativeImage strip = contents.byMipLevel[level];
+            long texels = texels(strip);
+            int w = Math.max(1, contents.width() >> level), h = Math.max(1, contents.height() >> level);
+            if (texels == 0L || w > strip.getWidth() || h > strip.getHeight()) {
+                return null;
+            }
+            result.set(i, texels, strip.getWidth(), sprites[i].getX() >> level, sprites[i].getY() >> level, w, h,
+                    padding(sprites[i]) >> level);
         }
         if (layout != null) {
             int at = sprites.length;
             for (ShaderAnimations.Strip strip : layout.strips()) {
                 SpriteContents contents = strip.sprite().contents();
-                NativeImage image = contents.byMipLevel[0];
-                int w = contents.width(), h = contents.height(), rows = image.getHeight() / h;
+                NativeImage image = contents.byMipLevel[level];
+                int w = Math.max(1, contents.width() >> level), h = Math.max(1, contents.height() >> level), rows = image.getHeight() / h;
                 for (int i = 0; i < strip.frames().length; i++) {
                     int column = strip.frames()[i] % strip.columns(), row = strip.frames()[i] / strip.columns();
                     if (row >= rows) {
                         return null;
                     }
                     result.set(at++, texels(image) + 4L * ((long) row * h * image.getWidth() + (long) column * w), image.getWidth(),
-                            strip.at()[i * 2], strip.at()[i * 2 + 1], w, h, strip.sprite().padding());
+                            strip.at()[i * 2] >> level, strip.at()[i * 2 + 1] >> level, w, h, strip.sprite().padding() >> level);
                 }
             }
         }
