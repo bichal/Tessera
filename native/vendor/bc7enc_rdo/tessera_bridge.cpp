@@ -271,6 +271,34 @@ static int64_t EncodeInto(
 /// so a stale library in the extraction cache is rejected instead of misbehaving.
 static constexpr jint kTesseraJniAbiVersion = 4;
 
+/// Ints per sprite in the `places` array of the sprite entry points: x, y, width, height, padding, stride.
+static constexpr jsize kPlaceInts = 6;
+
+/// Reads the sprites Java describes; empty if any of them makes no sense (a closed image, a bad size).
+static std::vector<tessera_atlas::Sprite> ReadSprites(JNIEnv* env, jlongArray addresses, jintArray places) {
+    if (addresses == nullptr || places == nullptr) {
+        return {};
+    }
+    const jsize count = env->GetArrayLength(addresses);
+    if (count <= 0 || env->GetArrayLength(places) != count * kPlaceInts) {
+        return {};
+    }
+    std::vector<jlong> address(static_cast<size_t>(count));
+    std::vector<jint> place(static_cast<size_t>(count) * kPlaceInts);
+    env->GetLongArrayRegion(addresses, 0, count, address.data());
+    env->GetIntArrayRegion(places, 0, count * kPlaceInts, place.data());
+    std::vector<tessera_atlas::Sprite> sprites(static_cast<size_t>(count));
+    for (size_t i = 0; i < sprites.size(); ++i) {
+        const jint* p = &place[i * kPlaceInts];
+        if (address[i] == 0 || p[2] <= 0 || p[3] <= 0 || p[4] < 0 || p[5] < p[2]) {
+            return {};
+        }
+        sprites[i] = {reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(address[i])),
+                      p[5], p[0], p[1], p[2], p[3], p[4]};
+    }
+    return sprites;
+}
+
 extern "C" {
 
 JNIEXPORT jint JNICALL
@@ -302,34 +330,6 @@ Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeCompre
     }
     return static_cast<jlong>(EncodeInto(in, static_cast<uint32_t>(width), static_cast<uint32_t>(height),
                                          quality, bc7 == JNI_TRUE, bleed == JNI_TRUE, out, static_cast<uint64_t>(out_capacity)));
-}
-
-/// Ints per sprite in the `places` array of the sprite entry points: x, y, width, height, padding, stride.
-static constexpr jsize kPlaceInts = 6;
-
-/// Reads the sprites Java describes; empty if any of them makes no sense (a closed image, a bad size).
-static std::vector<tessera_atlas::Sprite> ReadSprites(JNIEnv* env, jlongArray addresses, jintArray places) {
-    if (addresses == nullptr || places == nullptr) {
-        return {};
-    }
-    const jsize count = env->GetArrayLength(addresses);
-    if (count <= 0 || env->GetArrayLength(places) != count * kPlaceInts) {
-        return {};
-    }
-    std::vector<jlong> address(static_cast<size_t>(count));
-    std::vector<jint> place(static_cast<size_t>(count) * kPlaceInts);
-    env->GetLongArrayRegion(addresses, 0, count, address.data());
-    env->GetIntArrayRegion(places, 0, count * kPlaceInts, place.data());
-    std::vector<tessera_atlas::Sprite> sprites(static_cast<size_t>(count));
-    for (size_t i = 0; i < sprites.size(); ++i) {
-        const jint* p = &place[i * kPlaceInts];
-        if (address[i] == 0 || p[2] <= 0 || p[3] <= 0 || p[4] < 0 || p[5] < p[2]) {
-            return {};
-        }
-        sprites[i] = {reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(address[i])),
-                      p[5], p[0], p[1], p[2], p[3], p[4]};
-    }
-    return sprites;
 }
 
 /// Digest of an atlas's sprites (tessera_atlas::DigestSprites).
