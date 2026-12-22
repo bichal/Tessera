@@ -14,8 +14,8 @@ import java.util.concurrent.locks.LockSupport;
 /**
  * {@code everythingOnGpu}: textures are compressed where they already are. The game has uploaded an atlas; the
  * GPU encodes it, mip levels and all, checks the result and makes the compressed texture out of it, and encodes
- * and blends the frames of its animations. The CPU only issues the calls: it assembles, encodes, hashes and stores
- * nothing, and no texel comes back to it.
+ * and blends the frames of its animations. The CPU only issues the calls, and looks for the result in the disk cache
+ * before and puts it there afterwards: it assembles and encodes nothing.
  *
  * <p>It asks for as little as it can, so that it runs wherever the game does: plain vertex and fragment shaders
  * in GLSL 1.50, integer render targets, pixel buffers and fences, all of them part of OpenGL 3.2. No compute

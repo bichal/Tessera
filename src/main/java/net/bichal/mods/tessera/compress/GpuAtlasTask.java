@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedLevel;
 import net.bichal.mods.tessera.atlas.AtlasFormats.Alpha;
@@ -58,6 +59,16 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
     public record Plan(Target target, Target fallback, int alignedLevel, Map<Object, TextureAtlasSprite> animations) {
     }
 
+    /**
+     * What the disk cache says about the atlas, where its texels could be looked at before.
+     *
+     * @param plan   made from what its alpha was found to hold, so the GPU is not asked
+     * @param stored its blocks from an earlier start: only the animations are left to do; or null to encode it, and
+     *               keep it under {@code fingerprint}
+     */
+    public record Known(AtlasCompressionDriver.Fingerprint fingerprint, Plan plan, CompressedAtlas stored) {
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/GpuPipeline");
     /** Rows of texels asked about at once. */
     private static final int PROBE_ROWS = 256;
@@ -69,6 +80,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
     private final ShaderAnimations.Layout layout;
     private final boolean exact;
     private final Host host;
+    private final Known known;
     private final long started = System.nanoTime();
 
     private int step;
@@ -85,9 +97,11 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
     /**
      * @param layout where the shaders expect the frames of its animations, or null when they do not play them
      * @param exact  whether texels that are 0 must stay exactly 0
+     * @param known  null without the native bridge, which looks at the texels
      */
     public GpuAtlasTask(TextureAtlas atlas, int glId, int width, int height, int mipLevel,
-                        Collection<TextureAtlasSprite> sprites, ShaderAnimations.Layout layout, boolean exact, Host host) {
+                        Collection<TextureAtlasSprite> sprites, ShaderAnimations.Layout layout, boolean exact, Host host,
+                        Known known) {
         this.atlas = atlas;
         this.name = atlas.location().toString();
         this.glId = glId;
@@ -98,6 +112,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
         this.layout = layout;
         this.exact = exact;
         this.host = host;
+        this.known = known;
     }
 
     @Override
@@ -108,7 +123,12 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
         }
         switch (step) {
             case 0 -> { // the frames the shaders will look for
-                if (layout == null) {
+                if (known != null && known.stored() != null) {
+                    plan = known.plan();
+                    target = known.stored().target();
+                    animate();
+                    step = 6;
+                } else if (layout == null) {
                     step = 2;
                 } else {
                     frames = GpuFrames.of(sprites, mipLevel, contents -> null);
@@ -129,7 +149,11 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
                 }
             }
             case 2 -> {
-                if (GpuBlocks.probe().ready()) {
+                if (known != null) {
+                    plan = known.plan();
+                    begin(plan.target());
+                    step = 4;
+                } else if (GpuBlocks.probe().ready()) {
                     probe();
                     step++;
                 }
@@ -187,6 +211,15 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
                     return true;
                 }
             }
+            case 6 -> {
+                if (animations == null || animations.prepare(budget)) {
+                    if (animations != null) {
+                        animations.beforeCompressed();
+                    }
+                    result = known.stored();
+                    return true;
+                }
+            }
             default -> {
                 return true;
             }
@@ -199,6 +232,11 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
         int quality = Config.get(Config.COMPRESSION_QUALITY);
         double enough = target == Target.BC1_ALPHA ? CompressionPipeline.MIN_PUNCH_THROUGH_PSNR : exact ? 30.0 : 0.0;
         job = new GpuEncodeJob(glId, width, height, mipLevel + 1, target, exact, GpuBlocks.effort(target, quality), enough);
+        animate();
+    }
+
+    /** Starts on the frames of the animations, unless the shaders play them or there are none. */
+    private void animate() {
         if (plan.animations() != null && animations == null) {
             Map<SpriteContents, AnimationReader.Timeline> timelines = new java.util.IdentityHashMap<>();
             plan.animations().forEach((state, sprite) -> timelines.put(sprite.contents(), AnimationReader.timeline(state)));
@@ -207,7 +245,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
             if (own == null) {
                 throw new GpuPipeline.Unsuitable("Atlas " + name + ": its animations are too large for the GPU to encode");
             }
-            animations = new GpuAnimations(atlas, glId, width, height, target, exact, quality, plan.alignedLevel(), mipLevel,
+            animations = new GpuAnimations(atlas, glId, width, height, target, exact, Config.get(Config.COMPRESSION_QUALITY), plan.alignedLevel(), mipLevel,
                     own, plan.animations());
         }
     }
@@ -304,8 +342,17 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
         animations = null;
         try {
             host.compressed(result, plan, player);
+            if (known != null && known.stored() == null) {
+                GpuPipeline.submit(new GpuStoreTask(known.fingerprint(), result, target != plan.target()));
+                buffer = 0; // the store's now
+            }
         } finally {
             free();
+        }
+        if (job == null) {
+            LOGGER.info("Atlas {}: its blocks came from the disk cache, {} ms from upload to use.", name,
+                    (System.nanoTime() - started) / 1_000_000);
+            return;
         }
         GpuPipeline.countEncoded();
         LOGGER.info("Atlas {} compressed on the GPU to {}: {}, {} ms from upload to use.", name, target, job.detail(),

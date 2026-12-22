@@ -356,7 +356,7 @@ public final class AtlasCompressionDriver {
      *                (kept apart, so it is never served for an atlas that format would take)
      */
     private static String chainKey(Fingerprint fingerprint, CompressionPipeline.Target target, Encoding encoding, boolean refused) {
-        return fingerprint.digest() + AtlasCache.CHAIN_KEY + "q" + encoding.quality() + encoding.encoder() + cacheVersion(target)
+        return fingerprint.digest() + AtlasCache.CHAIN_KEY + "q" + encoding.quality() + encoding.encoder() + CACHE_VERSION
                 + (refused ? "-r" : "");
     }
 
@@ -370,7 +370,14 @@ public final class AtlasCompressionDriver {
             String atlasLocation, CompressionPipeline.Target target, Fingerprint fingerprint, int requestedMaxLevel,
             boolean refused
     ) {
-        Encoding encoding = Encoding.current();
+        return loadChain(atlasLocation, target, fingerprint, requestedMaxLevel, refused, Encoding.current());
+    }
+
+    /** @param encoding what the chain was encoded with */
+    public static CompressedAtlas loadChain(
+            String atlasLocation, CompressionPipeline.Target target, Fingerprint fingerprint, int requestedMaxLevel,
+            boolean refused, Encoding encoding
+    ) {
         try {
             var hit = cache().readChain(chainKey(fingerprint, target, encoding, refused), target.cacheFormat(), encoding.quality());
             if (hit.isEmpty()) {
@@ -511,7 +518,7 @@ public final class AtlasCompressionDriver {
             int rgbaBytes = Math.min(width * height * 4, mipLevel.rgba8().remaining());
             // Key on the input pixels per level, so any mip-filter change also invalidates.
             ByteBuffer blocks = levelEntries ? readCached(cache, cache.hashHex(mipLevel.rgba8(), rgbaBytes) + "-q" + quality
-                    + encoding.encoder() + cacheVersion(target), format, width, height, quality) : null;
+                    + encoding.encoder() + CACHE_VERSION, format, width, height, quality) : null;
             if (blocks != null) {
                 cacheHits++;
             } else {
@@ -793,15 +800,23 @@ public final class AtlasCompressionDriver {
         static Encoding current() {
             return new Encoding(Config.get(Config.COMPRESSION_QUALITY), backendTag());
         }
+
+        /** The native encoders', on the CPU. */
+        public static Encoding byNative() {
+            return new Encoding(Config.get(Config.COMPRESSION_QUALITY), "n");
+        }
+
+        /** What {@code everythingOnGpu} encodes. Bump when its shaders' output changes. */
+        public static Encoding onGpu() {
+            return new Encoding(Config.get(Config.COMPRESSION_QUALITY), "p1");
+        }
     }
 
     /**
-     * Bump a format's whenever its encoder's output for identical input changes. v2: alpha bleeding before the
-     * encode; v3: bc7f and bc7enc, whichever is closer, for BC7; v4: icbc for BC1.
+     * Bump when the encoders' output for identical input changes. v2: alpha bleeding before the encode; v3: bc7f and
+     * bc7enc, whichever is closer, for BC7; v4: icbc for BC1; v5: blocks without a visible texel keep their colour.
      */
-    private static String cacheVersion(CompressionPipeline.Target target) {
-        return target == CompressionPipeline.Target.BC1 || target == CompressionPipeline.Target.BC1_ALPHA ? "v4" : "v3";
-    }
+    private static final String CACHE_VERSION = "v5";
 
     private static ByteBuffer readCached(AtlasCache cache, String cacheKey, AtlasCache.CompressedFormat format,
                                          int width, int height, int quality) {

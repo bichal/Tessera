@@ -9,6 +9,7 @@ import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.GpuAtlasTask.Plan;
+import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.Minecraft;
@@ -65,8 +66,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         }
         InPlaceAtlasCompressor compressor = new InPlaceAtlasCompressor(atlas, preparations, current);
         if (GpuPipeline.enabled()) {
-            GpuPipeline.submit(new GpuAtlasTask(atlas, TesseraCompat.glId(atlas), compressor.width, compressor.height,
-                    compressor.mipLevel, compressor.sprites, compressor.frames, AtlasPolicy.isGuiAtlas(compressor.name), compressor));
+            compressor.onGpu();
         } else {
             compressor.onCpu();
         }
@@ -87,8 +87,10 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         // one-bit alpha when every texel is opaque or transparent and there are no mip levels, BC7 /
         // ASTC 4x4 otherwise (keeps alpha). Listeners may cancel or pick another one.
         Target chosen = AtlasFormats.choose(alpha, mipLevel);
-        if (animated && frames == null && chosen == Target.BC1_ALPHA) {
-            chosen = AtlasFormats.fallback(chosen); // a later frame may have the alpha that the first one does not
+        if (chosen == Target.BC1_ALPHA && (animated && frames == null || TextureFiltering.blends(name))) {
+            // A later frame may have the alpha that the first one does not; and this format makes invisible texels
+            // black, which a filter would blend into the edges.
+            chosen = AtlasFormats.fallback(chosen);
         }
         if (chosen == null) {
             LOGGER.info("Atlas {}: this driver takes none of BC1, BC7, ASTC; kept as RGBA8888.", name);
@@ -141,6 +143,41 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         // Where the chosen format can refuse an image (BC1 with one-bit alpha below its quality floor), the
         // format to encode instead.
         return new Plan(target, AtlasFormats.fallback(target), alignedLevel, frames == null ? states : null);
+    }
+
+    // ---- by the GPU ----
+
+    /**
+     * The texels are read once, natively, to look the atlas up in the disk cache: that takes a few milliseconds, where
+     * encoding takes seconds on a weak GPU. Blocks the CPU encoded in an earlier start serve too: they are no worse.
+     */
+    private void onGpu() {
+        GpuAtlasTask.Known known = null;
+        AtlasCompressionDriver.Fingerprint fingerprint = AtlasKernel.available()
+                ? AtlasCompressionDriver.fingerprint(sprites, width, height, mipLevel, frames) : null;
+        if (fingerprint != null) {
+            Plan plan = plan(fingerprint.alpha());
+            if (plan == null) {
+                return;
+            }
+            CompressedAtlas stored = null;
+            for (AtlasCompressionDriver.Encoding encoding : new AtlasCompressionDriver.Encoding[]{
+                    AtlasCompressionDriver.Encoding.byNative(), AtlasCompressionDriver.Encoding.onGpu()}) {
+                if (stored == null) {
+                    stored = AtlasCompressionDriver.loadChain(name, plan.target(), fingerprint, mipLevel, false, encoding);
+                }
+                if (stored == null && plan.fallback() != null) {
+                    stored = AtlasCompressionDriver.loadChain(name, plan.fallback(), fingerprint, mipLevel, true, encoding);
+                }
+            }
+            if (stored != null && plan.animations() == null) {
+                compressed(stored, plan, null);
+                return;
+            }
+            known = new GpuAtlasTask.Known(fingerprint, plan, stored);
+        }
+        GpuPipeline.submit(new GpuAtlasTask(atlas, TesseraCompat.glId(atlas), width, height, mipLevel, sprites, frames,
+                AtlasPolicy.isGuiAtlas(name), this, known));
     }
 
     // ---- by the CPU ----
