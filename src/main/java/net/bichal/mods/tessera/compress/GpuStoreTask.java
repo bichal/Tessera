@@ -26,18 +26,22 @@ final class GpuStoreTask implements GpuPipeline.Task {
     private final AtlasCompressionDriver.Fingerprint fingerprint;
     private final CompressedAtlas atlas;
     private final boolean refused;
+    private final AtlasCompressionDriver.Encoding encoding;
     private int buffer;
     private ByteBuffer blocks;
     private int done;
 
     /**
      * @param atlas   its levels all in one buffer, which this task deletes
-     * @param refused see {@link AtlasCompressionDriver#storeChain}
+     * @param refused  see {@link AtlasCompressionDriver#storeChain}
+     * @param encoding with the quality it was encoded at, which may have been changed since
      */
-    GpuStoreTask(AtlasCompressionDriver.Fingerprint fingerprint, CompressedAtlas atlas, boolean refused) {
+    GpuStoreTask(AtlasCompressionDriver.Fingerprint fingerprint, CompressedAtlas atlas, boolean refused,
+                 AtlasCompressionDriver.Encoding encoding) {
         this.fingerprint = fingerprint;
         this.atlas = atlas;
         this.refused = refused;
+        this.encoding = encoding;
         this.buffer = atlas.levels().get(0).buffer();
         CompressedLevel last = atlas.levels().get(atlas.levels().size() - 1);
         this.blocks = MemoryUtil.memAlloc(Math.toIntExact(last.offset() + last.bytes()));
@@ -62,7 +66,7 @@ final class GpuStoreTask implements GpuPipeline.Task {
             levels.add(new CompressedLevel(level.level(), level.width(), level.height(), all.slice((int) level.offset(), level.bytes())));
         }
         CompressedAtlas chain = new CompressedAtlas(atlas.atlasLocation(), atlas.target(), levels, atlas.requestedMaxLevel(),
-                atlas.retainedRgba(), AtlasCompressionDriver.Encoding.onGpu());
+                atlas.retainedRgba(), encoding);
         CompletableFuture.runAsync(() -> {
             try {
                 AtlasCompressionDriver.storeChain(fingerprint, chain, refused);

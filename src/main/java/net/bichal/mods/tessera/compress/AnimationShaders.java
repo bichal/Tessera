@@ -100,7 +100,7 @@ public final class AnimationShaders {
             // The game's functions smooth the edges between texels themselves.
             filter = new FilterShaders.Mode(TextureFilter.SMOOTH, filter.anisotropy(), filter.bias());
         }
-        String declarations = "vec2 tessera_dx;\nvec2 tessera_dy;\n\n"
+        String declarations = MIX
                 + (!setup.animations() ? "" : ANIMATIONS.replace("MAP_UNIT", Integer.toString(setup.mapUnit()))
                         .replace("FRAMES_UNIT", Integer.toString(setup.framesUnit())))
                 + (filter == null ? "" : FilterShaders.declarations(filter, setup.spritesUnit(), setup.atlasUnit()))
@@ -163,10 +163,23 @@ public final class AnimationShaders {
                 .replace("    FILTER\n", setup.filter() == null ? "" : FILTER);
     }
 
+    private static final String MIX = """
+            vec2 tessera_dx;
+            vec2 tessera_dy;
+
+            // Two frames blended: a colour counts as much as it can be seen.
+            vec4 tessera_mix(vec4 one, vec4 other, float part) {
+                float alpha = mix(one.a, other.a, part);
+                vec3 color = mix(one.rgb * one.a, other.rgb * other.a, part);
+                return vec4(alpha > 0.0 ? color / alpha : one.rgb, alpha);
+            }
+
+            """;
+
     private static final String FILTER = """
                 if (tessera_measure(atlas, uv, tessera_dx, tessera_dy, bias)) {
                     vec4 filtered = tessera_filtered(uv, shift.xy);
-                    return next > 0.0 ? mix(filtered, tessera_filtered(uv, shift.zw), next) : filtered;
+                    return next > 0.0 ? tessera_mix(filtered, tessera_filtered(uv, shift.zw), next) : filtered;
                 }
             """;
 
@@ -184,7 +197,7 @@ public final class AnimationShaders {
                 vec2 dx = tessera_dx * exp2(bias);
                 vec2 dy = tessera_dy * exp2(bias);
                 vec4 color = textureGrad(atlas, uv + shift.xy, dx, dy);
-                return next > 0.0 ? mix(color, textureGrad(atlas, uv + shift.zw, dx, dy), next) : color;
+                return next > 0.0 ? tessera_mix(color, textureGrad(atlas, uv + shift.zw, dx, dy), next) : color;
             }
 
             vec4 tessera_texture(sampler2D atlas, vec2 uv) {
@@ -206,7 +219,7 @@ public final class AnimationShaders {
                     return FUNCTION(atlas, uv, pixelSize);
                 }
                 vec4 color = FUNCTION(atlas, uv + shift.xy, pixelSize);
-                return next > 0.0 ? mix(color, FUNCTION(atlas, uv + shift.zw, pixelSize), next) : color;
+                return next > 0.0 ? tessera_mix(color, FUNCTION(atlas, uv + shift.zw, pixelSize), next) : color;
             }
 
             """;

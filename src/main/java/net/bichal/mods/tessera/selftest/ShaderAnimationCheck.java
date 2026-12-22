@@ -189,9 +189,11 @@ final class ShaderAnimationCheck {
                     continue;
                 }
                 int actual = pixels.getInt(((y0 + padding + y) * stride + x0 + padding + x) * 4);
+                float alpha = (a >>> 24) * (1 - weight) + (b >>> 24) * weight;
                 for (int shift = 0; shift < 32; shift += 8) {
-                    float expected = (a >>> shift & 0xFF) * (1 - weight) + (b >>> shift & 0xFF) * weight;
-                    float d = expected - (actual >>> shift & 0xFF);
+                    // Colours count as much as they can be seen.
+                    float one = shift == 24 ? 1 - weight : (a >>> 24) * (1 - weight) / alpha, other = shift == 24 ? weight : (b >>> 24) * weight / alpha;
+                    float d = (a >>> shift & 0xFF) * one + (b >>> shift & 0xFF) * other - (actual >>> shift & 0xFF);
                     sum += Math.round(d * d);
                 }
                 count++;

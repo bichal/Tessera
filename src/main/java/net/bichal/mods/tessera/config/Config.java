@@ -48,7 +48,7 @@ public final class Config {
         GPU_COMPRESSION = FabricConfig.bool("compression.gpuCompression", false,
                 "EXPERIMENTAL. Encodes BC7 on the GPU (compute shaders, OpenGL 4.3; not on macOS) instead of the CPU. It may look worse or misbehave on some drivers; Tessera checks the GPU encoder at startup and stays on the CPU if it fails. Also keeps animation frames in VRAM, as animationFramesInVram does, and copies them on the GPU instead of uploading them every tick.");
         EVERYTHING_ON_GPU = FabricConfig.bool("compression.everythingOnGpu", false,
-                "VERY EXPERIMENTAL. The GPU does all of Tessera's work: it encodes every texture where the game has put it, checks the result, and encodes and blends the frames of animated ones. The CPU encodes nothing, and the disk cache is not used: textures are encoded again each time they load. It needs no compute shaders, so any GPU the game runs on should do. While textures load, a weak GPU may drop frames. If anything goes wrong, the CPU takes over until the game is restarted.");
+                "VERY EXPERIMENTAL. The GPU does all of Tessera's work: it encodes every texture where the game has put it, checks the result, and encodes and blends the frames of animated ones. The CPU encodes nothing. The disk cache keeps the atlases for the next start. It needs no compute shaders, so any GPU the game runs on should do. While textures load, a weak GPU may drop frames. If anything goes wrong, the CPU takes over until the game is restarted.");
         COMPRESS_GUI_ATLAS = FabricConfig.bool("compression.compressGuiAtlas", false,
                 "EXPERIMENTAL. Also compresses the GUI atlas (icons, hotbar, crosshair). Its transparent texels are written so they decode as exactly zero (the crosshair inverts by their colour); blocks that mix transparency with several colours lose some colour detail. BC formats only (not ASTC).");
         HIGH_QUALITY_OPAQUE = FabricConfig.bool("compression.highQualityOpaqueAtlases", false,
@@ -70,7 +70,7 @@ public final class Config {
         ANIMATION_FRAMES_IN_VRAM = FabricConfig.bool("animations.animationFramesInVram", false,
                 "EXPERIMENTAL. Keeps the animation frames drawn in VRAM and copies them on the GPU instead of uploading them every tick (OpenGL 4.3; not on macOS). Takes up to 64 MB of VRAM per atlas, or twice animationMemoryMb if that is more. Whether it is faster depends on the driver. Always on with gpuCompression.");
         MIPMAP_FILTER = FabricConfig.choice("mipmaps.mipmapFilter", MipFilter.GAME,
-                "How the smaller versions of a texture that are drawn from afar are made. game: as this version of Minecraft does. box, mitchell, kaiser, lanczos: as game engines do when they import a texture, in linear light and with invisible texels left out, from the softest filter to the sharpest. It costs nothing while playing. From 1.21.11 on, a texture whose resource pack names a cutout strategy (leaves, for one) keeps the game's.");
+                "How the smaller versions of a texture that are drawn from afar are made. game: as this version of Minecraft does. box, mitchell, kaiser, lanczos: as game engines do when they import a texture, in linear light and with invisible texels left out, from the softest filter to the sharpest. It costs nothing while playing. From 1.21.11 on, a texture whose resource pack names a mipmap strategy (leaves, for one) keeps the game's.");
         MIPMAP_SHARPNESS = FabricConfig.integer("mipmaps.mipmapSharpness", 0, 0, 10,
                 "Sharpens those smaller versions, 0 (not at all) to 10. Too much makes distant textures flicker. Nothing with mipmapFilter = game.");
         MIPMAP_COVERAGE = FabricConfig.bool("mipmaps.preserveCutoutCoverage", true,
@@ -142,11 +142,11 @@ public final class Config {
 
         EVERYTHING_ON_GPU = wrap(builder
                 .comment(
-                        "VERY EXPERIMENTAL. The GPU does all of Tessera's work: it encodes every texture where the game has",
-                        "put it, checks the result, and encodes and blends the frames of animated ones. The CPU encodes",
-                        "nothing, and the disk cache is not used: textures are encoded again each time they load. It needs no",
-                        "compute shaders, so any GPU the game runs on should do. While textures load, a weak GPU may drop",
-                        "frames. If anything goes wrong, the CPU takes over until the game is restarted."
+                        "VERY EXPERIMENTAL. The GPU does all of Tessera's work: it encodes every texture where the game has put",
+                        "it, checks the result, and encodes and blends the frames of animated ones. The CPU encodes nothing. The",
+                        "disk cache keeps the atlases for the next start. It needs no compute shaders, so any GPU the game runs",
+                        "on should do. While textures load, a weak GPU may drop frames. If anything goes wrong, the CPU takes",
+                        "over until the game is restarted."
                 )
                 .translation("tessera.configuration.everythingOnGpu")
                 .define("everythingOnGpu", false));
@@ -273,7 +273,7 @@ public final class Config {
                         "How the smaller versions of a texture that are drawn from afar are made. game: as this version of",
                         "Minecraft does. box, mitchell, kaiser, lanczos: as game engines do when they import a texture, in",
                         "linear light and with invisible texels left out, from the softest filter to the sharpest. It costs",
-                        "nothing while playing. From 1.21.11 on, a texture whose resource pack names a cutout strategy",
+                        "nothing while playing. From 1.21.11 on, a texture whose resource pack names a mipmap strategy",
                         "(leaves, for one) keeps the game's."
                 )
                 .translation("tessera.configuration.mipmapFilter")
@@ -438,12 +438,23 @@ public final class Config {
         return get(value);
     }
 
-    /** Whether {@link #get} says what the file does; until then it is the defaults. */
-    public static boolean isLoaded() {
+    private static volatile ReloadSensitiveSnapshot usedEarly;
+
+    /**
+     * Textures or shaders are being loaded with the settings as they are now. Where the client config is not read yet,
+     * that is with the defaults: {@link #usedEarly} says so once it is. Any thread.
+     */
+    public static void inUse() {
         //? if neoforge {
-        return SPEC.isLoaded();
-        //?} else
-        /*return true;*/
+        if (usedEarly == null && !SPEC.isLoaded()) {
+            usedEarly = ReloadSensitiveSnapshot.capture();
+        }
+        //?}
+    }
+
+    /** The settings textures were loaded with before the file was read, or null when none were. */
+    public static ReloadSensitiveSnapshot usedEarly() {
+        return usedEarly;
     }
 
     /**

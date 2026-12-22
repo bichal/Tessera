@@ -81,7 +81,7 @@ texels. With `mipmapFilter` Tessera makes them as game engines do when they impo
 
 The levels replace the game's in the sprite itself, before the atlas is put together, so everything after that works with
 them: compression, animations, `everythingOnGpu`, the disk cache, and atlases that are not compressed. From 1.21.11 on, a
-texture whose `.mcmeta` names the strategy `strict_cutout` or `dark_cutout`, or a cutoff bias, keeps the game's levels.
+texture whose `.mcmeta` names a `mipmap_strategy` other than `auto`, or a cutoff bias, keeps the game's levels.
 The work is done natively, on the threads the game makes its own mip levels on.
 
 `maxTextureResolution` uses the same filter to make a texture smaller as it is loaded, before anything else has seen it. A

@@ -181,8 +181,8 @@ public final class Tessera {
     private void onConfigLoading(ModConfigEvent.Loading event) {
         if (event.getConfig().getSpec() == Config.SPEC) {
             this.lastAppliedSettings = Config.ReloadSensitiveSnapshot.capture();
-            if (AtlasShaders.missedSettings()) {
-                Minecraft.getInstance().execute(() -> Minecraft.getInstance().reloadResourcePacks());
+            if (Config.usedEarly() != null) {
+                applySettingsChange(Config.usedEarly(), this.lastAppliedSettings);
             }
         }
     }

@@ -69,7 +69,7 @@ released jars. Locally, a build without them uses the Java encoder.
 ./gradlew :1.21.1:selftest -PselftestFormats=astc -PselftestCompat=true   # ASTC through the Java encoder
 ```
 
-Any setting can be tried on Fabric, as in its file, with `;` between them:
+Any setting can be tried, as `section.key=value` with `;` between them:
 
 ```bash
 ./gradlew :1.21.1-fabric:selftest "-PselftestSettings=mipmaps.mipmapFilter=kaiser;filtering.textureFiltering=smooth"

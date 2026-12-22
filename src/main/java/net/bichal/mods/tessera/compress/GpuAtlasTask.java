@@ -90,6 +90,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
     private Plan plan;
     private Target target;
     private GpuEncodeJob job;
+    private AtlasCompressionDriver.Encoding encoding;
     private GpuAnimations animations;
     private CompressedAtlas result;
     private int buffer;
@@ -229,9 +230,9 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
 
     private void begin(Target format) {
         target = format;
-        int quality = Config.get(Config.COMPRESSION_QUALITY);
+        encoding = AtlasCompressionDriver.Encoding.onGpu();
         double enough = target == Target.BC1_ALPHA ? CompressionPipeline.MIN_PUNCH_THROUGH_PSNR : exact ? 30.0 : 0.0;
-        job = new GpuEncodeJob(glId, width, height, mipLevel + 1, target, exact, GpuBlocks.effort(target, quality), enough);
+        job = new GpuEncodeJob(glId, width, height, mipLevel + 1, target, exact, GpuBlocks.effort(target, encoding.quality()), enough);
         animate();
     }
 
@@ -343,7 +344,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
         try {
             host.compressed(result, plan, player);
             if (known != null && known.stored() == null) {
-                GpuPipeline.submit(new GpuStoreTask(known.fingerprint(), result, target != plan.target()));
+                GpuPipeline.submit(new GpuStoreTask(known.fingerprint(), result, target != plan.target(), encoding));
                 buffer = 0; // the store's now
             }
         } finally {

@@ -25,7 +25,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - `smoothAnimations` (off, experimental): with `animationsInShader`, blends the frames of every animation, not only of
   those whose texture asks for it.
 - The settings screen has a section for mipmaps and filtering, and Best Looks uses them.
-- `-PselftestSettings` runs the self-test with any settings on Fabric.
+- `-PselftestSettings` runs the self-test with any settings.
 
 ### Changed
 

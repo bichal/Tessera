@@ -109,10 +109,10 @@ public final class SpriteMips {
     /** {@link #weights} for the settings; worked out once, not for every sprite. */
     private static float[] weights() {
         MipFilter filter = Config.get(Config.MIPMAP_FILTER);
-        int sharpness = Config.get(Config.MIPMAP_SHARPNESS);
+        // Only maxTextureResolution asks with the game's filter: Kaiser, as it is, is what it uses then.
+        int sharpness = filter == MipFilter.GAME ? 0 : Config.get(Config.MIPMAP_SHARPNESS);
         Chosen now = chosen;
         if (now == null || now.filter() != filter || now.sharpness() != sharpness) {
-            // Only maxTextureResolution asks with the game's filter: Kaiser is what it uses then.
             chosen = now = new Chosen(filter, sharpness, weights(filter == MipFilter.GAME ? MipFilter.KAISER : filter, sharpness));
         }
         return now.weights();

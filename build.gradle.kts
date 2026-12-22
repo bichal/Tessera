@@ -29,7 +29,7 @@ val selftestCompat = (findProperty("selftestCompat") as String?) == "true"
 val selftestDump = findProperty("selftestDump") as String?
 // -PselftestWorld=<commands file> (1.21.1): builds a showcase world and waits for a screenshot (see TesseraSelfTest).
 val selftestWorldCommands = findProperty("selftestWorld") as String?
-// -PselftestSettings=<section.key>=<value>[;...] sets Tessera's settings for a Fabric run (config/tessera.properties).
+// -PselftestSettings=<section.key>=<value>[;...] sets Tessera's settings for the run, in the loader's own file.
 val selftestSettings = findProperty("selftestSettings") as String?
 val selftestDir = rootProject.file("versions/${modProps.currentVersion}/run-selftest")
 
@@ -162,6 +162,7 @@ run {
         val dir = selftestDir
         val settings = selftestSettings
         val showcase = selftestWorldCommands != null
+        val fabric = modProps.isFabric
         doLast {
             dir.deleteRecursively()
             dir.mkdirs()
@@ -172,7 +173,17 @@ run {
             )
             if (settings != null) {
                 dir.resolve("config").mkdirs()
-                dir.resolve("config/tessera.properties").writeText(settings.replace(';', '\n') + "\n")
+                if (fabric) {
+                    dir.resolve("config/tessera.properties").writeText(settings.replace(';', '\n') + "\n")
+                } else {
+                    val sections = settings.split(';').map { it.trim().split('.', '=', limit = 3) }.groupBy { it[0] }
+                    dir.resolve("config/tessera-client.toml").writeText(sections.map { (section, entries) ->
+                        "[$section]\n" + entries.joinToString("") { (_, key, value) ->
+                            val bare = value == "true" || value == "false" || value.toIntOrNull() != null
+                            "$key = ${if (bare) value else "\"$value\""}\n"
+                        }
+                    }.joinToString("\n"))
+                }
             }
         }
     }

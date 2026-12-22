@@ -113,7 +113,7 @@ class AnimationShadersTest {
         String patched = filtered(SOLID, TextureFilter.BICUBIC, 1, true);
         assertNotNull(patched);
         assertTrue(patched.contains("bool moved = tessera_find(atlas, uv, shift, next);"), patched);
-        assertTrue(patched.contains("mix(filtered, tessera_filtered(uv, shift.zw), next)"));
+        assertTrue(patched.contains("tessera_mix(filtered, tessera_filtered(uv, shift.zw), next)"));
         assertFalse(AnimationShaders.patch(SOLID, 30, 31).contains("tessera_Sprites"), "nothing of the filter without one");
     }
 

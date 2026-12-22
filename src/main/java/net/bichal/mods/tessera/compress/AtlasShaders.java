@@ -44,15 +44,8 @@ public final class AtlasShaders {
         if (!source.contains("sampler2D")) {
             return source;
         }
-        askedEarly |= !Config.isLoaded();
+        Config.inUse();
         return rewrite(source, TextureFiltering.mode());
-    }
-
-    private static volatile boolean askedEarly;
-
-    /** The settings can be read now: true when shaders were compiled before, without the filter they ask for. Any thread. */
-    public static boolean missedSettings() {
-        return askedEarly && TextureFiltering.mode() != null;
     }
 
     /** With this filter, whatever the settings say; null for none (self-test). */
