@@ -10,6 +10,8 @@ import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
+import net.bichal.mods.tessera.compress.LooseTextures;
+import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
@@ -56,6 +58,8 @@ public abstract class TextureAtlasUploadMixin {
         CompressedAnimationUploader.unregister(atlas);
         DebugOverlay.resetAtlas(atlas.location().toString());
         VramBudgetEngine.recordResident(atlas.location().toString(), -1);
+        // Atlases are uploaded when resources are (re)loaded, and so is every other texture.
+        LooseTextures.invalidate();
         // A chain still being encoded for the previous texture must not land on this one.
         ++tessera$generation;
     }
@@ -64,6 +68,7 @@ public abstract class TextureAtlasUploadMixin {
     private void tessera$compressInPlace(SpriteLoader.Preparations preparations, CallbackInfo ci) {
         TextureAtlas atlas = (TextureAtlas) (Object) this;
         LOGGER.info("Atlas {} stitched with {} sprites.", atlas.location(), preparations.regions().size());
+        SpriteImages.uploaded(atlas);
         // Vanilla has already uploaded the RGBA atlas at this point; any failure
         // below must leave that upload intact instead of failing the reload.
         try {

@@ -86,6 +86,12 @@ public final class TesseraRuntime {
         return JniCompressionBackend.decompressBc7(direct, width, height);
     }
 
+    /** {@link #decodeBc7} for ASTC blocks of {@code blockWidth x blockHeight} texels, in a direct buffer. */
+    public static java.nio.ByteBuffer decodeAstc(java.nio.ByteBuffer blocks, int width, int height,
+                                                 int blockWidth, int blockHeight) {
+        return isNativeActive() ? JniCompressionBackend.decompressAstc(blocks, width, height, blockWidth, blockHeight) : null;
+    }
+
     /** Stateless pure-Java encoder; used as a per-job retry when the native backend fails. */
     public static CompressionBackend softwareBackend() {
         return SoftwareHolder.INSTANCE;

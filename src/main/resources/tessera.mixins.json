@@ -12,9 +12,11 @@
 		"SpriteBlendMixin",
 		"SpriteContentsUploadMixin",
 		"SpriteTickerAccessor",
+		"StitcherMixin",
 		"TextureAtlasAccessor",
 		"TextureAtlasSpriteAccessor",
-		"TextureAtlasUploadMixin"
+		"TextureAtlasUploadMixin",
+		"TextureManagerAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

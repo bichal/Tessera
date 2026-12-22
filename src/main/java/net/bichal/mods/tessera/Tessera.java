@@ -4,6 +4,8 @@ import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
+import net.bichal.mods.tessera.compress.LooseTextures;
+import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
 import net.bichal.mods.tessera.config.Config;
@@ -52,6 +54,13 @@ public final class Tessera {
 
         ModCompat.isKerriaLoaded();
 
+        //? if fabric {
+        /*net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> onClientTick());
+        *///?} else {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, event -> onClientTick());
+        //?}
+
         if (TesseraSelfTest.ENABLED) {
             TesseraSelfTest.register();
         }
@@ -69,6 +78,12 @@ public final class Tessera {
         } catch (Throwable t) {
             LOGGER.debug("Tessera warm-up failed; what it loads is loaded when first used", t);
         }
+    }
+
+    /** Once per client tick, on the render thread. */
+    private static void onClientTick() {
+        SpriteImages.tick();
+        LooseTextures.tick();
     }
 
     /**

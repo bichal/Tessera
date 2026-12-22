@@ -37,6 +37,10 @@ public final class TesseraConfigScreen extends Screen {
     private final Option<Boolean> gpuCompression = new BoolOption("gpuCompression", Config.GPU_COMPRESSION);
     private final Option<Boolean> compressGui = new BoolOption("compressGuiAtlas", Config.COMPRESS_GUI_ATLAS);
     private final Option<Boolean> highQualityOpaque = new BoolOption("highQualityOpaqueAtlases", Config.HIGH_QUALITY_OPAQUE);
+    private final Option<Boolean> looseTextures = new BoolOption("compressLooseTextures", Config.COMPRESS_LOOSE_TEXTURES);
+    private final Option<Boolean> releaseMipmaps = new BoolOption("releaseSpriteMipmaps", Config.RELEASE_SPRITE_MIPMAPS);
+    private final Option<Boolean> releaseImages = new BoolOption("releaseSpriteImages", Config.RELEASE_SPRITE_IMAGES);
+    private final Option<Boolean> trimAtlases = new BoolOption("trimAtlases", Config.TRIM_ATLASES);
     private final Option<Integer> animationMemory = new IntOption("animationMemoryMb", Config.ANIMATION_MEMORY_MB, 8, 2048, 8);
     private final Option<Boolean> animationsInVram = new BoolOption("animationFramesInVram", Config.ANIMATION_FRAMES_IN_VRAM);
     private final Option<Integer> vramBudget = new IntOption("vramBudgetTargetMb", Config.VRAM_BUDGET_TARGET_MB, 256, 16384, 64);
@@ -45,7 +49,8 @@ public final class TesseraConfigScreen extends Screen {
     private final Option<Boolean> extendedDebug = new BoolOption("showExtendedDebugBreakdown", Config.SHOW_EXTENDED_DEBUG_BREAKDOWN);
 
     private final List<Section> sections = List.of(
-            new Section("compression", List.of(quality, disableNative, compressAnimated, gpuCompression, compressGui, highQualityOpaque)),
+            new Section("compression", List.of(quality, disableNative, compressAnimated, gpuCompression, compressGui, highQualityOpaque, looseTextures)),
+            new Section("memory", List.of(releaseMipmaps, releaseImages, trimAtlases)),
             new Section("animations", List.of(animationMemory, animationsInVram)),
             new Section("vramBudget", List.of(vramBudgetAuto, vramBudget)),
             new Section("cache", List.of(cacheDirectory)),

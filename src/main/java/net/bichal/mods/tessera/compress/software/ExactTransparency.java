@@ -41,7 +41,8 @@ public final class ExactTransparency {
 
     /**
      * Re-encodes, in place, the BC7 blocks of {@code rgba} ({@code width x height}, after
-     * {@link #clearHidden}) whose A = 0 texels do not decode as exactly 0.
+     * {@link #clearHidden}) whose A = 0 texels do not decode as exactly 0. Without {@code clearHidden}, a block
+     * with an A = 0 texel that has a colour is left alone: this would take the colour away.
      *
      * @return the number of blocks encoded again
      */
@@ -87,13 +88,18 @@ public final class ExactTransparency {
         return max;
     }
 
+    /** Whether any texel has A = 0, and all of those are 0 throughout. */
     private static boolean holdsHidden(int[] block) {
+        boolean hidden = false;
         for (int i = 0; i < 16; i++) {
             if (block[i * 4 + 3] == 0) {
-                return true;
+                if ((block[i * 4] | block[i * 4 + 1] | block[i * 4 + 2]) != 0) {
+                    return false;
+                }
+                hidden = true;
             }
         }
-        return false;
+        return hidden;
     }
 
     private static boolean hiddenExact(int[] block, int[] decoded) {

@@ -18,6 +18,10 @@ public final class Config {
     public static final Setting<Boolean> GPU_COMPRESSION;
     public static final Setting<Boolean> COMPRESS_GUI_ATLAS;
     public static final Setting<Boolean> HIGH_QUALITY_OPAQUE;
+    public static final Setting<Boolean> COMPRESS_LOOSE_TEXTURES;
+    public static final Setting<Boolean> TRIM_ATLASES;
+    public static final Setting<Boolean> RELEASE_SPRITE_MIPMAPS;
+    public static final Setting<Boolean> RELEASE_SPRITE_IMAGES;
     public static final Setting<Integer> ANIMATION_MEMORY_MB;
     public static final Setting<Boolean> ANIMATION_FRAMES_IN_VRAM;
     public static final Setting<Boolean> SHOW_EXTENDED_DEBUG_BREAKDOWN;
@@ -31,11 +35,19 @@ public final class Config {
         COMPRESS_ANIMATED_ATLASES = FabricConfig.bool("compression.compressAnimatedAtlases", true,
                 "Also compress atlases that hold animated textures (the block atlas): frames are encoded once and written as compressed blocks. Off keeps those atlases RGBA8888. Ignored while Kerria is installed.");
         GPU_COMPRESSION = FabricConfig.bool("compression.gpuCompression", false,
-                "EXPERIMENTAL. Encodes BC7 on the GPU (compute shaders, OpenGL 4.3; not on macOS) instead of the CPU. It may look worse or misbehave on some drivers; Tessera checks the GPU encoder at startup and stays on the CPU if it fails. Also keeps animation frames in VRAM (up to 64 MB per atlas) and copies them on the GPU instead of uploading them every tick.");
+                "EXPERIMENTAL. Encodes BC7 on the GPU (compute shaders, OpenGL 4.3; not on macOS) instead of the CPU. It may look worse or misbehave on some drivers; Tessera checks the GPU encoder at startup and stays on the CPU if it fails. Also keeps animation frames in VRAM, as animationFramesInVram does, and copies them on the GPU instead of uploading them every tick.");
         COMPRESS_GUI_ATLAS = FabricConfig.bool("compression.compressGuiAtlas", false,
                 "EXPERIMENTAL. Also compresses the GUI atlas (icons, hotbar, crosshair). Its transparent texels are written so they decode as exactly zero (the crosshair inverts by their colour); blocks that mix transparency with several colours lose some colour detail. BC formats only (not ASTC).");
         HIGH_QUALITY_OPAQUE = FabricConfig.bool("compression.highQualityOpaqueAtlases", false,
                 "Stores atlases without partial transparency (paintings, for example) as BC7 or ASTC 4x4 instead of BC1 or ASTC 6x6: closer colours for twice their VRAM, still a quarter of vanilla's.");
+        COMPRESS_LOOSE_TEXTURES = FabricConfig.bool("compression.compressLooseTextures", false,
+                "EXPERIMENTAL. Also compresses textures that are not in an atlas: those of entities and the title screen's panorama, from 128x128 up, a few seconds after they load. Takes a quarter of their VRAM: 18 MB less in vanilla, hundreds with a high-resolution pack. Textures a mod writes to are left alone, and so is any that would not look the same.");
+        TRIM_ATLASES = FabricConfig.bool("memory.trimAtlases", false,
+                "EXPERIMENTAL. Cuts the empty part off atlases. The game only doubles their size, so up to half of one can be empty: with a 128x pack this saves half of the block atlas's VRAM. The atlas's size is then no power of two, which a mod or shader pack may not expect.");
+        RELEASE_SPRITE_MIPMAPS = FabricConfig.bool("memory.releaseSpriteMipmaps", true,
+                "Frees the mip levels the game keeps in RAM for every sprite after uploading its atlas: 2.5 MB in vanilla, 23 MB with a 128x pack of the blocks. Animated sprites keep theirs.");
+        RELEASE_SPRITE_IMAGES = FabricConfig.bool("memory.releaseSpriteImages", false,
+                "Frees the sprites' full-size images too, but for those of items: 9 MB more in vanilla, 70 MB with a 128x pack. Some mods read them after loading, to find a block's colour or its transparent parts, and crash or misbehave without them. Try it with yours.");
         ANIMATION_MEMORY_MB = FabricConfig.integer("animations.animationMemoryMb", 32, 8, 2048,
                 "Memory in megabytes the blended steps of an atlas's animated textures may take. Vanilla's textures need about 2 and keep every step at any value. High-resolution packs blend in fewer steps to stay within it: a 128x pack needs about 100 to keep them all. More takes that much more RAM and a longer first launch.");
         ANIMATION_FRAMES_IN_VRAM = FabricConfig.bool("animations.animationFramesInVram", false,
@@ -89,8 +101,8 @@ public final class Config {
                 .comment(
                         "EXPERIMENTAL. Encodes BC7 on the GPU (compute shaders, OpenGL 4.3; not on macOS) instead of",
                         "the CPU. It may look worse or misbehave on some drivers; Tessera checks the GPU encoder at",
-                        "startup and stays on the CPU if it fails. Also keeps animation frames in VRAM (up to 64 MB",
-                        "per atlas) and copies them on the GPU instead of uploading them every tick."
+                        "startup and stays on the CPU if it fails. Also keeps animation frames in VRAM, as",
+                        "animationFramesInVram does, and copies them on the GPU instead of uploading them every tick."
                 )
                 .translation("tessera.configuration.gpuCompression")
                 .define("gpuCompression", false));
@@ -112,6 +124,46 @@ public final class Config {
                 )
                 .translation("tessera.configuration.highQualityOpaqueAtlases")
                 .define("highQualityOpaqueAtlases", false));
+
+        COMPRESS_LOOSE_TEXTURES = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Also compresses textures that are not in an atlas: those of entities and the",
+                        "title screen's panorama, from 128x128 up, a few seconds after they load. Takes a quarter of",
+                        "their VRAM: 18 MB less in vanilla, hundreds with a high-resolution pack. Textures a mod",
+                        "writes to are left alone, and so is any that would not look the same."
+                )
+                .translation("tessera.configuration.compressLooseTextures")
+                .define("compressLooseTextures", false));
+
+        builder.pop();
+
+        builder.push("memory");
+
+        RELEASE_SPRITE_MIPMAPS = wrap(builder
+                .comment(
+                        "Frees the mip levels the game keeps in RAM for every sprite after uploading its atlas:",
+                        "2.5 MB in vanilla, 23 MB with a 128x pack of the blocks. Animated sprites keep theirs."
+                )
+                .translation("tessera.configuration.releaseSpriteMipmaps")
+                .define("releaseSpriteMipmaps", true));
+
+        RELEASE_SPRITE_IMAGES = wrap(builder
+                .comment(
+                        "Frees the sprites' full-size images too, but for those of items: 9 MB more in vanilla, 70 MB",
+                        "with a 128x pack. Some mods read them after loading, to find a block's colour or its transparent",
+                        "parts, and crash or misbehave without them. Try it with yours."
+                )
+                .translation("tessera.configuration.releaseSpriteImages")
+                .define("releaseSpriteImages", false));
+
+        TRIM_ATLASES = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Cuts the empty part off atlases. The game only doubles their size, so up to half",
+                        "of one can be empty: with a 128x pack this saves half of the block atlas's VRAM. The atlas's",
+                        "size is then no power of two, which a mod or shader pack may not expect."
+                )
+                .translation("tessera.configuration.trimAtlases")
+                .define("trimAtlases", false));
 
         builder.pop();
 
@@ -192,12 +244,15 @@ public final class Config {
     public record ReloadSensitiveSnapshot(String cacheDirectory, int compressionQuality, boolean disableNativeCompression,
                                           boolean compressAnimatedAtlases, boolean gpuCompression,
                                           boolean compressGuiAtlas, boolean highQualityOpaque,
+                                          boolean compressLooseTextures, boolean trimAtlases,
+                                          boolean releaseSpriteMipmaps, boolean releaseSpriteImages,
                                           int animationMemoryMb, boolean animationFramesInVram, int vramBudgetTargetMb,
                                           boolean vramBudgetAuto) {
         public static ReloadSensitiveSnapshot capture() {
             return new ReloadSensitiveSnapshot(get(CACHE_DIRECTORY), get(COMPRESSION_QUALITY),
                     get(DISABLE_NATIVE_COMPRESSION), get(COMPRESS_ANIMATED_ATLASES), get(GPU_COMPRESSION),
-                    get(COMPRESS_GUI_ATLAS), get(HIGH_QUALITY_OPAQUE), get(ANIMATION_MEMORY_MB),
+                    get(COMPRESS_GUI_ATLAS), get(HIGH_QUALITY_OPAQUE), get(COMPRESS_LOOSE_TEXTURES), get(TRIM_ATLASES),
+                    get(RELEASE_SPRITE_MIPMAPS), get(RELEASE_SPRITE_IMAGES), get(ANIMATION_MEMORY_MB),
                     get(ANIMATION_FRAMES_IN_VRAM),
                     get(VRAM_BUDGET_TARGET_MB), get(VRAM_BUDGET_AUTO));
         }

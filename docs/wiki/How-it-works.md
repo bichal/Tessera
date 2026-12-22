@@ -56,4 +56,20 @@
   (one colour line per block): it checks its own result and leaves an atlas as vanilla rather than store one that would
   look worse than about 27 dB PSNR.
 
+## Outside the atlases, and in RAM
+
+- After uploading an atlas the game keeps every sprite's image in RAM, with its mip levels, and never reads the mip
+  levels of a static one again. Ten seconds after the last atlas, Tessera frees them (`releaseSpriteMipmaps`), and the
+  full-size images as well if asked to (`releaseSpriteImages`), but for those of items: item models are made from
+  them.
+- `compressLooseTextures` covers the textures that are in no atlas. It takes only those the game loads from a resource
+  pack's image and never writes again, under `textures/entity`, `textures/models` and the panorama. Fonts, the GUI, the
+  sky, maps, skins and the normal and specular maps of shader packs are left alone. The pixels are read back from
+  OpenGL without waiting for it, so what a mod changed while loading is kept, and encoded in the background as BC7
+  (or ASTC 4x4). Every channel of every texel counts, invisible ones too: empty texels have to come back as exactly
+  0, and a texture that would fall below 38 dB PSNR stays as it was.
+- `trimAtlases` works on the game's own layout: it only doubles an atlas's size, so one whose sprites end just past a
+  power of two is half empty. The atlas is cut where its sprites end, in whole 4x4 blocks at every mip level. No
+  sprite moves.
+
 [Back to Home](Home.md)

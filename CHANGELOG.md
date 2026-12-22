@@ -7,6 +7,15 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Added
 
+- `releaseSpriteMipmaps` (on by default): frees the mip levels the game keeps in RAM for every static sprite after
+  uploading its atlas, which nothing in the game reads again. 2.5 MB in vanilla, 23 MB with a 128x pack of the blocks.
+- `releaseSpriteImages` (off): the full-size images too, 9 MB more in vanilla and 70 MB with that pack. Not those of items,
+  which item models are made from (on NeoForge even while playing). Some mods read the others after loading.
+- `compressLooseTextures` (off, experimental): also compresses the textures of entities and the title screen's
+  panorama, to a quarter of their VRAM. With every vanilla entity loaded, those textures go from 33.3 to 13.4 MB. The
+  self-test loads them all and compares each with its file.
+- `trimAtlases` (off, experimental): cuts the empty part off atlases. A 128x pack's block atlas goes from 8192x4096 to
+  4544x4096.
 - Settings that trade something for better looks, all off (or at the balanced value) by default:
   - `compressionQuality` goes up to 8: bc7enc also tries the partitions it normally skips, the closest result is chosen
     by the texels that can be seen, and each block is refined bit by bit. 0.3-0.4 dB above the default on most vanilla

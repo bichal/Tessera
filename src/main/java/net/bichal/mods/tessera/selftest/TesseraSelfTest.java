@@ -6,6 +6,9 @@ import net.bichal.mods.tessera.atlas.AtlasPolicy;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader.EncodeStats;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
+import net.bichal.mods.tessera.compress.SpriteImages;
+import net.bichal.mods.tessera.compress.LooseTextures;
+import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
@@ -19,6 +22,7 @@ import net.neoforged.neoforge.common.NeoForge;
 //?}
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL21;
 import org.lwjgl.system.MemoryUtil;
@@ -49,7 +53,11 @@ import java.util.Map;
  *   <li>animations keep running on compressed atlases: after ticking the atlas, animated
  *       sprites show one of their frames, and some changed;</li>
  *   <li>an atlas with animated sprites that Tessera leaves alone (Kerria installed, setting
- *       off) is still plain RGBA8.</li>
+ *       off) is still plain RGBA8;</li>
+ *   <li>the images of static sprites are in memory or freed as the settings say, and with
+ *       {@code trimAtlases} no atlas is larger than its sprites need;</li>
+ *   <li>with {@code compressLooseTextures}, every texture of the title screen and of entities (all
+ *       are loaded for this) still matches its file, and the large ones are compressed.</li>
  * </ul>
  * Writes {@code tessera-selftest.txt} in the game directory; its first line ends
  * with PASS or FAIL.
@@ -183,13 +191,16 @@ public final class TesseraSelfTest {
     }
 
     /**
-     * A second round after the first: the mipmap setting changes and every atlas reloads, as when a
-     * player changes a graphics setting in game (the textures of the first round are compressed by then).
-     * {@code -Dtessera.selftest.reload=false} skips it.
+     * More rounds after the first: the mipmap setting changes and every atlas reloads, as when a
+     * player changes a graphics setting in game (the textures of the round before are compressed by then).
+     * Without mipmaps, sprites are packed tighter from 1.21.11 on. {@code -Dtessera.selftest.reload=false}
+     * skips them.
      */
-    private static final boolean RELOAD_ROUND = !"false".equals(System.getProperty("tessera.selftest.reload"));
+    private static final int[] RELOAD_MIPMAPS =
+            "false".equals(System.getProperty("tessera.selftest.reload")) ? new int[0] : new int[]{2, 0};
     private static int round, registrationsAtReload = -1;
-    private static final List<String> FIRST_ROUND = new ArrayList<>();
+    private static boolean earlierRoundsPassed = true;
+    private static final List<String> EARLIER_ROUNDS = new ArrayList<>();
 
     private static void tick() {
         if (done) {
@@ -210,12 +221,16 @@ public final class TesseraSelfTest {
             lastCompressedTick = ticks;
             EncodeStats.reset();
         }
+        if (!overlayShown(mc) && Config.get(Config.COMPRESS_LOOSE_TEXTURES) && looseSources.isEmpty()) {
+            loadLooseTextures(mc);
+        }
+        boolean looseDone = !Config.get(Config.COMPRESS_LOOSE_TEXTURES) || LooseTextures.idle();
         // The block atlas is the largest and usually the last one done: compressed, or kept as RGBA8
         // when its animations are left to vanilla (or Kerria). Then wait for the frame precode.
         boolean blocksDone = CompressedAtlases.all().keySet().stream().anyMatch(atlas -> isBlocks(atlas.location().toString()))
                 || CompressedAtlases.keptForAnimations().stream().anyMatch(atlas -> isBlocks(atlas.location().toString()));
         boolean settled = !overlayShown(mc) && blocksDone && ticks - lastCompressedTick >= SETTLE_TICKS
-                && CompressedAnimationUploader.pendingUpgrades() == 0
+                && CompressedAnimationUploader.pendingUpgrades() == 0 && !SpriteImages.pending() && looseDone
                 && CompressedAtlases.registrations() > registrationsAtReload;
         if (!settled && ticks < GIVE_UP_TICKS * (round + 1)) {
             return;
@@ -246,28 +261,27 @@ public final class TesseraSelfTest {
             pass = false;
         }
         pass &= GlErrors.report(lines);
-        if (RELOAD_ROUND && round == 0) {
+        String mipmapsNow = "round " + (round + 1) + ", " + mc.options.mipmapLevels().get() + " mipmap levels: "
+                + (pass ? "PASS" : "FAIL");
+        EARLIER_ROUNDS.add(mipmapsNow);
+        lines.forEach(line -> EARLIER_ROUNDS.add("  " + line));
+        earlierRoundsPassed &= pass;
+        if (round < RELOAD_MIPMAPS.length) {
             // Same checks again after the reload a graphics setting change triggers.
-            FIRST_ROUND.add("first round: " + (pass ? "PASS" : "FAIL"));
-            lines.forEach(line -> FIRST_ROUND.add("  " + line));
-            round = 1;
+            int changed = RELOAD_MIPMAPS[round++];
             registrationsAtReload = CompressedAtlases.registrations();
             animatedChanged = 0;
+            looseSources.clear(); // the reload opens the packs again
             lastCompressedTick = ticks;
-            int mipmaps = mc.options.mipmapLevels().get();
-            int changed = mipmaps == 4 ? 2 : 4;
-            LOGGER.info("Tessera self-test: mipmap levels {} -> {}, reloading", mipmaps, changed);
+            LOGGER.info("Tessera self-test: mipmap levels {} -> {}, reloading", mc.options.mipmapLevels().get(), changed);
             mc.options.mipmapLevels().set(changed);
             mc.updateMaxMipLevel(changed);
             mc.reloadResourcePacks();
             return;
         }
         done = true;
-        if (!FIRST_ROUND.isEmpty()) {
-            pass &= FIRST_ROUND.get(0).endsWith("PASS");
-            lines.add(0, "second round, after changing the mipmap levels and reloading:");
-            lines.addAll(0, FIRST_ROUND);
-        }
+        pass = earlierRoundsPassed;
+        lines = new ArrayList<>(EARLIER_ROUNDS);
         lines.add(0, "tessera selftest " + System.getProperty("tessera.selftest.version", "?") + ": " + (pass ? "PASS" : "FAIL"));
         lines.forEach(LOGGER::info);
         try {
@@ -295,9 +309,14 @@ public final class TesseraSelfTest {
             return false;
         }
         boolean ok = true;
-        // The block atlas is compressed whenever its animations may be (no Kerria, setting on, BC formats).
+        // The block atlas is compressed whenever its animations may be (no Kerria, setting on, BC formats,
+        // animated sprites made of whole blocks).
         CompressionPipeline.Target blocksFormat = AtlasFormats.choose(false);
-        if (blocksFormat != null && AtlasPolicy.mayCompressAnimated(blocksFormat)
+        boolean wholeBlocks = CompressedAtlases.keptForAnimations().stream()
+                .filter(atlas -> isBlocks(atlas.location().toString()))
+                .allMatch(atlas -> CompressedAnimationUploader.alignedMipLevels(0,
+                        CompressedAnimationUploader.animatedRects(TesseraCompat.textures(atlas))) == 0);
+        if (blocksFormat != null && AtlasPolicy.mayCompressAnimated(blocksFormat) && wholeBlocks
                 && compressed.keySet().stream().noneMatch(atlas -> isBlocks(atlas.location().toString()))) {
             out.add("the block atlas was not compressed");
             ok = false;
@@ -318,6 +337,13 @@ public final class TesseraSelfTest {
             anyAnimated |= TesseraCompat.textures(entry.getKey()).stream()
                     .anyMatch(sprite -> TesseraCompat.isAnimated(sprite.contents()));
         }
+        ok &= checkSpriteImages(compressed.keySet(), out);
+        if (Config.get(Config.TRIM_ATLASES)) {
+            ok &= checkTrimmed(compressed.keySet(), out);
+        }
+        if (Config.get(Config.COMPRESS_LOOSE_TEXTURES)) {
+            ok &= checkLooseTextures(out);
+        }
         // Some animations are slow (a GUI icon may hold a frame for seconds), but
         // across every compressed atlas some must have moved on.
         if (anyAnimated && animatedChanged == 0) {
@@ -325,6 +351,157 @@ public final class TesseraSelfTest {
             ok = false;
         }
         return ok;
+    }
+
+    /** Static sprites hold the images the settings leave them, animated ones all of theirs. */
+    private static boolean checkSpriteImages(Iterable<TextureAtlas> atlases, List<String> out) {
+        boolean baseFreed = Config.get(Config.RELEASE_SPRITE_IMAGES);
+        boolean mipmapsFreed = baseFreed || Config.get(Config.RELEASE_SPRITE_MIPMAPS);
+        int sprites = 0, wrong = 0;
+        long kept = 0;
+        for (TextureAtlas atlas : atlases) {
+            for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
+                var images = sprite.contents().byMipLevel;
+                boolean isStatic = !TesseraCompat.isAnimated(sprite.contents());
+                boolean right = !(isStatic && mipmapsFreed && images.length > 1);
+                for (int level = 0; level < images.length; level++) {
+                    boolean open = TesseraCompat.isOpen(images[level]);
+                    right &= open != (isStatic && baseFreed && level == 0 && !SpriteImages.keepsBase(sprite.contents()));
+                    kept += open ? 4L * images[level].getWidth() * images[level].getHeight() : 0;
+                }
+                sprites++;
+                wrong += right ? 0 : 1;
+            }
+        }
+        out.add(String.format("images of %d sprites in memory: %d KB; %d sprites not as the settings say", sprites,
+                kept / 1024, wrong));
+        return wrong == 0;
+    }
+
+    private static boolean checkTrimmed(Iterable<TextureAtlas> atlases, List<String> out) {
+        boolean ok = true;
+        for (TextureAtlas atlas : atlases) {
+            TesseraCompat.bindTexture(TesseraCompat.glId(atlas));
+            int width = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+            int height = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+            int right = 0, bottom = 0;
+            for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
+                int padding = TesseraCompat.padding(sprite);
+                right = Math.max(right, sprite.getX() + sprite.contents().width() + 2 * padding);
+                bottom = Math.max(bottom, sprite.getY() + sprite.contents().height() + 2 * padding);
+            }
+            boolean trimmed = right <= width && bottom <= height && width - right < 64 && height - bottom < 64;
+            out.add(String.format("%s: %dx%d for sprites that end at %dx%d%s", atlas.location(), width, height, right,
+                    bottom, trimmed ? "" : " (NOT trimmed)"));
+            ok &= trimmed;
+        }
+        return ok;
+    }
+
+    /** The files of the textures {@link #loadLooseTextures} loaded, by location. */
+    private static final Map<String, net.minecraft.server.packs.resources.Resource> looseSources = new java.util.TreeMap<>();
+    private static final double MIN_LOOSE_PSNR = 37.9; // LooseTextures' own floor is 38
+
+    /** Loads every entity texture, as if a player had met them all, and notes the panorama's files. */
+    private static void loadLooseTextures(Minecraft mc) {
+        mc.getResourceManager().listResources("textures/entity", id -> id.getPath().endsWith(".png"))
+                .forEach((id, resource) -> {
+                    looseSources.put(id.toString(), resource);
+                    mc.getTextureManager().getTexture(id);
+                });
+        mc.getResourceManager().listResources("textures/gui/title/background", id -> id.getPath().endsWith(".png"))
+                .forEach((id, resource) -> looseSources.put(id.toString(), resource));
+    }
+
+    private static boolean checkLooseTextures(List<String> out) {
+        var loaded = TesseraCompat.loadedTextures(Minecraft.getInstance().getTextureManager());
+        int compressed = 0, plain = 0, wrong = 0;
+        long before = 0, after = 0;
+        double worst = Double.POSITIVE_INFINITY;
+        String worstName = "none";
+        for (var entry : loaded.entrySet()) {
+            String name = entry.getKey().toString();
+            boolean cube = name.endsWith("/panorama"); // from 1.21.6 on
+            if (!cube && !looseSources.containsKey(name)) {
+                continue;
+            }
+            int glId = TesseraCompat.glId(entry.getValue());
+            int target = cube ? GL13.GL_TEXTURE_CUBE_MAP : GL11.GL_TEXTURE_2D;
+            if (cube) {
+                GL11.glBindTexture(target, glId);
+            } else {
+                TesseraCompat.bindTexture(glId);
+            }
+            for (int face = 0; face < (cube ? 6 : 1); face++) {
+                int image = cube ? GL13.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face : target;
+                int width = GL11.glGetTexLevelParameteri(image, 0, GL11.GL_TEXTURE_WIDTH);
+                int height = GL11.glGetTexLevelParameteri(image, 0, GL11.GL_TEXTURE_HEIGHT);
+                boolean isCompressed = GL11.glGetTexLevelParameteri(image, 0, GL13.GL_TEXTURE_COMPRESSED) != 0;
+                before += 4L * width * height;
+                after += isCompressed ? GL11.glGetTexLevelParameteri(image, 0, GL13.GL_TEXTURE_COMPRESSED_IMAGE_SIZE)
+                        : 4L * width * height;
+                compressed += isCompressed ? 1 : 0;
+                plain += isCompressed ? 0 : 1;
+                String file = cube ? name + CUBE_FACES[face] : name;
+                double psnr = loosePsnr(image, width, height, looseSources.get(file), cube);
+                if (psnr < worst) {
+                    worst = psnr;
+                    worstName = file;
+                }
+                if (psnr < (isCompressed ? MIN_LOOSE_PSNR : 90)) {
+                    out.add(String.format("  %s (%dx%d%s): PSNR %.1f dB against its file", file, width, height,
+                            isCompressed ? ", compressed" : "", psnr));
+                    wrong++;
+                }
+            }
+            if (cube) {
+                GL11.glBindTexture(target, 0);
+            }
+        }
+        out.add(String.format("textures outside atlases: %d compressed, %d as loaded, %d refused; %d KB of %d; worst %.1f dB (%s);"
+                + " %d wrong", compressed, plain, LooseTextures.refused(), after / 1024, before / 1024, worst, worstName, wrong));
+        return wrong == 0 && compressed > 0 && LooseTextures.compressed() > 0;
+    }
+
+    /** In the order of OpenGL's faces; the game turns each upside down (CubeMapTexture). */
+    private static final String[] CUBE_FACES = {"_1.png", "_3.png", "_5.png", "_4.png", "_0.png", "_2.png"};
+
+    /** The bound texture against its file, over every channel of every texel; 0 if an empty one is not. */
+    private static double loosePsnr(int image, int width, int height, net.minecraft.server.packs.resources.Resource file,
+                                    boolean upsideDown) {
+        try (var in = file.open(); var source = com.mojang.blaze3d.platform.NativeImage.read(in)) {
+            if (source.getWidth() != width || source.getHeight() != height) {
+                return 0;
+            }
+            ByteBuffer expected = MemoryUtil.memAlloc(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
+            ByteBuffer actual = readLevel(image, 0, width, height);
+            try {
+                TesseraCompat.copyImage(source, expected, 0);
+                Error error = new Error();
+                for (int i = 0; i < width * height; i++) {
+                    int row = i / width;
+                    int a = expected.getInt(((upsideDown ? height - 1 - row : row) * width + i % width) * 4);
+                    int b = actual.getInt(i * 4);
+                    if (a == 0) {
+                        if (b != 0) {
+                            return 0;
+                        }
+                        continue;
+                    }
+                    for (int shift = 0; shift < 32; shift += 8) {
+                        int d = (a >>> shift & 0xFF) - (b >>> shift & 0xFF);
+                        error.sum += (long) d * d;
+                    }
+                    error.count++;
+                }
+                return error.psnr();
+            } finally {
+                MemoryUtil.memFree(expected);
+                MemoryUtil.memFree(actual);
+            }
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     private static boolean isBlocks(String atlasName) {
@@ -368,7 +545,7 @@ public final class TesseraSelfTest {
             for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
                 if (TesseraCompat.isAnimated(sprite.contents())) {
                     animated.add(sprite);
-                } else {
+                } else if (TesseraCompat.isOpen(sprite.contents().byMipLevel[0])) { // else nothing to compare with
                     compare(pixels, width, sprite, 0, staticError);
                 }
             }
@@ -524,6 +701,10 @@ public final class TesseraSelfTest {
     }
 
     private static ByteBuffer readLevel(int level, int width, int height) {
+        return readLevel(GL11.GL_TEXTURE_2D, level, width, height);
+    }
+
+    private static ByteBuffer readLevel(int image, int level, int width, int height) {
         ByteBuffer buffer = MemoryUtil.memAlloc(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
         int packBuffer = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
@@ -531,7 +712,7 @@ public final class TesseraSelfTest {
         GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
         GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, 0);
         GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
-        GL11.glGetTexImage(GL11.GL_TEXTURE_2D, level, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
+        GL11.glGetTexImage(image, level, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, packBuffer);
         return buffer;
     }
@@ -545,7 +726,7 @@ public final class TesseraSelfTest {
                                              List<String> out) {
         int hidden = 0, wrong = 0, maxChannel = 0;
         for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
-            if (TesseraCompat.isAnimated(sprite.contents())) {
+            if (TesseraCompat.isAnimated(sprite.contents()) || !TesseraCompat.isOpen(sprite.contents().byMipLevel[0])) {
                 continue;
             }
             int padding = TesseraCompat.padding(sprite);

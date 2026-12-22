@@ -251,6 +251,16 @@ public final class TesseraCompat {
         return ((net.bichal.mods.tessera.mixin.NativeImageAccessor) (Object) image).tessera$pixels();
     }
 
+    /** Whether an image's pixels are still there: {@code close()} frees them. */
+    public static boolean isOpen(NativeImage image) {
+        return image.format() != NativeImage.Format.RGBA || texels(image) != 0L;
+    }
+
+    /** Every texture the game has loaded, by location. */
+    public static java.util.Map<?, AbstractTexture> loadedTextures(net.minecraft.client.renderer.texture.TextureManager manager) {
+        return ((net.bichal.mods.tessera.mixin.TextureManagerAccessor) manager).tessera$byPath();
+    }
+
     /**
      * The sprites (their first frame) as the native bridge reads them, or {@code null} when it is not
      * loaded or cannot read one of them. Valid while their images stay open.

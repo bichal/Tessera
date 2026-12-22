@@ -22,6 +22,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
 
         // Categorías (Título, Tooltip y Botones de submenú)
         addConfigCategory("compression", "Compresión", "Ajustes de compresión nativa BC7 y congelación de animaciones.", "Ajustes de Compresión");
+        addConfigCategory("memory", "Memoria", "Memoria que el juego retiene sin usarla.", "Ajustes de Memoria");
         addConfigCategory("animations", "Animaciones", "Cuánta memoria pueden usar las texturas animadas y dónde se guardan sus frames.", "Ajustes de Animaciones");
         addConfigCategory("vramBudget", "Límite de VRAM", "Cuánta VRAM puede usar Tessera para los atlas comprimidos y el banco de frames de animación.", "Ajustes de Límite de VRAM");
         addConfigCategory("cache", "Caché", "Ajustes de la ubicación del almacenamiento en disco.", "Ajustes de Caché");
@@ -37,13 +38,24 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "Comprime también los atlas con texturas animadas, como el de bloques: cada frame se codifica una vez. Desactivado los deja en RGBA8888. Se ignora si Kerria está instalado.");
 
         addConfigOption("gpuCompression", "Compresión por GPU (Experimental)",
-                "EXPERIMENTAL: codifica BC7 en la GPU en vez de en la CPU. Necesita OpenGL 4.3 (no disponible en macOS). Puede verse peor, dar tirones o cerrar el juego con algunos drivers; Tessera la comprueba al arrancar y sigue en la CPU si la comprobación falla. También guarda los frames de las animaciones en la VRAM (hasta 64 MB por atlas) y los copia en la GPU en vez de subirlos en cada tick. F3 muestra cuál se está usando.");
+                "EXPERIMENTAL: codifica BC7 en la GPU en vez de en la CPU. Necesita OpenGL 4.3 (no disponible en macOS). Puede verse peor, dar tirones o cerrar el juego con algunos drivers; Tessera la comprueba al arrancar y sigue en la CPU si la comprobación falla. También guarda los frames de las animaciones en la VRAM (hasta 64 MB por atlas, o el doble de la memoria de animaciones si es más) y los copia en la GPU en vez de subirlos en cada tick. F3 muestra cuál se está usando.");
 
         addConfigOption("compressGuiAtlas", "Comprimir Atlas de la GUI (Experimental)",
                 "EXPERIMENTAL: comprime también el atlas de la GUI (iconos, barra rápida, punto de mira), alrededor de 1 MB en vanilla y mucho más con paquetes de recursos grandes. Los píxeles transparentes se escriben para que se decodifiquen exactamente a cero y el punto de mira quede limpio; algunos bordes de iconos pueden perder algo de detalle de color. Solo formatos BC.");
 
         addConfigOption("highQualityOpaqueAtlases", "Atlas Opacos en Alta Calidad",
                 "Guarda los atlas sin transparencia parcial (los cuadros, por ejemplo) en el formato grande: colores más fieles por el doble de su memoria de vídeo, que sigue siendo la cuarta parte de la de vanilla.");
+
+        addConfigOption("compressLooseTextures", "Comprimir Texturas Fuera de Atlas (Experimental)",
+                "EXPERIMENTAL: comprime también las texturas de las entidades y el panorama del menú principal, a partir de 128x128, unos segundos después de cargarse. Ocupan la cuarta parte de su memoria de vídeo: 18 MB menos en vanilla y cientos con un paquete de alta resolución. No toca las texturas que escribe un mod ni las que no quedarían igual.");
+
+        // Opciones de Memoria
+        addConfigOption("releaseSpriteMipmaps", "Liberar Mipmaps de Sprites",
+                "Libera los niveles de mipmap que el juego guarda en la RAM de cada sprite después de subir su atlas: 2,5 MB en vanilla y 23 MB con un paquete de bloques de 128x. Los sprites animados conservan los suyos.");
+        addConfigOption("releaseSpriteImages", "Liberar Imágenes de Sprites",
+                "Libera también las imágenes a tamaño completo, salvo las de los objetos: 9 MB más en vanilla y 70 MB con un paquete de 128x. Algunos mods las leen después de la carga y fallan o cierran el juego sin ellas. Pruébalo con los tuyos.");
+        addConfigOption("trimAtlases", "Recortar Atlas (Experimental)",
+                "EXPERIMENTAL: recorta la parte vacía de los atlas. El juego solo duplica su tamaño, así que hasta la mitad puede estar vacía: con un paquete de 128x esto ahorra la mitad de la memoria de vídeo del atlas de bloques. Puede que un mod o un shader no espere un atlas cuyo tamaño no es potencia de dos.");
 
         // Opciones de Animaciones
         addConfigOption("animationMemoryMb", "Memoria de Animaciones (MB)",

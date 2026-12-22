@@ -22,6 +22,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
 
         // Categories (Title, Tooltip and Submenu buttons)
         addConfigCategory("compression", "Compression", "Configure BC7 native compression behavior and animation freezing.", "Compression Settings");
+        addConfigCategory("memory", "Memory", "Memory the game holds without using it.", "Memory Settings");
         addConfigCategory("animations", "Animations", "How much memory animated textures may use, and where their frames are kept.", "Animation Settings");
         addConfigCategory("vramBudget", "VRAM Budget", "How much VRAM Tessera may use for compressed atlases and the animation frame bank.", "VRAM Budget Settings");
         addConfigCategory("cache", "Cache", "Configure disk cache location for compiled BC7 texture blocks.", "Cache Settings");
@@ -37,13 +38,24 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "Also compress atlases with animated textures, such as the block atlas: each frame is encoded once. Off keeps them RGBA8888. Ignored while Kerria is installed.");
 
         addConfigOption("gpuCompression", "GPU Compression (Experimental)",
-                "EXPERIMENTAL: encodes BC7 on the GPU instead of the CPU. Needs OpenGL 4.3 (not available on macOS). It may look worse, stutter or crash on some drivers; Tessera checks it at startup and stays on the CPU if the check fails. It also keeps animation frames in VRAM (up to 64 MB per atlas) and copies them on the GPU instead of uploading them every tick. F3 shows which one is in use.");
+                "EXPERIMENTAL: encodes BC7 on the GPU instead of the CPU. Needs OpenGL 4.3 (not available on macOS). It may look worse, stutter or crash on some drivers; Tessera checks it at startup and stays on the CPU if the check fails. It also keeps animation frames in VRAM (up to 64 MB per atlas, or twice the animation memory if that is more) and copies them on the GPU instead of uploading them every tick. F3 shows which one is in use.");
 
         addConfigOption("compressGuiAtlas", "Compress GUI Atlas (Experimental)",
                 "EXPERIMENTAL: also compresses the GUI atlas (icons, hotbar, crosshair), about 1 MB in vanilla and much more with large resource packs. Transparent texels are written to decode as exactly zero so the crosshair stays clean; a few edges of icons may lose some colour detail. BC formats only.");
 
         addConfigOption("highQualityOpaqueAtlases", "High Quality Opaque Atlases",
                 "Stores atlases without partial transparency (paintings, for example) in the larger format: closer colours for twice their video memory, still a quarter of vanilla's.");
+
+        addConfigOption("compressLooseTextures", "Compress Textures Outside Atlases (Experimental)",
+                "EXPERIMENTAL: also compresses the textures of entities and the title screen's panorama, from 128x128 up, a few seconds after they load. They take a quarter of their video memory: 18 MB less in vanilla, hundreds with a high-resolution pack. Textures a mod writes to are left alone, and so is any that would not look the same.");
+
+        // Memory Options
+        addConfigOption("releaseSpriteMipmaps", "Free Sprite Mipmaps",
+                "Frees the mip levels the game keeps in RAM for every sprite after uploading its atlas: 2.5 MB in vanilla, 23 MB with a 128x pack of the blocks. Animated sprites keep theirs.");
+        addConfigOption("releaseSpriteImages", "Free Sprite Images",
+                "Frees the sprites' full-size images too, but for those of items: 9 MB more in vanilla, 70 MB with a 128x pack. Some mods read them after loading, and crash or misbehave without them. Try it with yours.");
+        addConfigOption("trimAtlases", "Trim Atlases (Experimental)",
+                "EXPERIMENTAL: cuts the empty part off atlases. The game only doubles their size, so up to half of one can be empty: with a 128x pack this saves half of the block atlas's video memory. A mod or shader pack may not expect an atlas whose size is no power of two.");
 
         // Animation Options
         addConfigOption("animationMemoryMb", "Animation Memory (MB)",
