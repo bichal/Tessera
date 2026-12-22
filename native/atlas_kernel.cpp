@@ -232,28 +232,26 @@ void BuildMipChain(uint8_t* chain, uint32_t width, uint32_t height, int levels) 
 }
 
 void BleedBlock(uint8_t* block, uint32_t width, uint32_t height) {
-    uint32_t sum[3] = {0, 0, 0};
+    uint32_t sum[2][3] = {}; // of the hidden texels, and of the visible ones
     uint32_t visible = 0;
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x = 0; x < width; ++x) {
             const uint8_t* texel = block + (y * 4u + x) * 4u;
-            if (texel[3] != 0) {
-                sum[0] += texel[0];
-                sum[1] += texel[1];
-                sum[2] += texel[2];
-                ++visible;
-            }
+            const uint32_t seen = texel[3] != 0;
+            sum[seen][0] += texel[0];
+            sum[seen][1] += texel[1];
+            sum[seen][2] += texel[2];
+            visible += seen;
         }
     }
-    if (visible == width * height) {
+    const uint32_t texels = width * height;
+    if (visible == texels) {
         return;
     }
-    uint8_t fill[4] = {0, 0, 0, 0};
-    if (visible != 0) {
-        for (int c = 0; c < 3; ++c) {
-            fill[c] = static_cast<uint8_t>(sum[c] / visible);
-        }
-    }
+    const uint32_t* from = sum[visible != 0];
+    const uint32_t count = visible != 0 ? visible : texels;
+    const uint8_t fill[4] = {static_cast<uint8_t>(from[0] / count), static_cast<uint8_t>(from[1] / count),
+                             static_cast<uint8_t>(from[2] / count), 0};
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x = 0; x < width; ++x) {
             uint8_t* texel = block + (y * 4u + x) * 4u;

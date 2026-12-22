@@ -17,7 +17,8 @@ import java.nio.ByteOrder;
  * <p>Each A = 0 texel takes the average colour of the visible texels in its own
  * 4x4 block (the encoder's unit), so it no longer influences the endpoints, and
  * any residual alpha error reveals a neighbouring colour instead of white.
- * Fully transparent blocks become black, which encodes exactly. Alpha is never
+ * A fully transparent block takes the average of its own colours, so that a filter
+ * reaching into it finds the colour its sprite's mip levels gave it. Alpha is never
  * changed, so the visible result is identical.
  */
 public final class TransparentTexelBleed {
@@ -50,12 +51,15 @@ public final class TransparentTexelBleed {
                 int yEnd = Math.min(by + 4, height);
                 int xEnd = Math.min(bx + 4, width);
                 int sumR = 0, sumG = 0, sumB = 0, visible = 0;
-                boolean anyTransparent = false;
+                int hiddenR = 0, hiddenG = 0, hiddenB = 0, hidden = 0;
                 for (int y = by; y < yEnd; y++) {
                     for (int x = bx; x < xEnd; x++) {
                         int v = px.getInt(base + (y * width + x) * 4); // bytes R,G,B,A
                         if ((v >>> 24) == 0) {
-                            anyTransparent = true;
+                            hiddenR += v & 0xFF;
+                            hiddenG += (v >>> 8) & 0xFF;
+                            hiddenB += (v >>> 16) & 0xFF;
+                            hidden++;
                         } else {
                             sumR += v & 0xFF;
                             sumG += (v >>> 8) & 0xFF;
@@ -64,10 +68,10 @@ public final class TransparentTexelBleed {
                         }
                     }
                 }
-                if (!anyTransparent) {
+                if (hidden == 0) {
                     continue;
                 }
-                int fill = visible == 0 ? 0
+                int fill = visible == 0 ? (hiddenR / hidden) | (hiddenG / hidden) << 8 | (hiddenB / hidden) << 16
                         : (sumR / visible) | (sumG / visible) << 8 | (sumB / visible) << 16;
                 for (int y = by; y < yEnd; y++) {
                     for (int x = bx; x < xEnd; x++) {

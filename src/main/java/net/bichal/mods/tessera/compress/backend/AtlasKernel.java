@@ -4,13 +4,14 @@ import net.bichal.mods.tessera.util.TesseraHasher;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
 
 /**
  * The texel work around the encoders, in the native bridge ({@code native/atlas_kernel.cpp}): sprite
- * digest, atlas assembly, mip chain, transparent texel bleed, one-bit alpha, animation frames. It runs once per resource reload, mostly
+ * digest, sprite mip levels, atlas assembly, mip chain, transparent texel bleed, one-bit alpha, animation frames. It runs once per resource reload, mostly
  * before the JIT has compiled the Java versions, which take 20 to 100 times longer then than once warm.
  *
  * <p>Every method says whether it did the work: without the bridge none does, and callers use their
@@ -114,6 +115,17 @@ public final class AtlasKernel {
     public static boolean buildMipChain(ByteBuffer chain, int width, int height, int levels) {
         return available() && chain.isDirect()
                 && JniCompressionBackend.nativeBuildMipChain(chain, width, height, levels) == 0;
+    }
+
+    /**
+     * Fills in a sprite's mip levels: {@code SpriteMips.filter}, on the images' own memory.
+     *
+     * @param levels  address of each level's RGBA8 texels
+     * @param layout  width and height of the image, width and height of a frame, and the flags of {@code SpriteMips}
+     * @param linear  sRGB bytes in linear light, and {@code encoded} back: direct, from their start
+     */
+    public static boolean filterSprite(long[] levels, int[] layout, float[] weights, FloatBuffer linear, ByteBuffer encoded) {
+        return available() && JniCompressionBackend.nativeFilterSprite(levels, layout, weights, linear, encoded) == 0;
     }
 
     /**

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -26,7 +27,7 @@ import java.util.Locale;
 final class JniCompressionBackend implements CompressionBackend {
 
     /** Must match kTesseraJniAbiVersion in tessera_bridge.cpp. */
-    static final int EXPECTED_ABI_VERSION = 4;
+    static final int EXPECTED_ABI_VERSION = 5;
     private static final int BC7_BYTES_PER_BLOCK = 16;
     private static final int BC1_BYTES_PER_BLOCK = 8;
 
@@ -43,7 +44,7 @@ final class JniCompressionBackend implements CompressionBackend {
     private static native long nativeCompress(ByteBuffer src, int width, int height, int quality,
                                               boolean bc7, boolean bleed, ByteBuffer dst);
 
-    /** See {@link AtlasKernel}, which calls these six. */
+    /** See {@link AtlasKernel}, which calls these seven. */
     static native double nativePunchThrough(ByteBuffer rgba, int width, int height, ByteBuffer blocks);
 
     static native int nativeBuildFrames(ByteBuffer image, int stride, int imageHeight, int[] mapX, int[] mapY,
@@ -55,6 +56,8 @@ final class JniCompressionBackend implements CompressionBackend {
     static native int nativeAssembleSprites(long[] addresses, int[] places, ByteBuffer dst, int width, int height);
 
     static native int nativeBuildMipChain(ByteBuffer chain, int width, int height, int levels);
+
+    static native int nativeFilterSprite(long[] levels, int[] layout, float[] weights, FloatBuffer linear, ByteBuffer encoded);
 
     static native int nativeBleed(ByteBuffer rgba, int width, int height);
 

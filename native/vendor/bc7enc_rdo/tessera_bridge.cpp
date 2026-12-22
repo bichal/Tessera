@@ -8,6 +8,7 @@
 #include "bc7enc.h"
 #include "bc7decomp.h"
 #include "frame_kernel.h"
+#include "mip_kernel.h"
 #include "parallel.h"
 
 #include <cstring>
@@ -250,7 +251,7 @@ static int64_t EncodeInto(
 
 /// Bumped on any signature/semantics change; checked by JniCompressionBackend
 /// so a stale library in the extraction cache is rejected instead of misbehaving.
-static constexpr jint kTesseraJniAbiVersion = 4;
+static constexpr jint kTesseraJniAbiVersion = 5;
 
 /// Ints per sprite in the `places` array of the sprite entry points: x, y, width, height, padding, stride.
 static constexpr jsize kPlaceInts = 6;
@@ -374,6 +375,52 @@ Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeBuildM
     }
     tessera_atlas::BuildMipChain(texels, static_cast<uint32_t>(width), static_cast<uint32_t>(height), levels);
     return 0;
+}
+
+/// Fills in the mip levels of a sprite's image (tessera_mips::FilterSprite).
+/// @param levels  address of each level's RGBA8 texels; only the first one's are there yet
+/// @param layout  width and height of the image, width and height of one frame, and what to do:
+///                1 keeps the coverage of cutout images, 2 colours the base level's invisible texels
+/// @param weights of the filter's taps, from the centre outwards
+/// @param linear  direct buffer of 256 floats: sRGB bytes in linear light
+/// @param encoded direct buffer of kEncodeSteps bytes: and back
+/// @return 0 on success, -1 on bad arguments or without memory
+JNIEXPORT jint JNICALL
+Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeFilterSprite(
+    JNIEnv* env, jclass, jlongArray levels, jintArray layout, jfloatArray weights, jobject linear, jobject encoded
+) {
+    if (levels == nullptr || layout == nullptr || weights == nullptr || env->GetArrayLength(layout) != 5) {
+        return -1;
+    }
+    const jsize count = env->GetArrayLength(levels), taps = env->GetArrayLength(weights);
+    const auto* to_linear = static_cast<const float*>(env->GetDirectBufferAddress(linear));
+    const auto* to_bytes = static_cast<const uint8_t*>(env->GetDirectBufferAddress(encoded));
+    if (count < 2 || count > tessera_mips::kMaxLevels || taps < 1 || taps > tessera_mips::kMaxTaps
+        || to_linear == nullptr || to_bytes == nullptr || env->GetDirectBufferCapacity(linear) < 256
+        || env->GetDirectBufferCapacity(encoded) < tessera_mips::kEncodeSteps) {
+        return -1;
+    }
+    jint l[5];
+    jlong addresses[tessera_mips::kMaxLevels];
+    jfloat weight[tessera_mips::kMaxTaps];
+    env->GetIntArrayRegion(layout, 0, 5, l);
+    env->GetLongArrayRegion(levels, 0, count, addresses);
+    env->GetFloatArrayRegion(weights, 0, taps, weight);
+    const jint unit = 1 << (count - 1);
+    if (l[0] <= 0 || l[1] <= 0 || l[2] <= 0 || l[3] <= 0 || l[2] > l[0] || l[3] > l[1]
+        || l[0] % unit != 0 || l[1] % unit != 0 || l[2] % unit != 0 || l[3] % unit != 0) {
+        return -1;
+    }
+    uint8_t* texels[tessera_mips::kMaxLevels];
+    for (jsize i = 0; i < count; ++i) {
+        if (addresses[i] == 0) {
+            return -1;
+        }
+        texels[i] = reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(addresses[i]));
+    }
+    const tessera_mips::Image image{texels, count, l[0], l[1], l[2], l[3]};
+    const tessera_mips::Options options{weight, taps, (l[4] & 1) != 0, (l[4] & 2) != 0};
+    return tessera_mips::FilterSprite(image, options, {to_linear, to_bytes}) ? 0 : -1;
 }
 
 /// Gives an opaque BC1 encode one-bit alpha, in place (tessera_bc1::PunchThrough).

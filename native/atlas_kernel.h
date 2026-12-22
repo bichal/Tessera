@@ -35,7 +35,8 @@ uint64_t ChainBytes(uint32_t width, uint32_t height, int levels);
 void BuildMipChain(uint8_t* chain, uint32_t width, uint32_t height, int levels);
 
 /// Gives the A = 0 texels of a block's top left `width` x `height` texels the mean colour of its visible
-/// ones (black if it has none), so invisible colours do not steer the block's endpoints.
+/// ones, so invisible colours do not steer the block's endpoints. In a block without any, that of all of them:
+/// a filter that reaches into it from its neighbour finds the colour the mip levels gave it (mip_kernel.h).
 void BleedBlock(uint8_t* block, uint32_t width, uint32_t height);
 
 /// BleedBlock over every 4x4 block of an image, in place: for encoders that take the image whole.
