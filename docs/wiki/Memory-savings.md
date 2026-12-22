@@ -11,4 +11,23 @@ The more textures your packs and mods add, the more it saves. An earlier version
 |:---:|:---:|
 | ![Earlier version saving 6.13 MB](https://raw.githubusercontent.com/bichal/Tessera/main/docs/media/old_active_mod.png) | ![Current version saving 11.88 MB](https://raw.githubusercontent.com/bichal/Tessera/main/docs/media/active_mod.png) |
 
+## RAM
+
+The game keeps every texture it has sent to the graphics card in RAM as well, and never reads most of it again. Ten
+seconds after the last one, Tessera frees it:
+
+| Option | Vanilla | With a 128x pack of the blocks |
+|---|---|---|
+| `releaseSpriteMipmaps` (on) | 2.5 MB | 23 MB |
+| `releaseSpriteImages` (off) | 9 MB more | 70 MB more |
+
+## Going further
+
+These are off by default; [Settings](Settings.md) says what can go wrong with each.
+
+| Option | What it saves |
+|---|---|
+| `compressLooseTextures` | Mobs and the title screen: with every vanilla entity loaded, their textures go from 33.3 to 13.4 MB |
+| `trimAtlases` | The empty part of an atlas: a 128x pack's block atlas goes from 8192x4096 to 4544x4096 |
+
 [Back to Home](Home.md)

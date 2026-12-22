@@ -23,9 +23,11 @@
 
 - Keeps the game's textures in a smaller format on your graphics card. The game looks the same. It picks the format your GPU takes: BC1 (with 1-bit alpha for cut-out textures) and BC7 on PC graphics cards, ASTC on ARM GPUs (Apple Silicon, Android).
 - Compresses the block atlas too, animated textures included: each animation frame is encoded once, when the game loads. With [Kerria](https://modrinth.com/mod/kerria-opt) installed, atlases with animated textures are left to Kerria.
+- Frees RAM too: the game keeps copies of the textures it has already sent to the graphics card, and Tessera drops the ones nothing reads again.
 - Works in the background, so loading textures does not freeze the game.
 - Leaves shaders and other visual mods working.
 - Shows the savings: press F3 to see how much video memory it saves.
+- Has its own settings screen, with presets. The default one, Balanced, is stable. The others go further, and say so when they are experimental: compress mobs and the GUI as well, let the shaders play the animations, or leave all of the work to your graphics card.
 
 Tessera needs [Celeris](https://github.com/bichal/Celeris) too. Put both in your `mods` folder.
 
