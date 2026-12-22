@@ -4,10 +4,12 @@ import net.bichal.mods.tessera.Tessera;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
-import net.bichal.mods.tessera.compress.ShaderAnimations;
+import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.config.MipFilter;
 import net.bichal.mods.tessera.config.Setting;
+import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
@@ -42,6 +44,8 @@ public final class TesseraConfigScreen extends Screen {
     private static final int WIDTH = 310;
     private static final int ROW = 24;
 
+    private static final List<Integer> SIZES = List.of(0, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096);
+
     private final Screen parent;
     private final Config.ReloadSensitiveSnapshot before = Config.ReloadSensitiveSnapshot.capture();
 
@@ -53,6 +57,7 @@ public final class TesseraConfigScreen extends Screen {
             value -> value == 0 ? note("quality.fastest") : value == 8 ? note("quality.best")
                     : value.equals(Config.COMPRESSION_QUALITY.getDefault()) ? note("quality.default") : null);
     private final BoolOption highQualityOpaque = new BoolOption("highQualityOpaqueAtlases", Config.HIGH_QUALITY_OPAQUE, false, whileCompressing);
+    private final BoolOption arrangeAtlases = new BoolOption("arrangeAtlases", Config.ARRANGE_ATLASES, false, whileCompressing);
     private final BoolOption compressGui = new BoolOption("compressGuiAtlas", Config.COMPRESS_GUI_ATLAS, false, whileCompressing);
     private final BoolOption looseTextures = new BoolOption("compressLooseTextures", Config.COMPRESS_LOOSE_TEXTURES, false, whileCompressing);
     private final BoolOption everythingOnGpu = new BoolOption("everythingOnGpu", Config.EVERYTHING_ON_GPU, false,
@@ -71,12 +76,12 @@ public final class TesseraConfigScreen extends Screen {
             withoutAnimationMod);
     private final BoolOption animationsInShader = new BoolOption("animationsInShader", Config.ANIMATIONS_IN_SHADER, false,
             () -> withoutAnimationMod.get() != null ? withoutAnimationMod.get()
-                    : !ShaderAnimations.possibleHere() ? Lock.off(note("notPossibleHere"))
+                    : !AtlasShaders.possibleHere() ? Lock.off(note("notPossibleHere"))
                     : !compressAnimated.value ? Lock.off(note("needsAnimated")) : null).restarts();
     /** A shader pack plays none of them, so the game's way is used then whatever the option says. */
     private final Supplier<Lock> withoutShaders = () -> withoutAnimationMod.get() != null ? withoutAnimationMod.get()
             : !compressAnimated.value ? Lock.off(note("needsAnimated"))
-            : animationsInShader.value && animationsInShader.locked() == null && !ShaderAnimations.shaderPackInUse()
+            : animationsInShader.value && animationsInShader.locked() == null && !AtlasShaders.shaderPackInUse()
             ? Lock.off(note("notWithShader")) : null;
     private final Supplier<Lock> withFrames = () -> withoutShaders.get() != null ? withoutShaders.get()
             : everythingOnGpu.value && everythingOnGpu.locked() == null ? Lock.on(note("includedInGpu")) : null;
@@ -85,6 +90,24 @@ public final class TesseraConfigScreen extends Screen {
     private final BoolOption animationsInVram = new BoolOption("animationFramesInVram", Config.ANIMATION_FRAMES_IN_VRAM, false,
             () -> withFrames.get() != null ? withFrames.get() : gpuCompression.value && gpuCompression.locked() == null
                     ? Lock.on(note("onWithGpu")) : null);
+
+    private final BoolOption smoothAnimations = new BoolOption("smoothAnimations", Config.SMOOTH_ANIMATIONS, false,
+            () -> animationsInShader.locked() != null ? animationsInShader.locked()
+                    : !animationsInShader.value ? Lock.off(note("needsShaderAnimations")) : null);
+
+    private final EnumOption<MipFilter> mipmapFilter = new EnumOption<>("mipmapFilter", Config.MIPMAP_FILTER, null);
+    private final Supplier<Lock> withOwnMips = () -> mipmapFilter.value == MipFilter.GAME ? Lock.off(note("needsMipmapFilter")) : null;
+    private final IntOption mipmapSharpness = new IntOption("mipmapSharpness", Config.MIPMAP_SHARPNESS, 0, 10, 1, withOwnMips, value -> null);
+    private final BoolOption mipmapCoverage = new BoolOption("preserveCutoutCoverage", Config.MIPMAP_COVERAGE, false, withOwnMips);
+    private final IntOption maxResolution = new IntOption("maxTextureResolution", Config.MAX_TEXTURE_RESOLUTION, SIZES, null,
+            value -> value == 0 ? note("noLimit") : Component.literal("x"));
+    private final Supplier<Lock> withOwnShaders = () -> !AtlasShaders.possibleHere() ? Lock.off(note("notPossibleHere"))
+            : AtlasShaders.shaderPackInUse() ? Lock.off(note("notWithShaderPack")) : null;
+    private final EnumOption<TextureFilter> textureFiltering = new EnumOption<>("textureFiltering", Config.TEXTURE_FILTERING, withOwnShaders);
+    private final IntOption anisotropy = new IntOption("anisotropicFiltering", Config.ANISOTROPIC_FILTERING, List.of(0, 2, 4, 8, 16), withOwnShaders,
+            value -> value == 0 ? note("off") : Component.literal("x"));
+    private final IntOption mipmapBias = new IntOption("mipmapBias", Config.MIPMAP_BIAS, -20, 20, 1, withOwnShaders,
+            value -> value == 0 ? null : Component.literal(String.format("(%+.1f)", value / 10.0)));
 
     private final BoolOption releaseImages = new BoolOption("releaseSpriteImages", Config.RELEASE_SPRITE_IMAGES, false, null);
     private final BoolOption releaseMipmaps = new BoolOption("releaseSpriteMipmaps", Config.RELEASE_SPRITE_MIPMAPS, false,
@@ -97,19 +120,20 @@ public final class TesseraConfigScreen extends Screen {
     private final BoolOption extendedDebug = new BoolOption("showExtendedDebugBreakdown", Config.SHOW_EXTENDED_DEBUG_BREAKDOWN, false, null);
 
     private final List<Section> sections = List.of(
-            new Section("compression", List.of(compression, quality, highQualityOpaque, looseTextures, compressGui)),
-            new Section("animations", List.of(compressAnimated, animationsInShader, animationMemory, animationsInVram)),
-            new Section("memory", List.of(releaseMipmaps, releaseImages, trimAtlases)),
+            new Section("compression", List.of(compression, quality, highQualityOpaque, arrangeAtlases, looseTextures, compressGui)),
+            new Section("animations", List.of(compressAnimated, animationsInShader, animationMemory, animationsInVram, smoothAnimations)),
+            new Section("quality", List.of(mipmapFilter, mipmapSharpness, mipmapCoverage, textureFiltering, anisotropy, mipmapBias)),
+            new Section("memory", List.of(maxResolution, releaseMipmaps, releaseImages, trimAtlases)),
             new Section("gpu", List.of(everythingOnGpu, gpuCompression, vramBudgetAuto, vramBudget)),
-            new Section("cache", List.of(cacheDirectory)),
-            new Section("debug", List.of(extendedDebug)));
+            new Section("cacheAndDebug", List.of(cacheDirectory, extendedDebug)));
 
     /** What each preset changes; everything else goes to its default. */
     private final Map<String, Map<Option<?>, Object>> presets = new LinkedHashMap<>();
 
     {
         presets.put("default", Map.of());
-        presets.put("quality", Map.of(quality, 8, highQualityOpaque, true, animationMemory, 128));
+        presets.put("quality", Map.of(quality, 8, highQualityOpaque, true, animationMemory, 128,
+                mipmapFilter, MipFilter.KAISER, textureFiltering, TextureFilter.SMOOTH, anisotropy, 8));
         presets.put("gpu", Map.of(everythingOnGpu, true, animationsInShader, true, looseTextures, true));
         presets.put("memory", Map.of(looseTextures, true, compressGui, true, trimAtlases, true, animationMemory, 8));
     }
@@ -460,26 +484,65 @@ public final class TesseraConfigScreen extends Screen {
         }
     }
 
-    /** A slider over {@code min..max} in steps, labelled "name: value", with a word after the value where it helps. */
-    private static final class IntOption extends Option<Integer> {
+    /** A button that goes through an enum's constants. */
+    private static final class EnumOption<E extends Enum<E>> extends Option<E> {
 
-        private final int min;
-        private final int max;
-        private final int step;
-        private final java.util.function.Function<Integer, Component> after;
-
-        IntOption(String key, Setting<Integer> setting, int min, int max, int step, Supplier<Lock> lock,
-                  java.util.function.Function<Integer, Component> after) {
+        EnumOption(String key, Setting<E> setting, Supplier<Lock> lock) {
             super(key, setting, lock);
-            this.min = min;
-            this.max = max;
-            this.step = step;
-            this.after = after;
+        }
+
+        private static String name(Enum<?> constant) {
+            return constant.name().toLowerCase(java.util.Locale.ROOT);
+        }
+
+        @Override
+        Component tooltip() {
+            return Component.empty().append(text(key + "." + name(value) + ".tooltip")).append("\n\n").append(super.tooltip());
         }
 
         @Override
         AbstractWidget control(Font font, int x, int y, int width, Runnable rebuild, Runnable refresh) {
-            return new AbstractSliderButton(x, y, width, 20, Component.empty(), (double) (value - min) / (max - min)) {
+            E shown = locked() == null ? value : setting.getDefault();
+            return Button.builder(Component.translatable("options.generic_value", label(), text(key + "." + name(shown))), button -> {
+                        E[] all = value.getDeclaringClass().getEnumConstants();
+                        value = all[(value.ordinal() + 1) % all.length];
+                        rebuild.run();
+                    })
+                    .bounds(x, y, width, 20)
+                    .build();
+        }
+    }
+
+    /** A slider over a list of values, labelled "name: value", with a word after the value where it helps. */
+    private static final class IntOption extends Option<Integer> {
+
+        private final List<Integer> values;
+        private final java.util.function.Function<Integer, Component> after;
+
+        IntOption(String key, Setting<Integer> setting, int min, int max, int step, Supplier<Lock> lock,
+                  java.util.function.Function<Integer, Component> after) {
+            this(key, setting, java.util.stream.IntStream.rangeClosed(0, (max - min) / step).mapToObj(i -> min + i * step).toList(), lock, after);
+        }
+
+        IntOption(String key, Setting<Integer> setting, List<Integer> values, Supplier<Lock> lock,
+                  java.util.function.Function<Integer, Component> after) {
+            super(key, setting, lock);
+            this.values = values;
+            this.after = after;
+        }
+
+        /** Where on the slider the value is; one between two of them, which only the file can set, at the lower one. */
+        private int index() {
+            int index = 0;
+            while (index + 1 < values.size() && values.get(index + 1) <= value) {
+                index++;
+            }
+            return index;
+        }
+
+        @Override
+        AbstractWidget control(Font font, int x, int y, int width, Runnable rebuild, Runnable refresh) {
+            return new AbstractSliderButton(x, y, width, 20, Component.empty(), (double) index() / (values.size() - 1)) {
                 {
                     updateMessage();
                 }
@@ -494,8 +557,7 @@ public final class TesseraConfigScreen extends Screen {
 
                 @Override
                 protected void applyValue() {
-                    int stepped = min + (int) Math.round(this.value * (max - min) / step) * step;
-                    IntOption.this.value = Math.min(max, Math.max(min, stepped));
+                    IntOption.this.value = values.get((int) Math.round(this.value * (values.size() - 1)));
                     refresh.run();
                 }
             };

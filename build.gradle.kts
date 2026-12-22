@@ -29,6 +29,8 @@ val selftestCompat = (findProperty("selftestCompat") as String?) == "true"
 val selftestDump = findProperty("selftestDump") as String?
 // -PselftestWorld=<commands file> (1.21.1): builds a showcase world and waits for a screenshot (see TesseraSelfTest).
 val selftestWorldCommands = findProperty("selftestWorld") as String?
+// -PselftestSettings=<section.key>=<value>[;...] sets Tessera's settings for a Fabric run (config/tessera.properties).
+val selftestSettings = findProperty("selftestSettings") as String?
 val selftestDir = rootProject.file("versions/${modProps.currentVersion}/run-selftest")
 
 pluginManager.withPlugin("net.neoforged.moddev") { configure<NeoForgeExtension> {
@@ -158,13 +160,20 @@ run {
     // onboarding off, quiet), no stale report.
     val prepareSelftest = tasks.register("prepareSelftest") {
         val dir = selftestDir
+        val settings = selftestSettings
+        val showcase = selftestWorldCommands != null
         doLast {
             dir.deleteRecursively()
             dir.mkdirs()
             dir.resolve("options.txt").writeText(
-                listOf("onboardAccessibility:false", "narrator:0", "soundCategory_master:0.0", "renderDistance:2")
+                listOf("onboardAccessibility:false", "narrator:0", "soundCategory_master:0.0",
+                    if (showcase) "renderDistance:8" else "renderDistance:2")
                     .joinToString("\n", postfix = "\n")
             )
+            if (settings != null) {
+                dir.resolve("config").mkdirs()
+                dir.resolve("config/tessera.properties").writeText(settings.replace(';', '\n') + "\n")
+            }
         }
     }
 

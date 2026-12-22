@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.selftest;
 
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -120,9 +121,9 @@ final class ShaderAnimationCheck {
                                       ShaderAnimations.Layout layout, Map<Object, TextureAtlasSprite> sprites,
                                       Map<TextureAtlasSprite, float[]> before, List<String> out) {
         int changed = 0, wrong = 0, blended = 0;
-        ByteBuffer drawn = draw(ShaderAnimations.rewrite(fragment), glId, width, bottom, height);
+        ByteBuffer drawn = draw(AtlasShaders.rewrite(fragment, null, 1, 0.0F), glId, width, bottom, height);
         ByteBuffer plain = draw(fragment, glId, width, bottom, height);
-        if (drawn == null || plain == null || ShaderAnimations.rewrite(fragment).equals(fragment)) {
+        if (drawn == null || plain == null || AtlasShaders.rewrite(fragment, null, 1, 0.0F).equals(fragment)) {
             MemoryUtil.memFree(drawn);
             MemoryUtil.memFree(plain);
             out.add("  the rewritten shader (" + how + ") does not compile or link");

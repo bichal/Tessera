@@ -1,0 +1,215 @@
+package net.bichal.mods.tessera.compress;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.config.TextureFilter;
+import net.bichal.mods.tessera.util.ParallelWork;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL33;
+import org.lwjgl.system.MemoryUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.IntBuffer;
+import java.nio.ShortBuffer;
+import java.util.Collection;
+
+/**
+ * {@code textureFiltering}, {@code anisotropicFiltering} and {@code mipmapBias}: the shaders that draw the block atlas
+ * filter it themselves ({@link FilterShaders}). This gives them the map of its sprites and the atlas with a trilinear
+ * sampler. A reload of resources applies a change: it compiles the shaders again.
+ */
+public final class TextureFiltering {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/TextureFiltering");
+
+    /** Cells the map may have: 32 MB. An atlas whose sprites share no grid coarser than that is left to the game. */
+    private static final long MAX_CELLS = 4L << 20;
+    /** The mip levels go into the three bits above a sprite's width. */
+    private static final int MAX_SPRITE = 8191, MAX_LEVELS = 7;
+    /** In the height: the sprite only has opaque and invisible texels. */
+    private static final int CUTOUT = 0x8000;
+
+    private static int emptySprites, emptyAtlas, sampler;
+    /** The atlas in use, the texture it is and the map of its sprites; 0 for none. */
+    private static TextureAtlas atlas;
+    private static int texture, map;
+
+    private TextureFiltering() {
+    }
+
+    /** What the settings ask for, or null for the game's own way of reading textures. Any thread. */
+    static FilterShaders.Mode mode() {
+        TextureFilter filter = Config.get(Config.TEXTURE_FILTERING);
+        int anisotropy = Config.get(Config.ANISOTROPIC_FILTERING), bias = Config.get(Config.MIPMAP_BIAS);
+        if (filter == TextureFilter.GAME && anisotropy < 2 && bias == 0 || !AtlasShaders.possibleHere() || !AtlasShaders.drawTheBlocks()) {
+            return null;
+        }
+        return new FilterShaders.Mode(filter, Math.max(1, anisotropy), bias / 10.0F);
+    }
+
+    /** Whether the shaders filter an atlas now. */
+    public static boolean active() {
+        return map != 0;
+    }
+
+    /** Whether the shaders may blend the texels of {@code atlas}: then invisible ones need a colour. */
+    public static boolean blends(String atlas) {
+        return AtlasShaders.isBlocks(atlas) && mode() != null && !AtlasShaders.unsupported();
+    }
+
+    /**
+     * The height for the atlas being laid out on this thread: one the shaders can tell it by.
+     *
+     * @param height without filtering
+     */
+    public static int height(int width, int height, int mipLevel, int maxHeight) {
+        String atlas = AtlasShaders.stitchedAtlas();
+        if (atlas == null || height <= 0 || !blends(atlas) || AtlasShaders.shaderPackInUse()) {
+            return height;
+        }
+        int unit = 4 << mipLevel, distinct = height;
+        while (!AtlasShaders.tellsApart(width, distinct)) {
+            distinct += unit;
+        }
+        return distinct > maxHeight ? height : distinct;
+    }
+
+    /** The game is about to upload {@code atlas} again. Render thread. */
+    public static void unregister(TextureAtlas atlas) {
+        if (TextureFiltering.atlas == atlas) {
+            release();
+        }
+    }
+
+    /** The game has uploaded an atlas; from now on the shaders filter it, whatever format it ends up in. Render thread. */
+    public static void register(TextureAtlas atlas, Collection<TextureAtlasSprite> sprites, int width, int height, int mipLevel) {
+        String name = atlas.location().toString();
+        if (!blends(name) || !AtlasShaders.supported() || AtlasShaders.shaderPackInUse()) {
+            return;
+        }
+        if (!AtlasShaders.tellsApart(width, height)) {
+            LOGGER.info("{} is not filtered: its size ({}x{}) could be another texture's.", name, width, height);
+            return;
+        }
+        int cell = AtlasShaders.gcd(width, height), largest = 0;
+        for (TextureAtlasSprite sprite : sprites) {
+            int padding = TesseraCompat.padding(sprite), w = sprite.contents().width(), h = sprite.contents().height();
+            cell = AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(cell, sprite.getX() + padding),
+                    sprite.getY() + padding), w), h);
+            largest = Math.max(largest, Math.max(w, h));
+        }
+        int columns = width / cell, rows = height / cell;
+        if ((long) columns * rows > MAX_CELLS || largest > MAX_SPRITE) {
+            LOGGER.info("{} is not filtered: its map would have {}x{} cells (largest sprite: {}).", name, columns, rows, largest);
+            return;
+        }
+        boolean[] cutout = cutouts(sprites);
+        ShortBuffer cells = MemoryUtil.memCallocShort(columns * rows * 4);
+        try {
+            int index = 0;
+            for (TextureAtlasSprite sprite : sprites) {
+                int padding = TesseraCompat.padding(sprite), w = sprite.contents().width(), h = sprite.contents().height();
+                int flags = cutout[index++] ? CUTOUT : 0;
+                int x0 = sprite.getX() + padding, y0 = sprite.getY() + padding;
+                for (int y = y0 / cell; y < (y0 + h) / cell; y++) {
+                    for (int x = x0 / cell; x < (x0 + w) / cell; x++) {
+                        int at = (y * columns + x) * 4;
+                        cells.put(at, (short) x0).put(at + 1, (short) y0)
+                                .put(at + 2, (short) (w | Math.min(mipLevel, MAX_LEVELS) << 13)).put(at + 3, (short) (h | flags));
+                    }
+                }
+            }
+            release();
+            map = GL11.glGenTextures();
+            AtlasShaders.fill(map, AtlasShaders.spritesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16UI,
+                    columns, rows, 0, GL30.GL_RGBA_INTEGER, GL11.GL_UNSIGNED_SHORT, cells));
+        } finally {
+            MemoryUtil.memFree(cells);
+        }
+        TextureFiltering.atlas = atlas;
+        texture = TesseraCompat.glId(atlas);
+        bind();
+        LOGGER.info("The shaders filter {} ({}): a map of {}x{} cells for {} sprites.", name, mode(), columns, rows, sprites.size());
+    }
+
+    /** Which sprites have no partly transparent texel in any of their frames. */
+    private static boolean[] cutouts(Collection<TextureAtlasSprite> sprites) {
+        TextureAtlasSprite[] all = sprites.toArray(new TextureAtlasSprite[0]);
+        boolean[] cutout = new boolean[all.length];
+        int chunk = 32;
+        ParallelWork.forEach((all.length + chunk - 1) / chunk, group -> {
+            for (int i = group * chunk; i < Math.min(all.length, (group + 1) * chunk); i++) {
+                NativeImage image = all[i].contents().byMipLevel[0];
+                long texels = TesseraCompat.texels(image);
+                cutout[i] = texels != 0L && noneBetween(MemoryUtil.memIntBuffer(texels, image.getWidth() * image.getHeight()));
+            }
+        });
+        return cutout;
+    }
+
+    private static boolean noneBetween(IntBuffer texels) {
+        int[] row = new int[Math.min(1024, texels.remaining())];
+        while (texels.hasRemaining()) {
+            int count = Math.min(row.length, texels.remaining()), between = 0;
+            texels.get(row, 0, count);
+            for (int i = 0; i < count; i++) {
+                between |= (row[i] >>> 24) + 1 & 0xFE; // 0 only for alpha 0 and 255
+            }
+            if (between != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Once per client tick: nothing else keeps our units. */
+    static void tick() {
+        if (map != 0) {
+            bind();
+        }
+    }
+
+    private static void bind() {
+        AtlasShaders.bind(AtlasShaders.spritesUnit(), map, 0);
+        AtlasShaders.bind(AtlasShaders.atlasUnit(), texture, sampler);
+    }
+
+    private static void release() {
+        if (map != 0) {
+            GL11.glDeleteTextures(map);
+            map = texture = 0;
+            atlas = null;
+            bindEmpty();
+        }
+    }
+
+    static void bindEmpty() {
+        if (emptySprites == 0) {
+            emptySprites = GL11.glGenTextures();
+            emptyAtlas = GL11.glGenTextures();
+            ShortBuffer nothing = MemoryUtil.memCallocShort(4);
+            try {
+                AtlasShaders.fill(emptySprites, AtlasShaders.spritesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0,
+                        GL30.GL_RGBA16UI, 1, 1, 0, GL30.GL_RGBA_INTEGER, GL11.GL_UNSIGNED_SHORT, nothing));
+                AtlasShaders.fill(emptyAtlas, AtlasShaders.atlasUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0,
+                        GL11.GL_RGBA8, 1, 1, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, nothing));
+            } finally {
+                MemoryUtil.memFree(nothing);
+            }
+            sampler = GL33.glGenSamplers();
+            GL33.glSamplerParameteri(sampler, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR);
+            GL33.glSamplerParameteri(sampler, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            GL33.glSamplerParameteri(sampler, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+            GL33.glSamplerParameteri(sampler, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+        } else {
+            AtlasShaders.bind(AtlasShaders.spritesUnit(), emptySprites, 0);
+            AtlasShaders.bind(AtlasShaders.atlasUnit(), emptyAtlas, 0);
+        }
+    }
+}

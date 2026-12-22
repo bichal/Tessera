@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.config.TextureFilter;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -9,7 +11,8 @@ import java.util.regex.Pattern;
  * Rewrites fragment shaders that sample a texture atlas so that they pick the frame of an animated sprite
  * themselves ({@link ShaderAnimations}), the way game engines play flipbooks: a small map says which
  * animation a texel of the atlas belongs to, a second one where its current frame is, and the coordinate is
- * moved there before the atlas is sampled. Text in, text out; what it does not recognise it leaves alone.
+ * moved there before the atlas is sampled. Or so that they filter it ({@link FilterShaders}), or both. Text in, text
+ * out; what it does not recognise it leaves alone.
  */
 public final class AnimationShaders {
 
@@ -22,15 +25,33 @@ public final class AnimationShaders {
     }
 
     /**
-     * @param mapUnit    texture unit of the map: which animation each cell of the atlas holds
-     * @param framesUnit texture unit of the table: where each animation's frame is now
+     * What to rewrite a shader for.
+     *
+     * @param mapUnit     texture unit of the map: which animation each cell of the atlas holds; negative without animations
+     * @param framesUnit  texture unit of the table: where each animation's frame is now
+     * @param filter      null without filtering
+     * @param spritesUnit texture unit of the map of the sprites' edges
+     * @param atlasUnit   texture unit of the atlas's second binding
+     */
+    record Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit) {
+        boolean animations() {
+            return mapUnit >= 0;
+        }
+    }
+
+    /** For animations only. */
+    static String patch(String source, int mapUnit, int framesUnit) {
+        return patch(source, new Setup(mapUnit, framesUnit, null, -1, -1));
+    }
+
+    /**
      * @return the source with every use of the atlas's sampler replaced, or null when it has none, or one
      *         that is not understood
      */
-    public static String patch(String source, int mapUnit, int framesUnit) {
+    static String patch(String source, Setup setup) {
         Matcher sampler = SAMPLER.matcher(source);
         Matcher version = VERSION.matcher(source);
-        if (!sampler.find() || !version.find() || source.contains("tessera_Map")) {
+        if (!sampler.find() || !version.find() || source.contains("tessera_")) {
             return null;
         }
         String atlas = sampler.group(1);
@@ -66,7 +87,7 @@ public final class AnimationShaders {
                         .matcher(source).find()) {
                     return null;
                 }
-                wrappers.append(WRAPPER.replace("FUNCTION", function));
+                wrappers.append(assemble(WRAPPER.replace("FUNCTION", function), setup));
             }
         }
         Matcher main = MAIN.matcher(patched);
@@ -74,8 +95,16 @@ public final class AnimationShaders {
         if (!main.find() || !declared.find() || declared.start() > main.start()) {
             return null;
         }
-        String declarations = DECLARATIONS.replace("MAP_UNIT", Integer.toString(mapUnit))
-                .replace("FRAMES_UNIT", Integer.toString(framesUnit));
+        FilterShaders.Mode filter = setup.filter();
+        if (filter != null && filter.filter() == TextureFilter.GAME && !used.isEmpty()) {
+            // The game's functions smooth the edges between texels themselves.
+            filter = new FilterShaders.Mode(TextureFilter.SMOOTH, filter.anisotropy(), filter.bias());
+        }
+        String declarations = "vec2 tessera_dx;\nvec2 tessera_dy;\n\n"
+                + (!setup.animations() ? "" : ANIMATIONS.replace("MAP_UNIT", Integer.toString(setup.mapUnit()))
+                        .replace("FRAMES_UNIT", Integer.toString(setup.framesUnit())))
+                + (filter == null ? "" : FilterShaders.declarations(filter, setup.spritesUnit(), setup.atlasUnit()))
+                + assemble(TEXTURE, setup);
         int afterVersion = version.end();
         return patched.substring(0, afterVersion) + "#extension GL_ARB_shading_language_420pack : enable\n"
                 + patched.substring(afterVersion, declared.end()) + declarations
@@ -100,11 +129,9 @@ public final class AnimationShaders {
      * The same samplers serve other textures too, in the shaders of entities or the GUI. The map is for the
      * atlas only: its proportions rule out most others at once, and its size, in the table, the rest.
      */
-    private static final String DECLARATIONS = """
+    private static final String ANIMATIONS = """
             layout(binding = MAP_UNIT) uniform usampler2D tessera_Map;
             layout(binding = FRAMES_UNIT) uniform sampler2D tessera_Frames;
-            vec2 tessera_dx;
-            vec2 tessera_dy;
 
             // False outside an animation, and in a texture that is not the atlas. shift: to its frame, and to the next one; next: how much of the next one.
             bool tessera_find(sampler2D atlas, vec2 uv, out vec4 shift, out float next) {
@@ -128,16 +155,34 @@ public final class AnimationShaders {
                 return true;
             }
 
+            """;
+
+    /** Puts in the lines that find the frame, and those that filter. */
+    private static String assemble(String function, Setup setup) {
+        return function.replace("FIND", setup.animations() ? "tessera_find(atlas, uv, shift, next)" : "false")
+                .replace("    FILTER\n", setup.filter() == null ? "" : FILTER);
+    }
+
+    private static final String FILTER = """
+                if (tessera_measure(atlas, uv, tessera_dx, tessera_dy, bias)) {
+                    vec4 filtered = tessera_filtered(uv, shift.xy);
+                    return next > 0.0 ? mix(filtered, tessera_filtered(uv, shift.zw), next) : filtered;
+                }
+            """;
+
+    private static final String TEXTURE = """
             vec4 tessera_texture(sampler2D atlas, vec2 uv, float bias) {
-                vec2 dx = dFdx(uv);
-                vec2 dy = dFdy(uv);
-                vec4 shift;
-                float next;
-                if (!tessera_find(atlas, uv, shift, next)) {
+                tessera_dx = dFdx(uv);
+                tessera_dy = dFdy(uv);
+                vec4 shift = vec4(0.0);
+                float next = 0.0;
+                bool moved = FIND;
+                FILTER
+                if (!moved) {
                     return texture(atlas, uv, bias);
                 }
-                dx *= exp2(bias);
-                dy *= exp2(bias);
+                vec2 dx = tessera_dx * exp2(bias);
+                vec2 dy = tessera_dy * exp2(bias);
                 vec4 color = textureGrad(atlas, uv + shift.xy, dx, dy);
                 return next > 0.0 ? mix(color, textureGrad(atlas, uv + shift.zw, dx, dy), next) : color;
             }
@@ -150,11 +195,14 @@ public final class AnimationShaders {
 
     private static final String WRAPPER = """
             vec4 tessera_FUNCTION(sampler2D atlas, vec2 uv, vec2 pixelSize) {
+                const float bias = 0.0;
                 tessera_dx = dFdx(uv);
                 tessera_dy = dFdy(uv);
-                vec4 shift;
-                float next;
-                if (!tessera_find(atlas, uv, shift, next)) {
+                vec4 shift = vec4(0.0);
+                float next = 0.0;
+                bool moved = FIND;
+                FILTER
+                if (!moved) {
                     return FUNCTION(atlas, uv, pixelSize);
                 }
                 vec4 color = FUNCTION(atlas, uv + shift.xy, pixelSize);

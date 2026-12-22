@@ -20,12 +20,21 @@ public final class Config {
     public static final Setting<Boolean> COMPRESS_GUI_ATLAS;
     public static final Setting<Boolean> HIGH_QUALITY_OPAQUE;
     public static final Setting<Boolean> ANIMATIONS_IN_SHADER;
+    public static final Setting<Boolean> ARRANGE_ATLASES;
     public static final Setting<Boolean> COMPRESS_LOOSE_TEXTURES;
     public static final Setting<Boolean> TRIM_ATLASES;
     public static final Setting<Boolean> RELEASE_SPRITE_MIPMAPS;
     public static final Setting<Boolean> RELEASE_SPRITE_IMAGES;
     public static final Setting<Integer> ANIMATION_MEMORY_MB;
     public static final Setting<Boolean> ANIMATION_FRAMES_IN_VRAM;
+    public static final Setting<MipFilter> MIPMAP_FILTER;
+    public static final Setting<Integer> MIPMAP_SHARPNESS;
+    public static final Setting<Boolean> MIPMAP_COVERAGE;
+    public static final Setting<Integer> MAX_TEXTURE_RESOLUTION;
+    public static final Setting<TextureFilter> TEXTURE_FILTERING;
+    public static final Setting<Integer> ANISOTROPIC_FILTERING;
+    public static final Setting<Integer> MIPMAP_BIAS;
+    public static final Setting<Boolean> SMOOTH_ANIMATIONS;
     public static final Setting<Boolean> SHOW_EXTENDED_DEBUG_BREAKDOWN;
 
     //? if fabric {
@@ -44,6 +53,8 @@ public final class Config {
                 "EXPERIMENTAL. Also compresses the GUI atlas (icons, hotbar, crosshair). Its transparent texels are written so they decode as exactly zero (the crosshair inverts by their colour); blocks that mix transparency with several colours lose some colour detail. BC formats only (not ASTC).");
         HIGH_QUALITY_OPAQUE = FabricConfig.bool("compression.highQualityOpaqueAtlases", false,
                 "Stores atlases without partial transparency (paintings, for example) as BC7 or ASTC 4x4 instead of BC1 or ASTC 6x6: closer colours for twice their VRAM, still a quarter of vanilla's.");
+        ARRANGE_ATLASES = FabricConfig.bool("compression.arrangeAtlases", true,
+                "Places textures of the same size in their atlas so that those of similar colours are next to each other. From afar, up to sixteen of them share a compressed block, which cannot hold sixteen unrelated colours: bricks looked blue and planks green. It costs nothing. Off leaves the game's order, by name.");
         COMPRESS_LOOSE_TEXTURES = FabricConfig.bool("compression.compressLooseTextures", false,
                 "EXPERIMENTAL. Also compresses textures that are not in an atlas: those of entities and the title screen's panorama, from 128x128 up, a few seconds after they load. Takes a quarter of their VRAM: 18 MB less in vanilla, hundreds with a high-resolution pack. Textures a mod writes to are left alone, and so is any that would not look the same.");
         TRIM_ATLASES = FabricConfig.bool("memory.trimAtlases", false,
@@ -58,6 +69,22 @@ public final class Config {
                 "Memory in megabytes the blended steps of an atlas's animated textures may take. Vanilla's textures need about 2 and keep every step at any value. High-resolution packs blend in fewer steps to stay within it: a 128x pack needs about 100 to keep them all. More takes that much more RAM and a longer first launch.");
         ANIMATION_FRAMES_IN_VRAM = FabricConfig.bool("animations.animationFramesInVram", false,
                 "EXPERIMENTAL. Keeps the animation frames drawn in VRAM and copies them on the GPU instead of uploading them every tick (OpenGL 4.3; not on macOS). Takes up to 64 MB of VRAM per atlas, or twice animationMemoryMb if that is more. Whether it is faster depends on the driver. Always on with gpuCompression.");
+        MIPMAP_FILTER = FabricConfig.choice("mipmaps.mipmapFilter", MipFilter.GAME,
+                "How the smaller versions of a texture that are drawn from afar are made. game: as this version of Minecraft does. box, mitchell, kaiser, lanczos: as game engines do when they import a texture, in linear light and with invisible texels left out, from the softest filter to the sharpest. It costs nothing while playing. From 1.21.11 on, a texture whose resource pack names a cutout strategy (leaves, for one) keeps the game's.");
+        MIPMAP_SHARPNESS = FabricConfig.integer("mipmaps.mipmapSharpness", 0, 0, 10,
+                "Sharpens those smaller versions, 0 (not at all) to 10. Too much makes distant textures flicker. Nothing with mipmapFilter = game.");
+        MIPMAP_COVERAGE = FabricConfig.bool("mipmaps.preserveCutoutCoverage", true,
+                "Keeps as much of leaves, grass and other cutout textures drawn from afar as from close by, so that they neither thin out nor fill up. Nothing with mipmapFilter = game.");
+        MAX_TEXTURE_RESOLUTION = FabricConfig.integer("mipmaps.maxTextureResolution", 0, 0, 4096,
+                "Block and item textures larger than this are halved until they are not, as they load: 0 leaves them as they are. A 512x pack at 128 takes a sixteenth of its memory, on the GPU and off it, and loads that much faster. Rounded down to a power of two, 16 at least.");
+        TEXTURE_FILTERING = FabricConfig.choice("filtering.textureFiltering", TextureFilter.GAME,
+                "EXPERIMENTAL. How blocks read their textures. game: as Minecraft does. smooth: as sharp, without jagged or crawling edges between texels, for next to nothing. rgss: four samples per pixel, for less shimmer at an angle. bilinear: blurred texels, as most 3D games have them. bicubic: the same, sharper and slower. Nothing bleeds in from neighbouring textures. Needs OpenGL 4.2 or its extension (not on macOS, nor from Minecraft 26.3 on). Off while a shader pack is in use. Best with a mipmapFilter other than game.");
+        ANISOTROPIC_FILTERING = FabricConfig.integer("filtering.anisotropicFiltering", 0, 0, 16,
+                "EXPERIMENTAL. Samples along the direction a texture is seen at a slant in, 2 to 16 at most, or 0 for none: floors and walls that lead away stay sharp instead of blurring. Only pixels seen at a slant cost more. Needs the same as textureFiltering.");
+        MIPMAP_BIAS = FabricConfig.integer("filtering.mipmapBias", 0, -20, 20,
+                "EXPERIMENTAL. Tenths of a mip level to add when the shaders choose one: -10 takes textures twice as large from afar, which is sharper and shimmers more; 10 the opposite. Needs the same as textureFiltering.");
+        SMOOTH_ANIMATIONS = FabricConfig.bool("animations.smoothAnimations", false,
+                "EXPERIMENTAL. With animationsInShader, blends every animation's frames into each other, not only of those whose texture asks for it (as water does not and magma does). It costs one more sample per animated pixel, and no memory.");
         VRAM_BUDGET_TARGET_MB = FabricConfig.integer("vramBudget.vramBudgetTargetMb", 2048, 256, 16384,
                 "VRAM in megabytes Tessera may use for compressed atlases and the animation frame bank. The frame bank only grows within it; an atlas is still compressed above it (vanilla RGBA would take more), with a warning.");
         VRAM_BUDGET_AUTO = FabricConfig.bool("vramBudget.vramBudgetAuto", false,
@@ -142,6 +169,16 @@ public final class Config {
                 .translation("tessera.configuration.highQualityOpaqueAtlases")
                 .define("highQualityOpaqueAtlases", false));
 
+        ARRANGE_ATLASES = wrap(builder
+                .comment(
+                        "Places textures of the same size in their atlas so that those of similar colours are next to each",
+                        "other. From afar, up to sixteen of them share a compressed block, which cannot hold sixteen",
+                        "unrelated colours: bricks looked blue and planks green. It costs nothing. Off leaves the game's",
+                        "order, by name."
+                )
+                .translation("tessera.configuration.arrangeAtlases")
+                .define("arrangeAtlases", true));
+
         COMPRESS_LOOSE_TEXTURES = wrap(builder
                 .comment(
                         "EXPERIMENTAL. Also compresses textures that are not in an atlas: those of entities and the",
@@ -218,6 +255,89 @@ public final class Config {
                 .translation("tessera.configuration.animationFramesInVram")
                 .define("animationFramesInVram", false));
 
+        SMOOTH_ANIMATIONS = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. With animationsInShader, blends every animation's frames into each other, not only of",
+                        "those whose texture asks for it (as water does not and magma does). It costs one more sample per",
+                        "animated pixel, and no memory."
+                )
+                .translation("tessera.configuration.smoothAnimations")
+                .define("smoothAnimations", false));
+
+        builder.pop();
+
+        builder.push("mipmaps");
+
+        MIPMAP_FILTER = wrap(builder
+                .comment(
+                        "How the smaller versions of a texture that are drawn from afar are made. game: as this version of",
+                        "Minecraft does. box, mitchell, kaiser, lanczos: as game engines do when they import a texture, in",
+                        "linear light and with invisible texels left out, from the softest filter to the sharpest. It costs",
+                        "nothing while playing. From 1.21.11 on, a texture whose resource pack names a cutout strategy",
+                        "(leaves, for one) keeps the game's."
+                )
+                .translation("tessera.configuration.mipmapFilter")
+                .defineEnum("mipmapFilter", MipFilter.GAME));
+
+        MIPMAP_SHARPNESS = wrap(builder
+                .comment(
+                        "Sharpens those smaller versions, 0 (not at all) to 10. Too much makes distant textures flicker.",
+                        "Nothing with mipmapFilter = game."
+                )
+                .translation("tessera.configuration.mipmapSharpness")
+                .defineInRange("mipmapSharpness", 0, 0, 10));
+
+        MIPMAP_COVERAGE = wrap(builder
+                .comment(
+                        "Keeps as much of leaves, grass and other cutout textures drawn from afar as from close by, so that",
+                        "they neither thin out nor fill up. Nothing with mipmapFilter = game."
+                )
+                .translation("tessera.configuration.preserveCutoutCoverage")
+                .define("preserveCutoutCoverage", true));
+
+        MAX_TEXTURE_RESOLUTION = wrap(builder
+                .comment(
+                        "Block and item textures larger than this are halved until they are not, as they load: 0 leaves them",
+                        "as they are. A 512x pack at 128 takes a sixteenth of its memory, on the GPU and off it, and loads",
+                        "that much faster. Rounded down to a power of two, 16 at least."
+                )
+                .translation("tessera.configuration.maxTextureResolution")
+                .defineInRange("maxTextureResolution", 0, 0, 4096));
+
+        builder.pop();
+
+        builder.push("filtering");
+
+        TEXTURE_FILTERING = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. How blocks read their textures. game: as Minecraft does. smooth: as sharp, without",
+                        "jagged or crawling edges between texels, for next to nothing. rgss: four samples per pixel, for less",
+                        "shimmer at an angle. bilinear: blurred texels, as most 3D games have them. bicubic: the same,",
+                        "sharper and slower. Nothing bleeds in from neighbouring textures. Needs OpenGL 4.2 or its extension",
+                        "(not on macOS, nor from Minecraft 26.3 on). Off while a shader pack is in use. Best with a",
+                        "mipmapFilter other than game."
+                )
+                .translation("tessera.configuration.textureFiltering")
+                .defineEnum("textureFiltering", TextureFilter.GAME));
+
+        ANISOTROPIC_FILTERING = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Samples along the direction a texture is seen at a slant in, 2 to 16 at most, or 0 for",
+                        "none: floors and walls that lead away stay sharp instead of blurring. Only pixels seen at a slant",
+                        "cost more. Needs the same as textureFiltering."
+                )
+                .translation("tessera.configuration.anisotropicFiltering")
+                .defineInRange("anisotropicFiltering", 0, 0, 16));
+
+        MIPMAP_BIAS = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Tenths of a mip level to add when the shaders choose one: -10 takes textures twice as",
+                        "large from afar, which is sharper and shimmers more; 10 the opposite. Needs the same as",
+                        "textureFiltering."
+                )
+                .translation("tessera.configuration.mipmapBias")
+                .defineInRange("mipmapBias", 0, -20, 20));
+
         builder.pop();
 
         builder.push("vramBudget");
@@ -276,7 +396,10 @@ public final class Config {
                                           boolean compressLooseTextures, boolean trimAtlases,
                                           boolean releaseSpriteMipmaps, boolean releaseSpriteImages,
                                           int animationMemoryMb, boolean animationFramesInVram, int vramBudgetTargetMb,
-                                          boolean vramBudgetAuto) {
+                                          boolean vramBudgetAuto, MipFilter mipmapFilter, int mipmapSharpness,
+                                          boolean mipmapCoverage, int maxTextureResolution, TextureFilter textureFiltering,
+                                          int anisotropicFiltering, int mipmapBias, boolean smoothAnimations,
+                                          boolean arrangeAtlases) {
         public static ReloadSensitiveSnapshot capture() {
             return new ReloadSensitiveSnapshot(get(CACHE_DIRECTORY), get(COMPRESSION_QUALITY),
                     get(DISABLE_NATIVE_COMPRESSION), get(COMPRESS_ANIMATED_ATLASES), get(GPU_COMPRESSION),
@@ -284,7 +407,9 @@ public final class Config {
                     get(COMPRESS_GUI_ATLAS), get(HIGH_QUALITY_OPAQUE), get(COMPRESS_LOOSE_TEXTURES), get(TRIM_ATLASES),
                     get(RELEASE_SPRITE_MIPMAPS), get(RELEASE_SPRITE_IMAGES), get(ANIMATION_MEMORY_MB),
                     get(ANIMATION_FRAMES_IN_VRAM),
-                    get(VRAM_BUDGET_TARGET_MB), get(VRAM_BUDGET_AUTO));
+                    get(VRAM_BUDGET_TARGET_MB), get(VRAM_BUDGET_AUTO), get(MIPMAP_FILTER), get(MIPMAP_SHARPNESS),
+                    get(MIPMAP_COVERAGE), get(MAX_TEXTURE_RESOLUTION), get(TEXTURE_FILTERING), get(ANISOTROPIC_FILTERING),
+                    get(MIPMAP_BIAS), get(SMOOTH_ANIMATIONS), get(ARRANGE_ATLASES));
         }
     }
 
@@ -311,6 +436,14 @@ public final class Config {
         }
         //?}
         return get(value);
+    }
+
+    /** Whether {@link #get} says what the file does; until then it is the defaults. */
+    public static boolean isLoaded() {
+        //? if neoforge {
+        return SPEC.isLoaded();
+        //?} else
+        /*return true;*/
     }
 
     /**

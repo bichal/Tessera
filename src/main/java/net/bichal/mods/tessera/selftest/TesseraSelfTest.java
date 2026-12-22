@@ -3,10 +3,13 @@ package net.bichal.mods.tessera.selftest;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
+import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader.EncodeStats;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
+import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
+import net.bichal.mods.tessera.compress.TextureFiltering;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.compress.LooseTextures;
 import net.bichal.mods.tessera.config.Config;
@@ -14,6 +17,7 @@ import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
+import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -132,6 +136,7 @@ public final class TesseraSelfTest {
             }
             if (worldJoinedTick < 0) {
                 worldJoinedTick = ticks;
+                mc.options.hideGui = true;
                 worldCommands = Files.readAllLines(java.nio.file.Path.of(WORLD_SHOT_COMMANDS));
                 LOGGER.info("Tessera world shot: in the world, running {} commands", worldCommands.size());
             }
@@ -204,11 +209,13 @@ public final class TesseraSelfTest {
     /**
      * More rounds after the first: the mipmap setting changes and every atlas reloads, as when a
      * player changes a graphics setting in game (the textures of the round before are compressed by then).
-     * Without mipmaps, sprites are packed tighter from 1.21.11 on. {@code -Dtessera.selftest.reload=false}
+     * Without mipmaps, sprites are packed tighter from 1.21.11 on. The last one is as the first: from the disk cache. {@code -Dtessera.selftest.reload=false}
      * skips them.
      */
     private static final int[] RELOAD_MIPMAPS =
-            "false".equals(System.getProperty("tessera.selftest.reload")) ? new int[0] : new int[]{2, 0};
+            "false".equals(System.getProperty("tessera.selftest.reload")) ? new int[0] : new int[]{2, 0, 4};
+    /** Atlases the GPU had encoded when the last reload began: the last round has the first one's textures again. */
+    private static int encodedAtReload;
     private static int round, registrationsAtReload = -1;
     private static boolean earlierRoundsPassed = true;
     private static final List<String> EARLIER_ROUNDS = new ArrayList<>();
@@ -284,6 +291,7 @@ public final class TesseraSelfTest {
             int changed = RELOAD_MIPMAPS[round++];
             registrationsAtReload = CompressedAtlases.registrations();
             animatedChanged = 0;
+            encodedAtReload = GpuPipeline.encoded();
             looseSources.clear(); // the reload opens the packs again
             lastCompressedTick = ticks;
             LOGGER.info("Tessera self-test: mipmap levels {} -> {}, reloading", mc.options.mipmapLevels().get(), changed);
@@ -319,6 +327,14 @@ public final class TesseraSelfTest {
             out.add("everything on the GPU: " + (gpuDidIt ? "yes" : "NO") + "; " + GpuPipeline.encoded() + " textures encoded there so far, "
                     + GpuPipeline.refused() + " refused, " + onCpu + " images encoded by the CPU"
                     + (GpuPipeline.failure() != null ? "; turned off: " + GpuPipeline.failure() : ""));
+            if (RELOAD_MIPMAPS.length > 0 && round == RELOAD_MIPMAPS.length && !Config.get(Config.COMPRESS_LOOSE_TEXTURES)
+                    // With frames below its sprites the block atlas does not shrink back to what it was, up to 1.21.10.
+                    && !Config.get(Config.ANIMATIONS_IN_SHADER) && AtlasKernel.available()) {
+                boolean cached = GpuPipeline.encoded() == encodedAtReload;
+                out.add("textures as in the first round: " + (cached ? "all from the disk cache"
+                        : (GpuPipeline.encoded() - encodedAtReload) + " encoded again (NOT from the disk cache)"));
+                gpuDidIt &= cached;
+            }
         }
         if (AtlasFormats.choose(false) == null && AtlasFormats.choose(true) == null) {
             out.add("the GL driver takes none of BC1, BC7 and ASTC");
@@ -352,6 +368,11 @@ public final class TesseraSelfTest {
                     rgba ? "RGBA8888, as expected" : "NOT RGBA8888"));
             ok &= rgba;
         }
+        if (SpriteMips.enabled()) {
+            out.add(String.format("sprites whose mip levels Tessera made: %d, in %.1f ms of all threads together", SpriteMips.made(),
+                    SpriteMips.millis()));
+            ok &= SpriteMips.made() > 0;
+        }
         out.add("Kerria installed: " + ModCompat.isKerriaLoaded());
         boolean anyAnimated = false;
         for (var entry : compressed.entrySet()) {
@@ -366,8 +387,8 @@ public final class TesseraSelfTest {
         if (Config.get(Config.COMPRESS_LOOSE_TEXTURES)) {
             ok &= checkLooseTextures(out);
         }
-        if (Config.get(Config.ANIMATIONS_IN_SHADER) && ShaderAnimations.possibleHere() && !ModCompat.isKerriaLoaded()
-                && !ShaderAnimations.shaderPackInUse() && !shaderAnimationsChecked) {
+        if (Config.get(Config.ANIMATIONS_IN_SHADER) && AtlasShaders.possibleHere() && !ModCompat.isKerriaLoaded()
+                && !AtlasShaders.shaderPackInUse() && !shaderAnimationsChecked) {
             out.add("animationsInShader is on, but the shaders do not play the block atlas");
             ok = false;
         }
@@ -616,6 +637,13 @@ public final class TesseraSelfTest {
                 ok &= checkHiddenTexels(name, atlas, pixels, width, out);
             }
             ok &= checkMipLevels(name, atlas, out);
+            if (isBlocks(name) && TextureFiltering.blends(name)) {
+                boolean active = TextureFiltering.active();
+                if (!active) {
+                    out.add("  the block atlas should be filtered, but the shaders have no map of it");
+                }
+                ok &= active && FilterCheck.run(name, atlas, glId, width, height, out);
+            }
             if (DUMP_DIR != null) {
                 dump(name, expectedFormat, atlas, pixels, width, height);
             }
@@ -682,8 +710,9 @@ public final class TesseraSelfTest {
                     }
                 }
                 double psnr = seen == 0 ? 99 : 10 * Math.log10(65025.0 * 3 * seen / Math.max(squared, 1e-9));
-                // From level 3 on a 4x4 block has the texels of several sprites, and no format takes that many colours.
-                boolean right = psnr >= (level < 3 ? 24 : 20) && crossed <= seen / 200;
+                // From level 3 on a 4x4 block has the texels of several sprites, and no format takes many unrelated colours.
+                boolean grouped = isBlocks(name) && Config.get(Config.ARRANGE_ATLASES);
+                boolean right = psnr >= (level < 3 ? 24 : grouped ? 27 : 20) && crossed <= seen / 200;
                 ok &= right;
                 out.add(String.format("  %s level %d against the game's own: PSNR %.1f dB, %d of %d texels across the cutout threshold%s",
                         name, level, psnr, crossed, seen, right ? "" : " (NOT its mip levels)"));

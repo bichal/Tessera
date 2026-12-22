@@ -40,6 +40,17 @@ abstract class AtlasPlayer {
                 }
             }
         }
+        spritesByState.forEach((state, sprite) -> {
+            Timeline timeline = AnimationReader.timeline(state);
+            if (timeline != null) {
+                timelines.put(sprite.contents(), timeline);
+            }
+        });
+    }
+
+    /** The whole sequence of an animation, or null when it cannot be read. */
+    final Timeline timeline(SpriteContents contents) {
+        return timelines.get(contents);
     }
 
     /** Whether it has the frames of this sprite. */

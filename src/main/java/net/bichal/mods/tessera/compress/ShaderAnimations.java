@@ -3,19 +3,15 @@ package net.bichal.mods.tessera.compress;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
+import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL12;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GL33;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,9 +45,6 @@ public final class ShaderAnimations {
 
     private static volatile Boolean enabled;
 
-    /** The atlas a thread is laying out, for {@link #extendedHeight}. */
-    private static final ThreadLocal<String> STITCHING = new ThreadLocal<>();
-
     private ShaderAnimations() {
     }
 
@@ -61,74 +54,13 @@ public final class ShaderAnimations {
         if (known == null) {
             boolean on = Config.atStartup(Config.ANIMATIONS_IN_SHADER, "animationsInShader");
             String against = !on ? null : ModCompat.isKerriaLoaded() ? "Kerria draws the animations"
-                    : !possibleHere() ? "not possible on this system or in this version of Minecraft" : null;
+                    : !AtlasShaders.possibleHere() ? "not possible on this system or in this version of Minecraft" : null;
             if (against != null) {
                 LOGGER.info("animationsInShader stays off: {}.", against);
             }
             enabled = known = on && against == null;
         }
         return known;
-    }
-
-    /**
-     * Whether the shaders can be rewritten at all: not on macOS, whose OpenGL is too old, nor from Minecraft 26.3
-     * on, which turns them into another language and back before OpenGL sees them. The driver is asked later.
-     */
-    public static boolean possibleHere() {
-        return !System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac")
-                && (TesseraCompat.hasClass("com.mojang.blaze3d.opengl.GlStateManager")
-                || TesseraCompat.hasClass("com.mojang.blaze3d.platform.GlStateManager"));
-    }
-
-    // ---- shaders ----
-
-    private static volatile int mapUnit, framesUnit;
-    private static volatile boolean unitsKnown;
-    private static boolean shadersRewritten;
-
-    /** A fragment shader about to be compiled; returns the source to compile. Render thread. */
-    public static String rewrite(String source) {
-        if (!enabled() || !source.contains("sampler2D") || !supported()) {
-            return source;
-        }
-        String patched = AnimationShaders.patch(source, mapUnit, framesUnit);
-        if (patched == null) {
-            return source;
-        }
-        shadersRewritten = true;
-        return patched;
-    }
-
-    /** An atlas was created: asks the driver now, before any is laid out on other threads. Render thread. */
-    public static void prepare() {
-        if (enabled()) {
-            supported();
-        }
-    }
-
-    /** Whether the driver has what the rewritten shaders need; binds the empty map the first time. */
-    private static boolean supported() {
-        if (!unitsKnown) {
-            unitsKnown = true;
-            org.lwjgl.opengl.GLCapabilities caps;
-            try {
-                caps = GL.getCapabilities();
-            } catch (IllegalStateException e) {
-                LOGGER.info("animationsInShader stays off: the game does not draw with OpenGL.");
-                return false;
-            }
-            int units = GL11.glGetInteger(GL20.GL_MAX_TEXTURE_IMAGE_UNITS);
-            if ((caps.OpenGL42 || caps.GL_ARB_shading_language_420pack) && caps.OpenGL33 && units >= 16) {
-                // The last two: the game uses the first twelve at most.
-                mapUnit = Math.min(units, 32) - 2;
-                framesUnit = mapUnit + 1;
-                bindEmpty();
-            } else {
-                LOGGER.info("animationsInShader stays off: this driver cannot (GL_ARB_shading_language_420pack {}, {} texture units).",
-                        caps.GL_ARB_shading_language_420pack, units);
-            }
-        }
-        return framesUnit != 0;
     }
 
     // ---- where the frames go ----
@@ -151,20 +83,11 @@ public final class ShaderAnimations {
     public record Layout(int width, int height, List<Strip> strips) {
     }
 
-    /** The game starts laying out {@code atlas} on this thread; null when it is done. */
-    public static void stitching(String atlas) {
-        if (atlas == null) {
-            STITCHING.remove();
-        } else {
-            STITCHING.set(atlas);
-        }
-    }
-
     /** The height the atlas being laid out on this thread needs for its frames, or 0 to leave it alone. */
     public static int extendedHeight(Collection<Placed> sprites, int width, int mipLevel, int maxHeight) {
-        String atlas = STITCHING.get();
-        if (atlas == null || !isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasKernel.available() && !GpuPipeline.enabled()
-                || unitsKnown && framesUnit == 0 || shaderPackInUse() || !blocksAreDrawnByShadersOfOurs()) {
+        String atlas = AtlasShaders.stitchedAtlas();
+        if (atlas == null || !AtlasShaders.isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasKernel.available() && !GpuPipeline.enabled()
+                || AtlasShaders.unsupported() || AtlasShaders.shaderPackInUse() || !AtlasShaders.drawTheBlocks()) {
             return 0;
         }
         Layout layout = layout(sprites, width, mipLevel);
@@ -178,8 +101,8 @@ public final class ShaderAnimations {
 
     /** Where the frames of an atlas the game is uploading are; null when it was not laid out for them. */
     public static Layout layoutOf(String atlas, Collection<TextureAtlasSprite> sprites, int width, int height, int mipLevel) {
-        if (!isBlocks(atlas) || !enabled() || !compressesAnimated() || !shadersRewritten || !supported() || shaderPackInUse()
-                || !blocksAreDrawnByShadersOfOurs()) {
+        if (!AtlasShaders.isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasShaders.rewritten() || AtlasShaders.shaderPackInUse()
+                || !AtlasShaders.drawTheBlocks()) {
             return null;
         }
         List<Placed> placed = new ArrayList<>(sprites.size());
@@ -188,7 +111,7 @@ public final class ShaderAnimations {
         }
         Layout layout = layout(placed, width, mipLevel);
         // It may be higher: up to 1.21.10 an atlas never gets smaller than it was before a reload.
-        if (layout == null || layout.height() > height || !tellsApart(width, height)) {
+        if (layout == null || layout.height() > height || !AtlasShaders.tellsApart(width, height)) {
             LOGGER.info("The shaders do not play {}: it was not laid out for its frames ({} texels high, {} with them).", atlas, height,
                     layout == null ? "none" : layout.height());
             return null;
@@ -202,40 +125,6 @@ public final class ShaderAnimations {
      */
     private static boolean compressesAnimated() {
         return Config.get(Config.COMPRESS_ANIMATED_ATLASES) && !Config.get(Config.DISABLE_NATIVE_COMPRESSION);
-    }
-
-    private static volatile Boolean rewritesBlockShaders;
-
-    /**
-     * Whether the shaders that draw the blocks pass through {@link #rewrite}: the game's do, and Sodium's, which
-     * compiled them itself until Minecraft 26.2, where it leaves that to the game. Any thread.
-     */
-    private static boolean blocksAreDrawnByShadersOfOurs() {
-        Boolean known = rewritesBlockShaders;
-        if (known == null) {
-            String other = ModCompat.isLoaded("nvidium") ? "nvidium" : ModCompat.isLoaded("embeddium") ? "embeddium"
-                    : ModCompat.isLoaded("sodium") && !sodiumIsHooked() ? "this version of Sodium" : null;
-            if (other != null) {
-                LOGGER.info("animationsInShader stays off: {} draws the blocks with shaders Tessera does not reach.", other);
-            }
-            rewritesBlockShaders = known = other == null;
-        }
-        return known;
-    }
-
-    private static boolean sodiumIsHooked() {
-        String shaders = "net.caffeinemc.mods.sodium.client.gl.shader.";
-        try {
-            Class.forName(shaders + "ShaderWorkarounds", false, ShaderAnimations.class.getClassLoader()).getDeclaredField("tessera$REWRITES");
-            return true;
-        } catch (ReflectiveOperationException | LinkageError e) {
-            return !TesseraCompat.hasClass(shaders + "GlShader")
-                    && TesseraCompat.hasClass("net.caffeinemc.mods.sodium.client.render.chunk.ShaderChunkRenderer");
-        }
-    }
-
-    private static boolean isBlocks(String atlas) {
-        return atlas.endsWith("textures/atlas/blocks.png");
     }
 
     /** The same for the same sprites, whatever their order: once while laying out, once while uploading. */
@@ -278,18 +167,10 @@ public final class ShaderAnimations {
             strips.add(new Strip(sprite, w, h, Math.max(1, TesseraCompat.imageWidth(contents) / contents.width()), frames, at));
         }
         int height = align(y + rowHeight, unit);
-        while (!tellsApart(width, height)) {
+        while (!AtlasShaders.tellsApart(width, height)) {
             height += unit;
         }
         return new Layout(width, height, List.copyOf(strips));
-    }
-
-    /**
-     * The shaders tell the atlas by its size and proportions. It gets a size textures do not come in: those of
-     * entities or the GUI are square, or a power of two high.
-     */
-    private static boolean tellsApart(int width, int height) {
-        return Integer.bitCount(height) != 1 && height != width;
     }
 
     private static int align(int value, int unit) {
@@ -300,6 +181,56 @@ public final class ShaderAnimations {
 
     private static final int TABLES = 4;
 
+    /**
+     * Where in its sequence an animation is that the game only mentions when it shows another frame. Counts the ticks in
+     * between, and follows the game whenever it does.
+     */
+    static final class Clock {
+        private final Timeline timeline;
+        private int position, elapsed;
+        private boolean shown = true;
+
+        Clock(Timeline timeline) {
+            this.timeline = timeline;
+        }
+
+        /** The game shows this frame from this tick on. */
+        void show(int frame) {
+            int[] frames = timeline.indices();
+            // Ahead of the game, or on time: a frame that lasts longer than the count comes from further on.
+            for (int i = 0; i < frames.length; i++) {
+                int at = (position + i) % frames.length;
+                if (frames[at] == frame) {
+                    position = at;
+                    break;
+                }
+            }
+            elapsed = 0;
+            shown = true;
+        }
+
+        void tick() {
+            if (shown) {
+                shown = false;
+            } else if (++elapsed >= timeline.times()[position]) {
+                position = (position + 1) % timeline.indices().length; // the same picture again: the game says nothing
+                elapsed = 0;
+            }
+        }
+
+        int frame() {
+            return timeline.indices()[position];
+        }
+
+        int next() {
+            return timeline.indices()[(position + 1) % timeline.indices().length];
+        }
+
+        float progress() {
+            return (float) elapsed / Math.max(1, timeline.times()[position]);
+        }
+    }
+
     /** The atlas being played. */
     private static final class Playing extends AtlasPlayer {
         final Layout layout;
@@ -307,6 +238,8 @@ public final class ShaderAnimations {
         /** Two rows of four floats per animation: the shifts to its frame and to the next one; how much of that one, and the atlas's size. */
         final FloatBuffer table;
         final int map;
+        /** {@code smoothAnimations}: per animation the game does not blend, where in its sequence it is; null for others. */
+        final Clock[] clocks;
         /**
          * Copies of the table on the GPU, written in turn: the one last written may still be in use for the frame
          * before, and writing to it then would wait for that frame to be drawn.
@@ -322,7 +255,10 @@ public final class ShaderAnimations {
             this.frames = frames;
             int animations = layout.strips().size();
             this.table = MemoryUtil.memCallocFloat(animations * 8);
+            this.clocks = new Clock[animations];
             for (int i = 0; i < animations; i++) {
+                Timeline timeline = Config.get(Config.SMOOTH_ANIMATIONS) ? timeline(layout.strips().get(i).sprite().contents()) : null;
+                clocks[i] = timeline == null || timeline.interpolated() ? null : new Clock(timeline);
                 indices.put(layout.strips().get(i).sprite().contents(), i);
                 table.put((animations + i) * 4 + 1, layout.width()).put((animations + i) * 4 + 2, layout.height());
             }
@@ -340,6 +276,10 @@ public final class ShaderAnimations {
                 return;
             }
             Strip strip = layout.strips().get(index);
+            if (clocks[index] != null) {
+                clocks[index].show(frame.row() * strip.columns() + frame.column());
+                return; // flush() places it
+            }
             boolean blended = frame.interpolated() && frame.progress() > 0.0;
             int at = index * 4, below = layout.strips().size() * 4 + at;
             place(strip, frame.row() * strip.columns() + frame.column(), at);
@@ -365,15 +305,23 @@ public final class ShaderAnimations {
         /** Sends the table to the GPU if it changed. Binds both textures again: nothing else keeps their units. */
         @Override
         void flush() {
-            bind(mapUnit, map, null);
-            if (changed) {
-                current = (current + 1) % TABLES;
+            for (int i = 0; i < clocks.length; i++) {
+                if (clocks[i] != null) {
+                    clocks[i].tick();
+                    float progress = clocks[i].progress();
+                    place(layout.strips().get(i), clocks[i].frame(), i * 4);
+                    place(layout.strips().get(i), progress > 0 ? clocks[i].next() : 0, i * 4 + 2);
+                    put((clocks.length + i) * 4, progress);
+                }
             }
-            bind(framesUnit, frames[current], !changed ? null : () -> {
-                TesseraCompat.resetUnpackState();
-                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, layout.strips().size(), 2, GL11.GL_RGBA, GL11.GL_FLOAT, table);
-            });
-            changed = false;
+            AtlasShaders.bind(AtlasShaders.mapUnit(), map, 0);
+            if (changed) {
+                changed = false;
+                current = (current + 1) % TABLES;
+                AtlasShaders.update(frames[current], AtlasShaders.framesUnit(), layout.strips().size(), 2, table);
+            } else {
+                AtlasShaders.bind(AtlasShaders.framesUnit(), frames[current], 0);
+            }
         }
 
         @Override
@@ -397,9 +345,10 @@ public final class ShaderAnimations {
     public static void register(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState) {
         int cell = 0;
         for (Strip strip : layout.strips()) {
-            cell = gcd(gcd(gcd(gcd(cell, strip.sprite().x()), strip.sprite().y()), strip.width()), strip.height());
+            cell = AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(cell, strip.sprite().x()), strip.sprite().y()),
+                    strip.width()), strip.height());
         }
-        cell = gcd(gcd(cell, layout.width()), layout.height());
+        cell = AtlasShaders.gcd(AtlasShaders.gcd(cell, layout.width()), layout.height());
         int columns = layout.width() / cell, rows = layout.height() / cell;
         ShortBuffer cells = MemoryUtil.memCallocShort(columns * rows);
         Playing now;
@@ -415,7 +364,7 @@ public final class ShaderAnimations {
             int[] frames = new int[TABLES];
             GL11.glGenTextures(frames);
             now = new Playing(atlas, layout, spritesByState, GL11.glGenTextures(), frames);
-            fill(now.map, mapUnit, () -> {
+            AtlasShaders.fill(now.map, AtlasShaders.mapUnit(), () -> {
                 GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 2); // a row of an odd number of cells is not padded
                 GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R16UI, columns, rows, 0, GL30.GL_RED_INTEGER,
                         GL11.GL_UNSIGNED_SHORT, cells);
@@ -425,7 +374,7 @@ public final class ShaderAnimations {
             MemoryUtil.memFree(cells);
         }
         for (int table : now.frames) {
-            fill(table, framesUnit, () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, layout.strips().size(), 2, 0,
+            AtlasShaders.fill(table, AtlasShaders.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, layout.strips().size(), 2, 0,
                     GL11.GL_RGBA, GL11.GL_FLOAT, now.table));
         }
         AtlasPlayer.start(now); // which frees the one before
@@ -462,104 +411,26 @@ public final class ShaderAnimations {
         return playing == null ? null : playing.layout;
     }
 
-    // ---- a shader pack turned on or off ----
-
-    private static boolean packWasInUse;
-    private static int ticks;
-
-    /** Once per client tick: with a shader pack turned on or off, the atlas has to be laid out again. */
-    public static void tick() {
-        if (!enabled() || ++ticks % 20 != 0) {
-            return;
-        }
-        boolean inUse = shaderPackInUse();
-        if (inUse != packWasInUse) {
-            packWasInUse = inUse;
-            if (inUse == (playing != null)) {
-                LOGGER.info("A shader pack was turned {}; reloading resources so that the {} the animations.",
-                        inUse ? "on" : "off", inUse ? "game draws" : "shaders play");
-                net.minecraft.client.Minecraft.getInstance().reloadResourcePacks();
-            }
-        }
-    }
-
-    private static java.lang.reflect.Method loadedPack, packQuery;
-    private static Object packApi;
-    private static boolean packApiKnown;
-
-    /**
-     * Iris (Oculus has the same classes). Its API only answers in a world, so the pack it has loaded, which it does
-     * before the first atlas is laid out, comes first: else the game would load its resources twice. Any thread.
-     */
-    public static synchronized boolean shaderPackInUse() {
-        if (!packApiKnown) {
-            packApiKnown = true;
-            try {
-                loadedPack = Class.forName("net.irisshaders.iris.Iris").getMethod("getCurrentPack");
-            } catch (ReflectiveOperationException | LinkageError e) {
-                try {
-                    Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
-                    packApi = api.getMethod("getInstance").invoke(null);
-                    packQuery = api.getMethod("isShaderPackInUse");
-                } catch (ReflectiveOperationException | LinkageError none) {
-                    return false; // not installed
-                }
-            }
-        }
-        try {
-            return loadedPack != null ? ((java.util.Optional<?>) loadedPack.invoke(null)).isPresent()
-                    : packQuery != null && (boolean) packQuery.invoke(packApi);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return false;
-        }
-    }
-
     // ---- GL ----
 
-    private static void bindEmpty() {
+    static void bindEmpty() {
         if (emptyMap == 0) {
             emptyMap = GL11.glGenTextures();
             emptyFrames = GL11.glGenTextures();
             ShortBuffer nothing = MemoryUtil.memCallocShort(1);
             FloatBuffer nowhere = MemoryUtil.memCallocFloat(8);
             try {
-                fill(emptyMap, mapUnit, () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R16UI, 1, 1, 0,
+                AtlasShaders.fill(emptyMap, AtlasShaders.mapUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R16UI, 1, 1, 0,
                         GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_SHORT, nothing));
-                fill(emptyFrames, framesUnit, () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, 1, 2, 0,
+                AtlasShaders.fill(emptyFrames, AtlasShaders.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, 1, 2, 0,
                         GL11.GL_RGBA, GL11.GL_FLOAT, nowhere));
             } finally {
                 MemoryUtil.memFree(nothing);
                 MemoryUtil.memFree(nowhere);
             }
         } else {
-            bind(mapUnit, emptyMap, null);
-            bind(framesUnit, emptyFrames, null);
+            AtlasShaders.bind(AtlasShaders.mapUnit(), emptyMap, 0);
+            AtlasShaders.bind(AtlasShaders.framesUnit(), emptyFrames, 0);
         }
-    }
-
-    private static void fill(int texture, int unit, Runnable upload) {
-        bind(unit, texture, () -> {
-            TesseraCompat.resetUnpackState();
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
-            upload.run();
-        });
-    }
-
-    /** Binds a texture to one of our units, does something with it there, and makes the game's unit the active one again. */
-    private static void bind(int unit, int texture, Runnable then) {
-        int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-        GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
-        GL33.glBindSampler(unit, 0);
-        if (then != null) {
-            then.run();
-        }
-        GL13.glActiveTexture(active);
-    }
-
-    private static int gcd(int a, int b) {
-        return b == 0 ? a : gcd(b, a % b);
     }
 }

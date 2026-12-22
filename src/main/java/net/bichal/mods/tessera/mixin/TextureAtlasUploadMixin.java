@@ -6,7 +6,8 @@ import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
 import net.bichal.mods.tessera.compress.InPlaceAtlasCompressor;
 import net.bichal.mods.tessera.compress.LooseTextures;
-import net.bichal.mods.tessera.compress.ShaderAnimations;
+import net.bichal.mods.tessera.compress.AtlasShaders;
+import net.bichal.mods.tessera.compress.TextureFiltering;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
@@ -42,7 +43,7 @@ public abstract class TextureAtlasUploadMixin {
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void tessera$created(CallbackInfo ci) {
-        ShaderAnimations.prepare();
+        AtlasShaders.prepare();
     }
 
     /** The texture is about to be recreated as RGBA: until a new chain is uploaded, it is not compressed. */
@@ -51,6 +52,7 @@ public abstract class TextureAtlasUploadMixin {
         TextureAtlas atlas = (TextureAtlas) (Object) this;
         CompressedAtlases.unregister(atlas);
         CompressedAnimationUploader.unregister(atlas);
+        TextureFiltering.unregister(atlas);
         DebugOverlay.resetAtlas(atlas.location().toString());
         VramBudgetEngine.recordResident(atlas.location().toString(), -1);
         // Atlases are uploaded when resources are (re)loaded, and so is every other texture.
@@ -64,6 +66,8 @@ public abstract class TextureAtlasUploadMixin {
         TextureAtlas atlas = (TextureAtlas) (Object) this;
         LOGGER.info("Atlas {} stitched with {} sprites.", atlas.location(), preparations.regions().size());
         SpriteImages.uploaded(atlas);
+        TextureFiltering.register(atlas, preparations.regions().values(), preparations.width(), preparations.height(),
+                preparations.mipLevel());
         // Vanilla has already uploaded the RGBA atlas at this point; any failure
         // below must leave that upload intact instead of failing the reload.
         int generation = tessera$generation;

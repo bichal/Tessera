@@ -1,13 +1,13 @@
 package net.bichal.mods.tessera.mixin;
 
-import net.bichal.mods.tessera.compress.ShaderAnimations;
+import net.bichal.mods.tessera.compress.AtlasShaders;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
- * {@code animationsInShader}: every shader the game compiles passes through here as text. Where this does not
+ * {@code animationsInShader} and {@code textureFiltering}: every shader the game compiles passes through here as text. Where this does not
  * apply (from 26.3 on the game's OpenGL code is elsewhere), no shader is rewritten and the setting stays off.
  * The game's own names, on Fabric too: these classes are not obfuscated.
  */
@@ -24,7 +24,7 @@ public abstract class ShaderSourceMixin {
             argsOnly = true, require = 0, remap = false)
     private static java.util.List<String> tessera$rewriteParts(java.util.List<String> source) {
         String whole = String.join("", source);
-        String rewritten = ShaderAnimations.rewrite(whole);
+        String rewritten = AtlasShaders.rewrite(whole);
         return rewritten.equals(whole) ? source : java.util.List.of(rewritten);
     }
     //?}
@@ -32,6 +32,6 @@ public abstract class ShaderSourceMixin {
     @ModifyVariable(method = "glShaderSource(ILjava/lang/String;)V", at = @At("HEAD"),
             argsOnly = true, require = 0, remap = false)
     private static String tessera$rewrite(String source) {
-        return ShaderAnimations.rewrite(source);
+        return AtlasShaders.rewrite(source);
     }
 }

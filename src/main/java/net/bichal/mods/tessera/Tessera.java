@@ -5,7 +5,7 @@ import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
 import net.bichal.mods.tessera.compress.LooseTextures;
-import net.bichal.mods.tessera.compress.ShaderAnimations;
+import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
@@ -84,7 +84,7 @@ public final class Tessera {
     private static void onClientTick() {
         SpriteImages.tick();
         LooseTextures.tick();
-        ShaderAnimations.tick();
+        AtlasShaders.tick();
     }
 
     /**
@@ -181,6 +181,9 @@ public final class Tessera {
     private void onConfigLoading(ModConfigEvent.Loading event) {
         if (event.getConfig().getSpec() == Config.SPEC) {
             this.lastAppliedSettings = Config.ReloadSensitiveSnapshot.capture();
+            if (AtlasShaders.missedSettings()) {
+                Minecraft.getInstance().execute(() -> Minecraft.getInstance().reloadResourcePacks());
+            }
         }
     }
 

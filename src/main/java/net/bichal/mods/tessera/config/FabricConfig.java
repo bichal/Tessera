@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -59,14 +60,33 @@ final class FabricConfig {
         return setting(key, comment, def, String::trim);
     }
 
+    /^* One of an enum's constants, in lower case in the file. ^/
+    static <E extends Enum<E>> Setting<E> choice(String key, E def, String comment) {
+        return setting(key, comment, def, text -> {
+            for (E constant : def.getDeclaringClass().getEnumConstants()) {
+                if (constant.name().equalsIgnoreCase(text.trim())) {
+                    return constant;
+                }
+            }
+            LOGGER.warn("{}={} is not one of {}; using {}", key, text,
+                    java.util.Arrays.toString(def.getDeclaringClass().getEnumConstants()).toLowerCase(Locale.ROOT), text(def));
+            return def;
+        });
+    }
+
+    /^* A value as the file has it. ^/
+    private static String text(Object value) {
+        return value instanceof Enum<?> constant ? constant.name().toLowerCase(Locale.ROOT) : String.valueOf(value);
+    }
+
     private static <T> Setting<T> setting(String key, String comment, T def, Function<String, T> parse) {
         String stored = PROPERTIES.getProperty(key);
-        String[] value = {stored == null ? String.valueOf(def) : stored};
+        String[] value = {stored == null ? text(def) : stored};
         AtomicReference<T> current = new AtomicReference<>(stored == null ? def : parse.apply(stored));
         ENTRIES.add(new Entry(key, comment, value));
         Setting<T> setting = new Setting<>(current::get, () -> def, v -> {
             current.set(v);
-            value[0] = String.valueOf(v);
+            value[0] = text(v);
         }, FabricConfig::write);
         incomplete |= stored == null;
         return setting;

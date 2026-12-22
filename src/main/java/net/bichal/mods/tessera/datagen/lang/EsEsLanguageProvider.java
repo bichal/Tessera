@@ -24,6 +24,12 @@ public class EsEsLanguageProvider extends LanguageProvider {
         addConfigCategory("compression", "Compresión", "Qué texturas se comprimen y con cuánta calidad.", "Ajustes de Compresión");
         addConfigCategory("memory", "Memoria", "Memoria que el juego retiene sin usarla.", "Ajustes de Memoria");
         addConfigCategory("animations", "Animaciones", "Cómo se mueven las texturas animadas una vez comprimidas y la memoria que cuesta.", "Ajustes de Animaciones");
+        addConfigCategory("mipmaps", "Mipmaps", "Las versiones pequeñas de las texturas que se dibujan de lejos.", "Ajustes de Mipmaps");
+        addConfigCategory("filtering", "Filtrado de Texturas", "Cómo leen los shaders las texturas de los bloques.", "Ajustes de Filtrado de Texturas");
+        add("tessera.configuration.quality", "Mipmaps y Filtrado");
+        add("tessera.configuration.quality.tooltip", "Cómo se ven las texturas de lejos, en ángulo y de cerca.");
+        add("tessera.configuration.cacheAndDebug", "Caché y F3");
+        add("tessera.configuration.cacheAndDebug.tooltip", "Dónde se guardan en disco las texturas comprimidas y qué muestra la pantalla F3.");
         addConfigCategory("vramBudget", "Límite de VRAM", "Cuánta VRAM puede usar Tessera para los atlas comprimidos y el banco de frames de animación.", "Ajustes de Límite de VRAM");
         add("tessera.configuration.gpu", "GPU y VRAM");
         add("tessera.configuration.gpu.tooltip", "Codificación en la GPU y cuánta memoria suya puede usar Tessera.");
@@ -50,6 +56,9 @@ public class EsEsLanguageProvider extends LanguageProvider {
         addConfigOption("highQualityOpaqueAtlases", "Atlas Opacos en Alta Calidad",
                 "Guarda los atlas sin transparencia parcial (los cuadros, por ejemplo) en el formato grande: colores más fieles por el doble de su memoria de vídeo, que sigue siendo la cuarta parte de la de vanilla.");
 
+        addConfigOption("arrangeAtlases", "Agrupar Texturas Parecidas",
+                "Coloca juntas en el atlas las texturas de colores parecidos. De lejos, hasta dieciséis comparten un bloque comprimido, en el que no caben dieciséis colores sin relación: los ladrillos se veían azules y los tablones, verdes. No cuesta nada.");
+
         addConfigOption("compressLooseTextures", "Comprimir Entidades (Experimental)",
                 "EXPERIMENTAL: comprime también las texturas de las entidades y el panorama del menú principal, a partir de 128x128, unos segundos después de cargarse. Ocupan la cuarta parte de su memoria de vídeo: 18 MB menos en vanilla y cientos con un paquete de alta resolución. No toca las texturas que escribe un mod ni las que no quedarían igual.");
 
@@ -68,6 +77,44 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "Memoria que pueden ocupar los pasos de mezcla de las texturas animadas de un atlas. Las texturas vanilla conservan todos los pasos con cualquier valor. Los paquetes de alta resolución se mezclan en menos pasos para no pasarse: uno de 128x necesita unos 100 para conservarlos todos. Un valor mayor gasta esa RAM de más y alarga el primer arranque.");
         addConfigOption("animationFramesInVram", "Frames de Animación en VRAM (Experimental)",
                 "EXPERIMENTAL: guarda los frames de las animaciones en la memoria de vídeo y los copia en la GPU en vez de subirlos en cada tick. Necesita OpenGL 4.3 (no disponible en macOS) y hasta 64 MB de VRAM por atlas, o el doble de la memoria de animaciones si es más. Que sea más rápido depende del driver.");
+
+        // Opciones de Mipmaps y Filtrado
+        addConfigOption("mipmapFilter", "Filtro de Mipmaps",
+                "Cómo se crean las versiones pequeñas de una textura, las que se dibujan de lejos. No cuesta nada mientras juegas.");
+        add("tessera.configuration.mipmapFilter.game", "El de Minecraft");
+        add("tessera.configuration.mipmapFilter.game.tooltip", "El de Minecraft: como lo hace esta versión del juego.");
+        add("tessera.configuration.mipmapFilter.box", "Caja");
+        add("tessera.configuration.mipmapFilter.box.tooltip", "Caja: la media de cada 2x2 píxeles, pero en luz lineal y sin los invisibles, así los colores conservan su brillo.");
+        add("tessera.configuration.mipmapFilter.mitchell", "Mitchell");
+        add("tessera.configuration.mipmapFilter.mitchell.tooltip", "Mitchell: suave y tranquilo, casi sin halos.");
+        add("tessera.configuration.mipmapFilter.kaiser", "Kaiser");
+        add("tessera.configuration.mipmapFilter.kaiser.tooltip", "Kaiser: conserva más detalle. Es el nítido que ofrecen los motores de juegos.");
+        add("tessera.configuration.mipmapFilter.lanczos", "Lanczos");
+        add("tessera.configuration.mipmapFilter.lanczos.tooltip", "Lanczos: el más nítido, con halos leves.");
+        addConfigOption("mipmapSharpness", "Nitidez de Mipmaps",
+                "Realza las versiones pequeñas de las texturas. En exceso, parpadean de lejos.");
+        addConfigOption("preserveCutoutCoverage", "Conservar Densidad del Follaje",
+                "De las hojas, la hierba y otras texturas recortadas se dibuja de lejos tanto como de cerca: ni se vacían ni se rellenan con la distancia.");
+        addConfigOption("maxTextureResolution", "Tamaño Máximo de Textura",
+                "Reduce a la mitad, las veces que haga falta, las texturas de bloques y objetos mayores que esto al cargarlas. Un paquete de 512x a 128 ocupa una dieciseisava parte de su memoria, en la GPU y fuera de ella, y carga mucho antes.");
+        addConfigOption("textureFiltering", "Filtrado de Texturas (Experimental)",
+                "EXPERIMENTAL: cómo leen los bloques sus texturas. No se cuela nada de la textura de al lado. Mejor con un filtro de mipmaps que no sea el de Minecraft. Se desactiva mientras uses un paquete de shaders.");
+        add("tessera.configuration.textureFiltering.game", "El de Minecraft");
+        add("tessera.configuration.textureFiltering.game.tooltip", "El de Minecraft: el píxel más cercano. Desde la 1.21.11, el juego tiene una opción propia.");
+        add("tessera.configuration.textureFiltering.smooth", "Píxeles Suaves");
+        add("tessera.configuration.textureFiltering.smooth.tooltip", "Píxeles Suaves: tan nítido como el de Minecraft, sin dientes de sierra ni bordes que tiemblan entre píxeles. No cuesta casi nada.");
+        add("tessera.configuration.textureFiltering.rgss", "RGSS");
+        add("tessera.configuration.textureFiltering.rgss.tooltip", "RGSS: cuatro muestras por píxel, para el mínimo parpadeo.");
+        add("tessera.configuration.textureFiltering.bilinear", "Bilineal");
+        add("tessera.configuration.textureFiltering.bilinear.tooltip", "Bilineal: píxeles difuminados, como en la mayoría de juegos 3D. Para paquetes de alta resolución.");
+        add("tessera.configuration.textureFiltering.bicubic", "Bicúbico");
+        add("tessera.configuration.textureFiltering.bicubic.tooltip", "Bicúbico: como el bilineal, más redondeado y nítido. El más lento de cerca.");
+        addConfigOption("anisotropicFiltering", "Filtrado Anisotrópico (Experimental)",
+                "EXPERIMENTAL: mantiene nítidos los suelos y paredes que se alejan de ti. Solo cuesta más lo que se ve en ángulo, hasta este número de muestras por píxel. Se desactiva mientras uses un paquete de shaders.");
+        addConfigOption("mipmapBias", "Sesgo de Mipmaps (Experimental)",
+                "EXPERIMENTAL: décimas de nivel de mipmap. Por debajo de 0, las texturas son más nítidas de lejos y parpadean más; por encima, lo contrario. Se desactiva mientras uses un paquete de shaders.");
+        addConfigOption("smoothAnimations", "Animaciones Suaves (Experimental)",
+                "EXPERIMENTAL: con Animaciones en el Shader, mezcla los frames de todas las animaciones, no solo de las que lo piden: el agua y la lava fluyen en vez de ir a saltos. Cuesta una muestra más por píxel animado y nada de memoria.");
 
         // Opciones de Límite de VRAM
         addConfigOption("vramBudgetTargetMb", "Límite de VRAM",
@@ -99,7 +146,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.preset.default", "Equilibrado");
         add("tessera.configuration.preset.default.tooltip", "Los valores por defecto: estables y con el mejor equilibrio. Haz clic para pasar al siguiente perfil. Nada cambia hasta que pulses Hecho.");
         add("tessera.configuration.preset.quality", "Mejor Aspecto");
-        add("tessera.configuration.preset.quality.tooltip", "La codificación más lenta y fiel, formatos más grandes para cuadros y similares, y animaciones más suaves en paquetes de alta resolución. El primer arranque con unas texturas tarda más, y algunos atlas ocupan el doble de memoria de vídeo.");
+        add("tessera.configuration.preset.quality.tooltip", "La codificación más lenta y fiel, formatos más grandes para cuadros y similares, animaciones más suaves en paquetes de alta resolución, mipmaps más nítidos y texturas filtradas. El primer arranque con unas texturas tarda más, y algunos atlas ocupan el doble de memoria de vídeo.");
         add("tessera.configuration.preset.gpu", "Todo GPU (Muy Experimental)");
         add("tessera.configuration.preset.gpu.tooltip", "La GPU lo codifica todo, también las entidades, y los shaders reproducen las animaciones: el mínimo trabajo posible para la CPU. Hay que reiniciar el juego.");
         add("tessera.configuration.preset.memory", "Mínima Memoria (Experimental)");
@@ -121,6 +168,11 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.note.gpuFailed", "Esta GPU no ha podido, y se ha encargado la CPU. Reinicia el juego para volver a intentarlo; el registro dice qué ha pasado.");
         add("tessera.configuration.note.onWithGpu", "Siempre activado mientras codifica la GPU.");
         add("tessera.configuration.note.includedInImages", "Incluido en Liberar Imágenes de Sprites.");
+        add("tessera.configuration.note.needsShaderAnimations", "Necesita las Animaciones en el Shader activadas.");
+        add("tessera.configuration.note.needsMipmapFilter", "Necesita un filtro de mipmaps que no sea el de Minecraft.");
+        add("tessera.configuration.note.notWithShaderPack", "Hay un paquete de shaders en uso: lee las texturas a su manera.");
+        add("tessera.configuration.note.noLimit", "(sin límite)");
+        add("tessera.configuration.note.off", "(desactivado)");
         add("tessera.configuration.note.quality.fastest", "(el más rápido)");
         add("tessera.configuration.note.quality.default", "(por defecto)");
         add("tessera.configuration.note.quality.best", "(el mejor)");

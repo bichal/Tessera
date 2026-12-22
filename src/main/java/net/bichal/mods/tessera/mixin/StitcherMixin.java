@@ -2,6 +2,7 @@ package net.bichal.mods.tessera.mixin;
 
 import net.bichal.mods.tessera.compress.LooseTextures;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
+import net.bichal.mods.tessera.compress.TextureFiltering;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.Stitcher;
@@ -57,10 +58,11 @@ public abstract class StitcherMixin<T extends Stitcher.Entry> {
     @Inject(method = "getHeight", at = @At("RETURN"), cancellable = true)
     private void tessera$trimHeight(CallbackInfoReturnable<Integer> cir) {
         int withFrames = tessera$heightWithFrames();
-        if (withFrames > 0) {
-            cir.setReturnValue(withFrames);
-        } else if (Config.get(Config.TRIM_ATLASES)) {
-            cir.setReturnValue(tessera$trimmed(cir.getReturnValueI(), false));
+        int height = withFrames > 0 ? withFrames
+                : Config.get(Config.TRIM_ATLASES) ? tessera$trimmed(cir.getReturnValueI(), false) : cir.getReturnValueI();
+        height = TextureFiltering.height(getWidth(), height, mipLevel, maxHeight);
+        if (height != cir.getReturnValueI()) {
+            cir.setReturnValue(height);
         }
     }
 

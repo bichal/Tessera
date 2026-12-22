@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.config.TextureFilter;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -88,6 +89,38 @@ class AnimationShadersTest {
         assertNull(AnimationShaders.patch(SOLID.replace("texture(Sampler0, texCoord0)", "texture(Sampler0, texCoord0"), 30, 31));
         String once = AnimationShaders.patch(SOLID, 30, 31);
         assertNull(AnimationShaders.patch(once, 30, 31), "only once");
+    }
+
+    private static String filtered(String source, TextureFilter filter, int anisotropy, boolean animations) {
+        return AnimationShaders.patch(source, new AnimationShaders.Setup(animations ? 30 : -1, 31,
+                new FilterShaders.Mode(filter, anisotropy, -0.5F), 28, 29));
+    }
+
+    @Test
+    void aFilterNeedsNoAnimations() {
+        String patched = filtered(SOLID, TextureFilter.SMOOTH, 8, false);
+        assertNotNull(patched);
+        assertTrue(patched.contains("layout(binding = 28) uniform usampler2D tessera_Sprites;"), patched);
+        assertTrue(patched.contains("layout(binding = 29) uniform sampler2D tessera_Atlas;"));
+        assertTrue(patched.contains("#define TESSERA_FILTER 1\n#define TESSERA_ANISOTROPY 8\n#define TESSERA_BIAS -0.5\n"));
+        assertTrue(patched.contains("bool moved = false;"));
+        assertFalse(patched.contains("tessera_Map") || patched.contains("tessera_find"), "nothing of the animations");
+        assertFalse(patched.contains("FILTER\n                if (!moved)") || patched.contains("FIND"), "a placeholder was left");
+    }
+
+    @Test
+    void aFilterReadsTheFrameOfAnAnimation() {
+        String patched = filtered(SOLID, TextureFilter.BICUBIC, 1, true);
+        assertNotNull(patched);
+        assertTrue(patched.contains("bool moved = tessera_find(atlas, uv, shift, next);"), patched);
+        assertTrue(patched.contains("mix(filtered, tessera_filtered(uv, shift.zw), next)"));
+        assertFalse(AnimationShaders.patch(SOLID, 30, 31).contains("tessera_Sprites"), "nothing of the filter without one");
+    }
+
+    @Test
+    void theOrdinalsAreTheOnesTheShaderKnows() {
+        assertEquals(java.util.List.of("GAME", "SMOOTH", "RGSS", "BILINEAR", "BICUBIC"),
+                java.util.Arrays.stream(TextureFilter.values()).map(Enum::name).toList());
     }
 
     /** The shaders of the version under test, where its resources are on the class path. */
