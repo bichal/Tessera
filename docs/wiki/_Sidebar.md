@@ -1,0 +1,6 @@
+- [Home](Home.md)
+- [Settings](Settings.md)
+- [Memory savings](Memory-savings.md)
+- [Requirements and files](Requirements-and-files.md)
+- [How it works](How-it-works.md)
+- [Developers](Developers.md)
