@@ -72,7 +72,7 @@ released jars. Locally, a build without them uses the Java encoder.
 ### Releases and descriptions
 
 This README is also the description on Modrinth and CurseForge (everything outside `publish:off` blocks). Changelogs
-live in `docs/changelogs/<version>.md`; see [`docs/README.md`](./docs/README.md) for the release steps and previews.
+live in `docs/changelogs/<version>.md`; see [`docs/README.md`](https://github.com/bichal/Tessera/blob/main/docs/README.md) for the release steps and previews.
 
 ### Project layout
 
