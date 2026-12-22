@@ -69,6 +69,12 @@ released jars. Locally, a build without them uses the Java encoder.
 ./gradlew :1.21.1:selftest -PselftestFormats=astc -PselftestCompat=true   # ASTC through the Java encoder
 ```
 
+Any setting can be tried on Fabric, as in its file, with `;` between them:
+
+```bash
+./gradlew :1.21.1-fabric:selftest "-PselftestSettings=mipmaps.mipmapFilter=kaiser;filtering.textureFiltering=smooth"
+```
+
 ### Releases and descriptions
 
 This README is also the description on Modrinth and CurseForge (everything outside `publish:off` blocks). Changelogs
@@ -83,6 +89,7 @@ native/
   build-linux.sh        # Linux x86_64 + aarch64 build in Docker
   astc_bridge.*         # the astc-encoder glue
   atlas_kernel.*        # sprite digest, atlas assembly, mip chain, alpha bleed
+  mip_kernel.*          # mip levels of a sprite: Kaiser and other filters in linear light
   frame_kernel.*        # animation frames, blended steps included
   bc1_punch_through.*   # BC1 with one-bit alpha
   bc7enc_simd.h         # SSE2 loops for bc7enc (called through vendor/patches/)
@@ -96,9 +103,9 @@ native/
   vendor/icbc/          # icbc, for BC1 (fetched)
 src/main/java/net/bichal/mods/tessera/
   api/                  # AtlasCompressEvent
-  atlas/                # Atlas assembly, mip chains, compression/upload driver
+  atlas/                # Atlas assembly, order of its sprites, mip filters and chains, compression/upload driver
   cache/                # Disk cache
-  compress/             # Pipeline, animated-frame uploader, JNI + pure-Java encoders
+  compress/             # Pipeline, shader animations and texture filters, animated-frame uploader, JNI + pure-Java encoders
   compress/gpu/         # everythingOnGpu: slices of work between frames, encoders (GLSL among the resources), checks
   config/               # Config and rules
   gui/                  # F3 debug overlay

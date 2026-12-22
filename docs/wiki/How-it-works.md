@@ -41,8 +41,13 @@
 - Fully transparent texels are colour-bled as they are encoded, so cutout and GUI textures get no fringes.
 - Most of an atlas repeats itself: four in five 4x4 blocks of vanilla's are a copy of another one (empty space, flat
   colours). Each thread remembers the blocks it has encoded and copies the result for a repeat.
-- The mip levels are the ones the game made for each sprite, so leaves are as dense from afar as in vanilla. Without the
-  native library, texels are averaged instead.
+- The mip levels are the ones the game made for each sprite, so leaves are as dense from afar as in vanilla, or
+  Tessera's own with `mipmapFilter` (see [Mipmaps](#mipmaps)). Without the native library, texels are averaged instead.
+- Sprites that look alike are neighbours in the atlas (`arrangeAtlases`). On the smallest mip level a 16x16 sprite is one
+  texel, and sixteen of them share a compressed 4x4 block; no format can hold sixteen unrelated colours in one. The game
+  places the sprites of one size by name. Tessera gives them the same places in another order: it halves them along what
+  they differ in most, colour or transparency, until sixteen are left, and then swaps sprites between similar groups while
+  that helps. Bricks no longer look blue from afar.
 - The work around the encoders (reading the sprites, assembling the atlas, its mip levels, the animation frames) is in
   the native library as well. It runs once per resource reload, before Java has compiled the same loops, and takes
   Java tens of times longer then. Where the library is not available the Java versions do it, with the same result.
@@ -58,6 +63,50 @@
   (one colour line per block): it checks its own result and leaves an atlas as vanilla rather than store one that would
   look worse than about 27 dB PSNR.
 
+## Mipmaps
+
+A mip level is a texture at half the size, for when it is drawn from further away. The game makes them by averaging 2x2
+texels. With `mipmapFilter` Tessera makes them as game engines do when they import a texture:
+
+- **In linear light.** Averaging the numbers in the file makes everything darker than it looks: a chessboard of black and
+  white is as bright from afar as grey 188, not 128.
+- **Weighted by alpha.** Invisible texels do not tint the edges of leaves or glass. They get the colour around them, for
+  what blends texels later: filters and block compression.
+- **With a wider filter.** 2x2 texels let detail through that the smaller level cannot hold, which shimmers, and lose some
+  that it could. Mitchell looks at 8x8 texels, Kaiser and Lanczos at 12x12. At the edges the texture is mirrored, so no
+  texel counts for more than another.
+- **With the same coverage.** The share of a cutout texture that is drawn stays the same on every level: the alpha of each is
+  scaled so that as many of its texels pass the shader's test as on the first one.
+- **One frame at a time.** Nothing bleeds from one frame of an animation, or one sprite, into the next.
+
+The levels replace the game's in the sprite itself, before the atlas is put together, so everything after that works with
+them: compression, animations, `everythingOnGpu`, the disk cache, and atlases that are not compressed. From 1.21.11 on, a
+texture whose `.mcmeta` names the strategy `strict_cutout` or `dark_cutout`, or a cutoff bias, keeps the game's levels.
+The work is done natively, on the threads the game makes its own mip levels on.
+
+`maxTextureResolution` uses the same filter to make a texture smaller as it is loaded, before anything else has seen it. A
+texture with only opaque and invisible texels stays that way.
+
+## Texture filtering
+
+A texture of its own can simply be given a bilinear or an anisotropic filter. An atlas cannot: the filter would blend the
+edge of each sprite with whatever lies next to it. `textureFiltering` and `anisotropicFiltering` work inside the atlas:
+
+- A small texture says which sprite each cell of the atlas belongs to, and where that sprite ends. In vanilla it takes 18 KB.
+- The shaders, rewritten as for the animations below, look the pixel's sprite up once and hold every sample far enough
+  inside it for the filter not to reach out, on each mip level by itself. No padding is needed, and nothing bleeds in.
+- The samples are the GPU's own bilinear ones, through a second binding of the atlas: one per pixel up close, two between
+  mip levels. `smooth` moves the coordinate towards the middle of the texel, so that only the last pixel before its edge
+  is blended. `bicubic` reads 4x4 texels up close, and cuts off what overshoots.
+- `anisotropicFiltering` works out the ellipse the pixel covers on the texture. The mip level comes from its shorter axis, and
+  as many samples as it takes, up to the setting, are spread along the longer one.
+- A sample counts as much as it can be seen, so the invisible texels of leaves do not darken their edges. A cutout texture
+  is drawn where at least half of the pixel is there, whatever the shader's own threshold.
+- The atlas is told apart from other textures the same shaders draw by its size. It gets up to 64 more rows for that.
+
+From 1.21.11 on the game has a Texture Filtering option of its own. Where a sprite is filtered by Tessera, that one is not
+used.
+
 ## Animations in the shader
 
 Normally the game writes the current frame of every animated texture into the atlas, and Tessera does the same with
@@ -71,6 +120,8 @@ compressed blocks. `animationsInShader` does it as game engines such as Godot, U
 - Tessera adds a few lines to the game's shaders as they are compiled, and to Sodium's: before sampling the atlas they
   look the texel up, and move the coordinate to the frame. The mip level still comes from the original coordinate, so
   edges stay clean. Other textures drawn by the same shaders are told apart by their size.
+- The game blends the frames of some textures only, those that ask for it. With `smoothAnimations` the shader blends all of
+  them. As frames are never encoded together, it costs no memory.
 - Intel's integrated GPUs, where `compressAnimatedAtlases` does nothing because their driver stalls when frames are
   written into a compressed texture, can use it: no frame is written.
 - The game's own coordinates still point at the sprite's place, which holds its first frame. A shader Tessera does not
@@ -78,7 +129,7 @@ compressed blocks. `animationsInShader` does it as game engines such as Godot, U
 
 ## Everything on the GPU
 
-With `everythingOnGpu` textures are compressed where they already are, and no texel comes back to the CPU:
+With `everythingOnGpu` textures are compressed where they already are:
 
 - The game has just uploaded an atlas, with the mip levels it made itself. A fragment shader reads a 4x4 block of it and
   its output, a pixel of an integer texture, is that block's bytes: BC1, BC1 with one-bit alpha, BC7, or ASTC 4x4. The
@@ -92,6 +143,9 @@ With `everythingOnGpu` textures are compressed where they already are, and no te
   shader adds up how far it is from the original, and how many texels ended up on the other side of the cutout threshold.
   Four numbers per band come back. A driver that gets a shader wrong is found out before the atlas is used: the option
   turns itself off, and the CPU compresses that atlas and the rest.
+- Once an atlas is in use, its blocks are read back a megabyte at a time and written to the disk cache in the background. With
+  the native library, the next start finds them there after a look at the sprites, which takes a few milliseconds, and
+  encodes nothing but the animations. Blocks the CPU encoded in an earlier start serve too.
 - Every frame of every animation is encoded once, and so is every step of those the game blends, into a buffer that stays
   on the GPU (about 2 MB in vanilla). Showing one copies its blocks from there into the atlas. If the steps would take
   more than `animationMemoryMb`, they are blended and encoded in the tick that shows them. Together with

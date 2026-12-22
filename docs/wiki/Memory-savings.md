@@ -28,6 +28,7 @@ These are off by default; [Settings](Settings.md) says what can go wrong with ea
 | Option | What it saves |
 |---|---|
 | `compressLooseTextures` | Mobs and the title screen: with every vanilla entity loaded, their textures go from 33.3 to 13.4 MB |
+| `maxTextureResolution` | Whatever detail you can do without: each halving takes three quarters off, in VRAM and in RAM |
 | `trimAtlases` | The empty part of an atlas: a 128x pack's block atlas goes from 8192x4096 to 4544x4096 |
 
 [Back to Home](Home.md)

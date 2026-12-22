@@ -5,6 +5,44 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ## [Unreleased]
 
+### Added
+
+- `mipmapFilter` (`game` by default): mip levels made as game engines make them when they import a texture, with a box,
+  Mitchell, Kaiser or Lanczos filter over up to 12x12 texels, in linear light, weighted by alpha, each sprite and frame by
+  itself. `mipmapSharpness` sharpens them. `preserveCutoutCoverage` keeps the share of a cutout texture that is drawn the
+  same on every level. They replace the game's in the sprite, so compression, animations, the GPU's encoder, the disk
+  cache and shader packs all work with them. Native, with the same bytes from the Java version.
+- `textureFiltering` (`game` by default, experimental): the shaders that draw the block atlas filter it, `smooth`, `rgss`,
+  `bilinear` or `bicubic`, with nothing bleeding in from the sprites around. `anisotropicFiltering` (off, experimental)
+  adds up to 16 samples along the direction a texture is seen at a slant in, and `mipmapBias` shifts the mip level.
+  The game's shaders and Sodium's are rewritten, as for `animationsInShader`, and the two work together or apart. The
+  self-test compiles every filter and draws sprites up close, from afar, squeezed and turned: no pixel may leave the
+  colours of its sprite.
+- `arrangeAtlases` (on by default): sprites of one size and similar colours are placed next to each other in their atlas.
+  See Fixed.
+- `maxTextureResolution` (off): textures of blocks and items larger than this are made smaller as they load, with the filter of
+  the mip levels. It saves VRAM, RAM, encoding and stitching alike.
+- `smoothAnimations` (off, experimental): with `animationsInShader`, blends the frames of every animation, not only of
+  those whose texture asks for it.
+- The settings screen has a section for mipmaps and filtering, and Best Looks uses them.
+- `-PselftestSettings` runs the self-test with any settings on Fabric.
+
+### Changed
+
+- `everythingOnGpu` uses the disk cache: the blocks are read back in small pieces once they are in use, and the next start
+  with the same textures encodes no atlas again. Blocks the CPU encoded earlier serve too.
+- The tables the rewritten shaders read are updated without touching the game's texture units where the driver has direct
+  state access.
+- A 4x4 block without a visible texel keeps its mean colour instead of turning black, so that a filter that reaches into it
+  finds the colour around. The disk cache is filled again once for that.
+
+### Fixed
+
+- Far away blocks took the colour of others: bricks turned blue and planks green. On the smallest mip level sixteen sprites
+  share a compressed 4x4 block, which cannot hold sixteen unrelated colours, and the game places sprites by name. With
+  `arrangeAtlases` those that look alike share their blocks. On vanilla's block atlas that level goes from 22.7 to 30.6 dB,
+  and the one before from 28.6 to 33.5.
+
 ## [0.5.0] - 2026-12-22
 
 ### Added
