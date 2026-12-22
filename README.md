@@ -52,6 +52,7 @@ the developer guide.
 | Source code | [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html), see [`LICENSE-AGPL`](./LICENSE-AGPL) |
 | Artwork, branding and documentation | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), see [`LICENSE-CC`](./LICENSE-CC) |
 | bc7enc_rdo (bundled) | [MIT OR Unlicense](https://github.com/richgel999/bc7enc_rdo), see [`NOTICE`](./NOTICE) |
+| ICBC (bundled) | [MIT](https://github.com/castano/icbc), see [`NOTICE`](./NOTICE) |
 | ASTC Encoder (astcenc) (bundled) | [Apache-2.0](https://github.com/ARM-software/astc-encoder), see [`NOTICE`](./NOTICE) |
 | Basis Universal (bc7f encoder) (bundled) | [Apache-2.0](https://github.com/BinomialLLC/basis_universal), see [`NOTICE`](./NOTICE) |
 

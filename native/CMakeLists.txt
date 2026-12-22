@@ -19,11 +19,10 @@ set(VENDOR_DIR ${CMAKE_CURRENT_SOURCE_DIR}/vendor/bc7enc_rdo)
 # is not used, the bridge splits images into blocks itself.
 set(VENDOR_SOURCES
     ${VENDOR_DIR}/bc7enc.cpp
-    ${VENDOR_DIR}/rgbcx.cpp
     ${VENDOR_DIR}/bc7decomp.cpp
 )
 
-foreach(required bc7enc.h rgbcx.h rgbcx_table4.h rgbcx_table4_small.h bc7decomp.h)
+foreach(required bc7enc.h bc7decomp.h ../icbc/icbc.h)
     if(NOT EXISTS ${VENDOR_DIR}/${required})
         message(FATAL_ERROR
             "Vendor sources missing or incomplete in ${VENDOR_DIR} (missing "
@@ -97,6 +96,7 @@ add_library(tessera_bridge SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/astc_bridge.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/atlas_kernel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/frame_kernel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/bc1_encoder.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/bc1_punch_through.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/parallel.cpp
 )
@@ -114,7 +114,7 @@ foreach(exact frame_kernel.cpp bc1_punch_through.cpp)
     endif()
 endforeach()
 
-target_include_directories(tessera_bridge PRIVATE ${VENDOR_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(tessera_bridge PRIVATE ${VENDOR_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/vendor/icbc ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tessera_bridge PRIVATE astcenc basisu_bc7f)
 
 # The encoder spawns worker threads (std::thread). Without this, on glibc < 2.34

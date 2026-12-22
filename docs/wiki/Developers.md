@@ -34,10 +34,10 @@ Celeris is resolved from your local Maven repository (if you `publishToMavenLoca
 
 ### Native encoder
 
-The JNI library is built from `native/` (CMake) against the vendored bc7enc_rdo, basis_universal and astc-encoder sources:
+The JNI library is built from `native/` (CMake) against the vendored bc7enc_rdo, basis_universal, icbc and astc-encoder sources:
 
 ```bash
-bichal vendor .   # fetch the pinned upstream sources ([vendor.*]: bc7enc_rdo, astc-encoder, basis_universal)
+bichal vendor .   # fetch the pinned upstream sources ([vendor.*]: bc7enc_rdo, astc-encoder, basis_universal, icbc)
 
 # Windows x86_64 (Visual Studio + CMake)
 cmake -S native -B build-native/windows -A x64
@@ -86,12 +86,14 @@ native/
   frame_kernel.*        # animation frames, blended steps included
   bc1_punch_through.*   # BC1 with one-bit alpha
   bc7enc_simd.h         # SSE2 loops for bc7enc (called through vendor/patches/)
+  bc1_encoder.*         # the icbc glue
   parallel.*            # splits one image over the cores
   test/                 # native tests (-DTESSERA_BUILD_TESTS=ON)
   bc7f_bridge.*         # the bc7f (basis_universal) glue
   vendor/bc7enc_rdo/    # tessera_bridge.cpp (upstream sources are fetched, not committed)
   vendor/astcenc/       # ARM's astc-encoder (fetched)
   vendor/basisu/        # basis_universal's transcoder module, for bc7f (fetched)
+  vendor/icbc/          # icbc, for BC1 (fetched)
 src/main/java/net/bichal/mods/tessera/
   api/                  # AtlasCompressEvent
   atlas/                # Atlas assembly, mip chains, compression/upload driver

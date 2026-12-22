@@ -316,8 +316,8 @@ public final class AtlasCompressionDriver {
      * @param refused the chain of the fallback format for an atlas whose chosen format refused it
      *                (kept apart, so it is never served for an atlas that format would take)
      */
-    private static String chainKey(Fingerprint fingerprint, Encoding encoding, boolean refused) {
-        return fingerprint.digest() + AtlasCache.CHAIN_KEY + "q" + encoding.quality() + encoding.encoder() + CACHE_VERSION
+    private static String chainKey(Fingerprint fingerprint, CompressionPipeline.Target target, Encoding encoding, boolean refused) {
+        return fingerprint.digest() + AtlasCache.CHAIN_KEY + "q" + encoding.quality() + encoding.encoder() + cacheVersion(target)
                 + (refused ? "-r" : "");
     }
 
@@ -333,7 +333,7 @@ public final class AtlasCompressionDriver {
     ) {
         Encoding encoding = Encoding.current();
         try {
-            var hit = cache().readChain(chainKey(fingerprint, encoding, refused), target.cacheFormat(), encoding.quality());
+            var hit = cache().readChain(chainKey(fingerprint, target, encoding, refused), target.cacheFormat(), encoding.quality());
             if (hit.isEmpty()) {
                 return null;
             }
@@ -374,7 +374,7 @@ public final class AtlasCompressionDriver {
             levels.add(new AtlasCache.ChainLevel(level.width(), level.height(), level.compressedBlocks().duplicate()));
         }
         try {
-            cache().writeChain(chainKey(fingerprint, encoding, refused), compressed.target().cacheFormat(),
+            cache().writeChain(chainKey(fingerprint, compressed.target(), encoding, refused), compressed.target().cacheFormat(),
                     encoding.quality(), levels);
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("Failed writing chain entry for atlas {}", compressed.atlasLocation(), e);
@@ -472,7 +472,7 @@ public final class AtlasCompressionDriver {
             int rgbaBytes = Math.min(width * height * 4, mipLevel.rgba8().remaining());
             // Key on the input pixels per level, so any mip-filter change also invalidates.
             ByteBuffer blocks = levelEntries ? readCached(cache, cache.hashHex(mipLevel.rgba8(), rgbaBytes) + "-q" + quality
-                    + encoding.encoder() + CACHE_VERSION, format, width, height, quality) : null;
+                    + encoding.encoder() + cacheVersion(target), format, width, height, quality) : null;
             if (blocks != null) {
                 cacheHits++;
             } else {
@@ -768,8 +768,13 @@ public final class AtlasCompressionDriver {
         }
     }
 
-    /** Bump whenever encoder output for identical input changes (new presets, encoder upgrade). */
-    private static final String CACHE_VERSION = "v3"; // v2: alpha bleeding before encode; v3: bc7f + bc7enc best-of BC7
+    /**
+     * Bump a format's whenever its encoder's output for identical input changes. v2: alpha bleeding before the
+     * encode; v3: bc7f and bc7enc, whichever is closer, for BC7; v4: icbc for BC1.
+     */
+    private static String cacheVersion(CompressionPipeline.Target target) {
+        return target == CompressionPipeline.Target.BC1 || target == CompressionPipeline.Target.BC1_ALPHA ? "v4" : "v3";
+    }
 
     private static ByteBuffer readCached(AtlasCache cache, String cacheKey, AtlasCache.CompressedFormat format,
                                          int width, int height, int quality) {

@@ -25,6 +25,10 @@ native/vendor/bc7enc_rdo/*
 !native/vendor/bc7enc_rdo/LICENSE
 !native/vendor/bc7enc_rdo/VENDORING.md
 
+# VENDOR (icbc)
+native/vendor/icbc/*
+!native/vendor/icbc/LICENSE
+
 # VENDOR (astc-encoder)
 native/vendor/astcenc/*
 !native/vendor/astcenc/LICENSE

@@ -35,7 +35,7 @@ artifact = "net.bichal.mods:celeris-{mc}"
 maven = "https://bichal.github.io/Celeris/maven"
 repo = "bichal/Celeris"
 
-# JNI bridge (native/, CMake), staged from natives/<os>/<arch>/ into the jar: bc7enc_rdo (BC7, BC1)
+# JNI bridge (native/, CMake), staged from natives/<os>/<arch>/ into the jar: bc7enc_rdo (BC7), icbc (BC1)
 # and ARM's astc-encoder (ASTC, with NEON on Apple Silicon and Linux AArch64). Android launchers run
 # on bionic libc, which cannot load these; they use the pure-Java encoders. CI
 # (bichal-build-logic mod-ci.yml): ci_prepare vendors both encoders before every native build;
@@ -47,18 +47,23 @@ platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64", "macos-aarch64",
 ci_linux_script = "native/build-linux.sh"
 
 # Sources the bridge compiles but the repository does not carry: `bichal vendor` (and CI, before
-# the native build) fetches them at the pinned commit. From bc7enc_rdo only the block encoders
-# (bc7enc, rgbcx) and the BC7 decoder, patched to call native/bc7enc_simd.h; astc-encoder is used as
-# published.
+# the native build) fetches them at the pinned commit. From bc7enc_rdo only the BC7 block
+# encoder (bc7enc) and decoder, patched to call native/bc7enc_simd.h; the others are used as published.
 [vendor.bc7enc_rdo]
 git = "https://github.com/richgel999/bc7enc_rdo.git"
 commit = "b9438627eef73a1157e84201b6fa6eb2ffd6d9f0"
 dest = "native/vendor/bc7enc_rdo"
 copy = [
-  "bc7enc.h", "bc7enc.cpp", "rgbcx.h", "rgbcx.cpp", "rgbcx_table4.h", "rgbcx_table4_small.h",
-  "bc7decomp.h", "bc7decomp.cpp", "LICENSE",
+  "bc7enc.h", "bc7enc.cpp", "bc7decomp.h", "bc7decomp.cpp", "LICENSE",
 ]
 patches = ["native/vendor/patches/bc7enc_rdo.patch"]
+
+# The BC1 encoder.
+[vendor.icbc]
+git = "https://github.com/castano/icbc.git"
+commit = "f06e053377feaaa1fe6d433459f625622f8081d9"
+dest = "native/vendor/icbc"
+copy = ["icbc.h", "LICENSE"]
 
 [vendor.astcenc]
 git = "https://github.com/ARM-software/astc-encoder.git"
@@ -78,7 +83,7 @@ copy = ["transcoder/basisu*", "LICENSE", "NOTICE"]
 
 # Third-party code inside the jar (ids from bichal-build-logic/legal/catalog.toml).
 [legal.third_party]
-components = ["bc7enc_rdo", "astcenc", "basis_universal"]
+components = ["bc7enc_rdo", "icbc", "astcenc", "basis_universal"]
 
 # Releases and descriptions (bichal-build-logic/publishing). README.md is the
 # description on GitHub, Modrinth and CurseForge. Per-system jars (only that

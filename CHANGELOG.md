@@ -126,6 +126,10 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Changed
 
+- BC1 is encoded by [icbc](https://github.com/castano/icbc) (MIT) instead of rgbcx: at the default quality it is closer to
+  the original (30.51 dB against 30.38 on vanilla's blocks, 35.35 against 35.16 on a high-resolution pack's) in a third to
+  the same time, and as close as rgbcx's slowest level in a tenth of its. The native library is 280 KB smaller on every
+  system. BC1 atlases in the disk cache are encoded again once.
 - Less work on the render thread and less memory while atlases are compressed. Self-test, 1.21.1, vanilla textures, 4
   cores with software OpenGL, median of three launches: what Tessera takes from the render thread over the first
   resource load goes from 257 to 61 ms, and from 338 to 60 ms with the atlases in the disk cache. With a 128x pack of

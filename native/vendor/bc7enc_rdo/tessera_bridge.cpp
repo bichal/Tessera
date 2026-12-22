@@ -3,12 +3,12 @@
 #include "astc_bridge.h"
 #include "atlas_kernel.h"
 #include "bc7f_bridge.h"
+#include "bc1_encoder.h"
 #include "bc1_punch_through.h"
 #include "bc7enc.h"
 #include "bc7decomp.h"
 #include "frame_kernel.h"
 #include "parallel.h"
-#include "rgbcx.h"
 
 #include <cstring>
 #include <cstdint>
@@ -44,23 +44,6 @@ constexpr Bc7encPreset kBc7encBestOf[kMaxPreset + 1] = {
     {6, 64, true},   // 8
 };
 
-/// BC1 quality levels (0-8 scale) mapped to rgbcx's internal levels.
-///
-/// rgbcx::encode_bc1() only starts using 3-color blocks at level >= 5,
-/// so presets below that intentionally sit under the 3-color threshold.
-/// This matches the "fastest, lowest fidelity" framing of preset 0.
-constexpr int kBc1QualityLevels[kMaxPreset + 1] = {
-    2,   // Fastest, lowest quality
-    4,   // Fast
-    6,   // Balanced (3-color blocks enabled)
-    8,   // Balanced higher
-    10,  // Good quality
-    13,  // High quality
-    16,  // Very high quality
-    18,  // Maximum quality
-    18,  // The same: rgbcx has nothing above it
-};
-
 /// Images below this many blocks (a 128x128 texture) are encoded on the calling thread: animation
 /// frames and the small mip levels would spend more on starting threads than on encoding.
 constexpr uint64_t kMinBlocksForThreads = 1024;
@@ -71,7 +54,6 @@ std::once_flag g_encoders_init;
 
 void InitEncoders() {
     std::call_once(g_encoders_init, [] {
-        rgbcx::init(rgbcx::bc1_approx_mode::cBC1Ideal);
         bc7enc_compress_block_init();
     });
 }
@@ -193,7 +175,6 @@ static int64_t EncodeInto(
     const int preset = std::max(0, std::min(kMaxPreset, quality_preset));
 
     if (!bc7) {
-        const int level = kBc1QualityLevels[preset];
         ForEachBlockRow(blocks_x, blocks_y, [&](auto next_row) {
             BlockMemo<8> memo(size / 8u);
             uint8_t block[64];
@@ -201,7 +182,7 @@ static int64_t EncodeInto(
                 for (uint32_t bx = 0; bx < blocks_x; ++bx) {
                     ReadBlock(rgba8, width, height, bx, by, bleed, block);
                     memo.Get(block, out + (static_cast<uint64_t>(by) * blocks_x + bx) * 8u, [&](uint8_t* dst) {
-                        rgbcx::encode_bc1(level, dst, block, true, true);
+                        tessera_bc1::EncodeBlock(preset, block, dst);
                     });
                 }
             }

@@ -22,6 +22,8 @@ Tessera is made of two kinds of content, each under its own license.
 3. THIRD-PARTY COMPONENTS
    bc7enc_rdo (MIT OR Unlicense): sources compiled into the bundled
    native library. https://github.com/richgel999/bc7enc_rdo
+   ICBC (MIT): sources compiled into the bundled native library.
+   https://github.com/castano/icbc
    ASTC Encoder (astcenc) (Apache-2.0): sources compiled into the
    bundled native library. https://github.com/ARM-software/astc-
    encoder

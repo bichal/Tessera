@@ -18,10 +18,9 @@ block encoders directly, so only these are fetched and compiled:
 
 - `bc7enc.h` / `bc7enc.cpp` — the BC7 block encoder, the second opinion next to bc7f
   (`native/vendor/basisu`) from `compressionQuality` 2 up
-- `rgbcx.h` / `rgbcx.cpp`, `rgbcx_table4.h`, `rgbcx_table4_small.h` — the BC1 block encoder
 - `bc7decomp.h` / `bc7decomp.cpp` — the BC7 decoder behind `nativeDecompressBc7` (the round-trip check)
 
-Not vendored: `rdo_bc_encoder.*`, `ert.*`, `utils.*`, `dds_defs.h` (the image-level encoder and its
+Not vendored: `rgbcx.*` (BC1 is icbc's, `native/vendor/icbc`), `rdo_bc_encoder.*`, `ert.*`, `utils.*`, `dds_defs.h` (the image-level encoder and its
 RDO post-pass, which the bridge used to drive single-threaded), `bc7decomp_ref.cpp`, `lodepng.*`,
 `test.cpp` and the ISPC backend.
 
