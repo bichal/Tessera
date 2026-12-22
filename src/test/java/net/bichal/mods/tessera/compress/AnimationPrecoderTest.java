@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -273,6 +274,15 @@ class AnimationPrecoderTest {
         });
         read.frames().get("one").forEach((frame, chain) ->
                 assertSame(chain[0], read.frames().get("copy of one").get(frame)[0], "shared blocks stay shared"));
+    }
+
+    @Test
+    void aCancelledPrecodeStopsAtTheNextBatch() {
+        List<AnimationPrecoder.Sprite> sprites = List.of(sprite("one", 16, 16, 4, true, 3));
+        int[] asked = {0};
+        assertThrows(java.util.concurrent.CancellationException.class,
+                () -> AnimationPrecoder.encode(sprites, Target.BC7, 0, 5, () -> asked[0]++ == 1));
+        assertEquals(2, asked[0]);
     }
 
     @Test

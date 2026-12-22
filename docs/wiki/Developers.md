@@ -86,7 +86,7 @@ native/
   frame_kernel.*        # animation frames, blended steps included
   bc1_punch_through.*   # BC1 with one-bit alpha
   bc7enc_simd.h         # SSE2 loops for bc7enc (called through vendor/patches/)
-  parallel.h            # splits one image over the cores
+  parallel.*            # splits one image over the cores
   test/                 # native tests (-DTESSERA_BUILD_TESTS=ON)
   bc7f_bridge.*         # the bc7f (basis_universal) glue
   vendor/bc7enc_rdo/    # tessera_bridge.cpp (upstream sources are fetched, not committed)

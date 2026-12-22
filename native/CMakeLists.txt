@@ -98,7 +98,11 @@ add_library(tessera_bridge SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/atlas_kernel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/frame_kernel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/bc1_punch_through.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/parallel.cpp
 )
+# Catches what std::thread throws; everything else is built without exceptions (below).
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/parallel.cpp PROPERTIES COMPILE_OPTIONS
+    "$<IF:$<BOOL:${MSVC}>,/EHsc,-fexceptions>")
 # These must round exactly as the Java code they stand in for. A source's options come after its target's,
 # so they win over the fast floating point the encoders use.
 foreach(exact frame_kernel.cpp bc1_punch_through.cpp)

@@ -48,6 +48,7 @@ public final class Config {
                 "Cache directory for compressed atlas data, relative to the game directory.");
         SHOW_EXTENDED_DEBUG_BREAKDOWN = FabricConfig.bool("debug.showExtendedDebugBreakdown", false,
                 "Displays the expanded breakdown by atlas and by bucket on the F3 Debug Screen.");
+        FabricConfig.complete();
     }
     *///?} else {
     private static <T> Setting<T> wrap(ModConfigSpec.ConfigValue<T> value) {

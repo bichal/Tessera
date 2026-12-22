@@ -164,27 +164,22 @@ public abstract class TextureAtlasUploadMixin {
         IdentityHashMap<Object, TextureAtlasSprite> animatedSprites = null;
         if (animated) {
             animatedSprites = TesseraCompat.animatedSprites(self);
+            // Frames are written per 4x4 block, so each animated region (with its padding, 1.21.11+)
+            // must stay block aligned; past that level their blocks are patched in a retained RGBA copy.
+            alignedLevel = CompressedAnimationUploader.alignedMipLevels(mipLevel,
+                    CompressedAnimationUploader.animatedRects(sprites));
             String keptBecause = !AtlasPolicy.mayCompressAnimated(target)
                     ? (ModCompat.isKerriaLoaded() ? "Kerria writes its frames" : "animated atlases are not compressed with " + target)
                     : !CompressedAnimationUploader.canAnimate(true) ? "animation states cannot be read"
                     : animatedSprites == null ? "animation states do not match its animated sprites"
+                    // As from 1.21.11 with mipmaps off: sprites one texel apart, in cells of 18x18.
+                    : alignedLevel < 0 ? "not every animated sprite is made of whole 4x4 blocks"
                     : null;
             if (keptBecause != null) {
                 LOGGER.info("Atlas {} has animated sprites: kept as RGBA8888 ({}).", atlasName, keptBecause);
                 CompressedAtlases.keepForAnimations(self, AtlasPolicy.rgbaChainBytes(width, height, mipLevel));
                 return;
             }
-            // Frames are written per 4x4 block, so each animated region (with its padding, 1.21.11+)
-            // must stay block aligned; past that level their blocks are patched in a retained RGBA copy.
-            int[] animatedRects = sprites.stream()
-                    .filter(sprite -> TesseraCompat.isAnimated(sprite.contents()))
-                    .flatMapToInt(sprite -> {
-                        int padding = TesseraCompat.padding(sprite);
-                        return java.util.stream.IntStream.of(sprite.getX(), sprite.getY(),
-                                sprite.contents().width() + 2 * padding, sprite.contents().height() + 2 * padding);
-                    })
-                    .toArray();
-            alignedLevel = CompressedAnimationUploader.alignedMipLevels(mipLevel, animatedRects);
             if (alignedLevel < mipLevel) {
                 LOGGER.info("Atlas {}: animated sprites patched per block at mip levels {}..{}.",
                         atlasName, alignedLevel + 1, mipLevel);

@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 
 /**
  * Encodes every frame of an atlas's animated sprites ahead of time: each keyframe, and each blended step
@@ -83,8 +85,10 @@ final class AnimationPrecoder {
     /**
      * @param frames blocks per mip level by {@link AnimationFrames#key}, by sprite owner; a level that failed is null
      * @param plans  the same frames in the order they were planned
+     * @param complete whether no level failed
      */
-    record Result(Map<Object, Map<Long, ByteBuffer[]>> frames, int stills, int blends, List<Plan> plans) {
+    record Result(Map<Object, Map<Long, ByteBuffer[]>> frames, int stills, int blends, List<Plan> plans,
+                  boolean complete) {
     }
 
     /** A sprite's frames to encode: its keyframes, then its blended steps in sequence order, each once. */
@@ -98,12 +102,14 @@ final class AnimationPrecoder {
 
     private final CompressionPipeline.Target target;
     private final int quality;
+    private final BooleanSupplier cancelled;
     /** The batch buffer, kept from one group of sprites to the next. */
     private ByteBuffer strip = ByteBuffer.allocate(0);
 
-    private AnimationPrecoder(CompressionPipeline.Target target, int quality) {
+    private AnimationPrecoder(CompressionPipeline.Target target, int quality, BooleanSupplier cancelled) {
         this.target = target;
         this.quality = quality;
+        this.cancelled = cancelled;
     }
 
     /** The finest blending (steps per transition) whose encoded frames stay within {@code maxBytes}. */
@@ -140,7 +146,13 @@ final class AnimationPrecoder {
     }
 
     static Result encode(List<Sprite> sprites, CompressionPipeline.Target target, int quality, int maxSteps) {
-        return new AnimationPrecoder(target, quality).run(plans(sprites, maxSteps));
+        return encode(sprites, target, quality, maxSteps, () -> false);
+    }
+
+    /** @throws CancellationException once {@code cancelled} says so, asked between batches */
+    static Result encode(List<Sprite> sprites, CompressionPipeline.Target target, int quality, int maxSteps,
+                         BooleanSupplier cancelled) {
+        return new AnimationPrecoder(target, quality, cancelled).run(plans(sprites, maxSteps));
     }
 
     // ---- disk cache ----
@@ -223,6 +235,9 @@ final class AnimationPrecoder {
     /** Keeps the frames of {@code result} for the next launch: where each one's blocks are, then the blocks. */
     static void store(AtlasCache cache, String key, Result result, CompressionPipeline.Target target, int quality)
             throws IOException {
+        if (!result.complete()) {
+            return; // tried again next time
+        }
         int places = places(result.plans());
         ByteBuffer table = ByteBuffer.allocateDirect(places * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN);
         Map<ByteBuffer, Integer> stored = new IdentityHashMap<>();
@@ -231,9 +246,6 @@ final class AnimationPrecoder {
         for (Plan plan : result.plans()) {
             for (ByteBuffer[] chain : plan.chains()) {
                 for (int level = 0; level < plan.sprite().alignedLevels(); level++) {
-                    if (chain[level] == null) {
-                        return; // failed to encode: tried again next time
-                    }
                     Integer place = stored.get(chain[level]);
                     if (place == null) {
                         place = Math.toIntExact(end / PLACE_BYTES);
@@ -302,16 +314,20 @@ final class AnimationPrecoder {
     private static Result result(List<Plan> plans) {
         Map<Object, Map<Long, ByteBuffer[]>> result = new HashMap<>();
         int stills = 0, frames = 0;
+        boolean complete = true;
         for (Plan plan : plans) {
             stills += plan.stills();
             frames += plan.frames().size();
             Map<Long, ByteBuffer[]> byKey = new HashMap<>(plan.frames().size() * 2);
             for (int i = 0; i < plan.frames().size(); i++) {
                 byKey.put(AnimationFrames.key(plan.frames().get(i)), plan.chains().get(i));
+                for (int level = 0; level < plan.sprite().alignedLevels(); level++) {
+                    complete &= plan.chains().get(i)[level] != null;
+                }
             }
             result.put(plan.sprite().owner(), byKey);
         }
-        return new Result(result, stills, frames - stills, plans);
+        return new Result(result, stills, frames - stills, plans, complete);
     }
 
     private static Plan plan(Sprite sprite, int maxSteps) {
@@ -422,6 +438,9 @@ final class AnimationPrecoder {
 
         /** Encodes what is waiting and hands every frame its blocks. */
         void flush() {
+            if (cancelled.getAsBoolean()) {
+                throw new CancellationException();
+            }
             if (used > 0) {
                 ByteBuffer blocks = CompressionPipeline.compressBlocking("animation frames",
                         rgba.slice(0, used).order(ByteOrder.LITTLE_ENDIAN), width, used / (width * 4), target, quality,

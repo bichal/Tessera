@@ -300,7 +300,8 @@ public final class TesseraCompat {
      * runs on 1.21.2 - 1.21.4). Fabric runs them as method_4315 and method_61940.
      */
     private static final java.lang.invoke.MethodHandle ABGR_PIXEL = imagePixel("getPixelRGBA", "method_4315");
-    private static final boolean ARGB_PIXELS = ABGR_PIXEL == null;
+    /** From 1.21.2 on. */
+    public static final boolean ARGB_PIXELS = ABGR_PIXEL == null;
     private static final java.lang.invoke.MethodHandle IMAGE_PIXEL = ARGB_PIXELS
             ? imagePixel("getPixel", "method_61940") : ABGR_PIXEL;
 

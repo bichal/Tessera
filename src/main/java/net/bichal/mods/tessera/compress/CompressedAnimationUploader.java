@@ -107,6 +107,8 @@ public final class CompressedAnimationUploader {
      */
     private static final class Precode {
         boolean running;
+        /** The atlas was dropped, by a reload for example: nobody waits for its frames. Read by the worker. */
+        volatile boolean dropped;
         /** From 1.21.11: every animation is drawn on the next tick, whether its frame changed or not. */
         boolean redrawAll;
         /** Up to 1.21.10: the last frame held back for each region, by its place in the atlas. */
@@ -277,8 +279,11 @@ public final class CompressedAnimationUploader {
                 deepSources(atlas, alignedLevel, maxLevel), bank, new DeepBatch(), new IdentityHashMap<>(),
                 new IdentityHashMap<>(), new IdentityHashMap<>(), new Precode());
         AtlasState previous = COMPRESSED_ATLASES.put(atlas, state);
-        if (previous != null && previous.bank() != null) {
-            previous.bank().release();
+        if (previous != null) {
+            previous.precode().dropped = true;
+            if (previous.bank() != null) {
+                previous.bank().release();
+            }
         }
         registrations++;
         precode(atlas, state);
@@ -296,6 +301,7 @@ public final class CompressedAnimationUploader {
     public static void unregister(TextureAtlas atlas) {
         AtlasState removed = COMPRESSED_ATLASES.remove(atlas);
         if (removed != null) {
+            removed.precode().dropped = true;
             if (removed.bank() != null) {
                 removed.bank().release();
             }
@@ -387,11 +393,14 @@ public final class CompressedAnimationUploader {
         try {
             WORKER.execute(() -> {
                 try {
+                    if (state.precode().dropped) {
+                        return;
+                    }
                     long start = System.nanoTime();
                     String key = AnimationPrecoder.cacheKey(sprites, quality, maxSteps);
                     AnimationPrecoder.Result stored = loadFrames(key, sprites, target, quality, maxSteps);
                     AnimationPrecoder.Result result = stored != null ? stored
-                            : AnimationPrecoder.encode(sprites, target, quality, maxSteps);
+                            : AnimationPrecoder.encode(sprites, target, quality, maxSteps, () -> state.precode().dropped);
                     LOGGER.info("Precoded {} animation frames and {} blended frames ({} mip level(s)): {} ms copying"
                                     + " sprite images on the render thread, {} ms {} in the background.",
                             result.stills(), result.blends(), levels + 1, readMillis, (System.nanoTime() - start) / 1_000_000,
@@ -403,6 +412,8 @@ public final class CompressedAnimationUploader {
                     if (stored == null) {
                         storeFrames(key, result, target, quality); // the animations already have them
                     }
+                } catch (java.util.concurrent.CancellationException e) {
+                    LOGGER.debug("Precoding of a dropped atlas's animations stopped");
                 } catch (Throwable t) { // running out of memory included: the animations must move again
                     LOGGER.warn("Precoding animation frames failed; they are encoded when first shown", t);
                     handOff(() -> finishPrecode(state));
@@ -534,17 +545,33 @@ public final class CompressedAnimationUploader {
 
     /**
      * Highest mip level at which every animated sprite region stays aligned to
-     * 4x4 blocks (position and size), so compressed sub-image updates are legal.
+     * 4x4 blocks (position and size), so compressed sub-image updates are legal;
+     * -1 when one is not even at level 0, and the atlas cannot be compressed.
+     *
+     * @param animatedRects see {@link #animatedRects}
      */
     public static int alignedMipLevels(int requestedMaxLevel, int[] animatedRects) {
         int level = requestedMaxLevel;
         for (int i = 0; i < animatedRects.length; i += 4) {
             int x = animatedRects[i], y = animatedRects[i + 1], w = animatedRects[i + 2], h = animatedRects[i + 3];
-            while (level > 0 && !isBlockAligned(x >> level, y >> level, w >> level, h >> level)) {
+            // Whole multiples, not x >> level: that would drop the remainder that makes a sprite unaligned.
+            while (level >= 0 && ((x | y | w | h) & (4 << level) - 1) != 0) {
                 level--;
             }
         }
         return level;
+    }
+
+    /** Where the animated ones of {@code sprites} are, padding included: x, y, width and height of each. */
+    public static int[] animatedRects(java.util.Collection<TextureAtlasSprite> sprites) {
+        return sprites.stream()
+                .filter(sprite -> TesseraCompat.isAnimated(sprite.contents()))
+                .flatMapToInt(sprite -> {
+                    int padding = TesseraCompat.padding(sprite);
+                    return java.util.stream.IntStream.of(sprite.getX(), sprite.getY(),
+                            sprite.contents().width() + 2 * padding, sprite.contents().height() + 2 * padding);
+                })
+                .toArray();
     }
 
     private static boolean isBlockAligned(int x, int y, int w, int h) {
@@ -717,7 +744,7 @@ public final class CompressedAnimationUploader {
                 break; // every level from here on is one of them
             }
             if (!isBlockAligned(x >> level, y >> level, w, h)) {
-                break; // unreachable: alignedLevel guarantees alignment up to here
+                break; // unreachable: an atlas is only registered with every level up to here aligned
             }
             ByteBuffer blocks = encoded[level];
             if (blocks == null) {

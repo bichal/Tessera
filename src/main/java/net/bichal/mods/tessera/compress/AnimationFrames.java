@@ -15,9 +15,9 @@ final class AnimationFrames {
 
     /** How a version blends two frames. The order is the native bridge's (frame_kernel.h). */
     enum Blend {
-        /** Up to 1.21.4: {@code InterpolationData.mix}, in double, alpha from the current frame. */
+        /** Up to 1.21.1: {@code InterpolationData.mix}, in double, alpha from the current frame. */
         MIX_DOUBLE,
-        /** 1.21.5 to 1.21.10: {@code ARGB.lerp}, in float, alpha included. */
+        /** 1.21.2 to 1.21.10: {@code ARGB.lerp}, in float, alpha included. */
         LERP_FLOAT,
         /** From 1.21.11: the {@code animate_sprite_interpolate} shader. */
         SHADER
@@ -29,7 +29,7 @@ final class AnimationFrames {
             *///?} else if >=1.21.10 {
             /*Blend.LERP_FLOAT;
             *///?} else
-            Blend.MIX_DOUBLE;
+            TesseraCompat.ARGB_PIXELS ? Blend.LERP_FLOAT : Blend.MIX_DOUBLE; // this build runs up to 1.21.4
 
     /** Mip levels a frame can have (Minecraft stops at 4; this leaves room). */
     static final int MAX_LEVELS = 16;

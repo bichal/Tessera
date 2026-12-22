@@ -1,6 +1,7 @@
 // astc_bridge.cpp
 
 #include "astc_bridge.h"
+#include "parallel.h"
 
 #include "astcenc.h"
 
@@ -64,9 +65,12 @@ int64_t Compress(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t 
     std::vector<astcenc_error> status(threads, ASTCENC_SUCCESS);
     std::vector<std::thread> workers;
     for (unsigned i = 1; i < threads; ++i) {
-        workers.emplace_back([&, i] {
+        const bool started = tessera::StartThread(workers, [&, i] {
             status[i] = astcenc_compress_image(context.get(), &image, &kIdentity, out, out_size, i);
         });
+        if (!started) {
+            break; // astcenc hands its blocks to the threads that ask for them
+        }
     }
     status[0] = astcenc_compress_image(context.get(), &image, &kIdentity, out, out_size, 0);
     for (std::thread& worker : workers) {

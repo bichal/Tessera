@@ -301,8 +301,8 @@ public final class AtlasCompressionDriver {
      * @param refused the chain of the fallback format for an atlas whose chosen format refused it
      *                (kept apart, so it is never served for an atlas that format would take)
      */
-    private static String chainKey(Fingerprint fingerprint, int quality, boolean refused) {
-        return fingerprint.digest() + AtlasCache.CHAIN_KEY + "q" + quality + backendTag() + CACHE_VERSION
+    private static String chainKey(Fingerprint fingerprint, Encoding encoding, boolean refused) {
+        return fingerprint.digest() + AtlasCache.CHAIN_KEY + "q" + encoding.quality() + encoding.encoder() + CACHE_VERSION
                 + (refused ? "-r" : "");
     }
 
@@ -316,9 +316,9 @@ public final class AtlasCompressionDriver {
             String atlasLocation, CompressionPipeline.Target target, Fingerprint fingerprint, int requestedMaxLevel,
             boolean refused
     ) {
-        int quality = Config.get(Config.COMPRESSION_QUALITY);
+        Encoding encoding = Encoding.current();
         try {
-            var hit = cache().readChain(chainKey(fingerprint, quality, refused), target.cacheFormat(), quality);
+            var hit = cache().readChain(chainKey(fingerprint, encoding, refused), target.cacheFormat(), encoding.quality());
             if (hit.isEmpty()) {
                 return null;
             }
@@ -335,7 +335,7 @@ public final class AtlasCompressionDriver {
             // Advisory only: the compressed chain always takes less than the RGBA atlas it replaces.
             VramBudgetEngine.isWithinBudget(atlasLocation, resident);
             LOGGER.info("Atlas {}: all {} mip level(s) served from one disk cache entry.", atlasLocation, levels.size());
-            return new CompressedAtlas(atlasLocation, target, levels, requestedMaxLevel);
+            return new CompressedAtlas(atlasLocation, target, levels, requestedMaxLevel, Map.of(), encoding);
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("Ignoring unreadable chain entry for atlas {}", atlasLocation, e);
             return null;
@@ -343,22 +343,24 @@ public final class AtlasCompressionDriver {
     }
 
     /**
-     * Stores a complete chain under the atlas fingerprint for the next run.
+     * Stores a complete chain under the atlas fingerprint for the next run, with the settings it was encoded
+     * with: they may have changed since. A chain two encoders took part in is not stored.
      *
      * @param refused {@code compressed} is in the fallback format, after the preferred one refused the atlas
      */
     public static void storeChain(Fingerprint fingerprint, CompressedAtlas compressed, boolean refused) {
-        if (compressed == null || !isFullChain(compressed)) {
+        if (compressed == null || compressed.encoding() == null || !isFullChain(compressed)) {
             return;
         }
-        int quality = Config.get(Config.COMPRESSION_QUALITY);
+        Encoding encoding = compressed.encoding();
         List<AtlasCache.ChainLevel> levels = new ArrayList<>(compressed.levels().size());
         for (CompressedLevel level : compressed.levels()) {
             // A view of its own: the chain may be uploading on the render thread meanwhile.
             levels.add(new AtlasCache.ChainLevel(level.width(), level.height(), level.compressedBlocks().duplicate()));
         }
         try {
-            cache().writeChain(chainKey(fingerprint, quality, refused), compressed.target().cacheFormat(), quality, levels);
+            cache().writeChain(chainKey(fingerprint, encoding, refused), compressed.target().cacheFormat(),
+                    encoding.quality(), levels);
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("Failed writing chain entry for atlas {}", compressed.atlasLocation(), e);
         }
@@ -420,7 +422,7 @@ public final class AtlasCompressionDriver {
     ) {
         if (!target.gpuSupported()) {
             LOGGER.info("[Tessera coverage] Atlas {} SKIPPED ({} unsupported on this GPU).", atlasLocation, target);
-            return new CompressedAtlas(atlasLocation, target, List.of(), requestedMaxLevel);
+            return new CompressedAtlas(atlasLocation, target, List.of(), requestedMaxLevel, Map.of(), null);
         }
 
         // Advisory only (it logs a warning): leaving an atlas uncompressed because the compressed chain
@@ -438,11 +440,11 @@ public final class AtlasCompressionDriver {
         // off the render thread, and the native encoder parallelises each level
         // internally, so a per-call pool plus queue would only add overhead.
         List<CompressedLevel> compressedLevels = new ArrayList<>(mipLevels.size());
-        int quality = Config.get(Config.COMPRESSION_QUALITY);
+        Encoding encoding = Encoding.current();
+        int quality = encoding.quality();
         String key = atlasLocation.toString();
         AtlasCache cache = cache();
         AtlasCache.CompressedFormat format = target.cacheFormat();
-        String backendTag = backendTag();
         int cacheHits = 0;
         // Only versions before the whole-chain entries wrote one entry per level.
         boolean levelEntries = cache.hasLevelEntries();
@@ -455,7 +457,7 @@ public final class AtlasCompressionDriver {
             int rgbaBytes = Math.min(width * height * 4, mipLevel.rgba8().remaining());
             // Key on the input pixels per level, so any mip-filter change also invalidates.
             ByteBuffer blocks = levelEntries ? readCached(cache, cache.hashHex(mipLevel.rgba8(), rgbaBytes) + "-q" + quality
-                    + backendTag + CACHE_VERSION, format, width, height, quality) : null;
+                    + encoding.encoder() + CACHE_VERSION, format, width, height, quality) : null;
             if (blocks != null) {
                 cacheHits++;
             } else {
@@ -474,7 +476,10 @@ public final class AtlasCompressionDriver {
             LOGGER.info("Atlas {}: {} of {} mip level(s) served from disk cache.", atlasLocation, cacheHits, compressedLevels.size());
         }
 
-        return new CompressedAtlas(atlasLocation, target, compressedLevels, requestedMaxLevel, retained);
+        // The GPU encoder may have turned itself off halfway.
+        boolean oneEncoder = encoding.encoder().equals(backendTag());
+        return new CompressedAtlas(atlasLocation, target, compressedLevels, requestedMaxLevel, retained,
+                oneEncoder ? encoding : null);
     }
 
     /**
@@ -733,7 +738,6 @@ public final class AtlasCompressionDriver {
         return true;
     }
 
-    /** Bump whenever encoder output for identical input changes (new presets, encoder upgrade). */
     /**
      * Which encoder a cache entry came from: software output must not be served forever once native
      * becomes available, and GPU output (experimental) is kept apart from the CPU's both ways.
@@ -742,6 +746,14 @@ public final class AtlasCompressionDriver {
         return GpuCompression.activeEncoder() != null ? "g" : TesseraRuntime.isNativeActive() ? "n" : "s";
     }
 
+    /** What a chain's blocks depend on besides the image and the format. */
+    public record Encoding(int quality, String encoder) {
+        static Encoding current() {
+            return new Encoding(Config.get(Config.COMPRESSION_QUALITY), backendTag());
+        }
+    }
+
+    /** Bump whenever encoder output for identical input changes (new presets, encoder upgrade). */
     private static final String CACHE_VERSION = "v3"; // v2: alpha bleeding before encode; v3: bc7f + bc7enc best-of BC7
 
     private static ByteBuffer readCached(AtlasCache cache, String cacheKey, AtlasCache.CompressedFormat format,
@@ -762,7 +774,7 @@ public final class AtlasCompressionDriver {
     public static synchronized AtlasCache cache() {
         if (cacheInstance == null) {
             cacheInstance = new AtlasCache(Platform.gameDir().resolve(Config.get(Config.CACHE_DIRECTORY)));
-            // Once per (re)creation, i.e. per resource reload, on whichever thread
+            // Once per session, or when the directory setting changes, on whichever thread
             // calls compress(); a directory listing, negligible next to encoding.
             cacheInstance.prune(AtlasCache.configuredMaxBytes());
         }
@@ -797,16 +809,13 @@ public final class AtlasCompressionDriver {
             int requestedMaxLevel,
             // RGBA pixels of the mip levels where animated sprites are smaller than a 4x4 block,
             // kept so their frames can be patched and re-encoded block by block. Empty for most atlases.
-            Map<Integer, MipChainBuilder.MipLevel> retainedRgba
+            Map<Integer, MipChainBuilder.MipLevel> retainedRgba,
+            /** Null when more than one encoder took part. */
+            Encoding encoding
     ) {
-        public CompressedAtlas(String atlasLocation, CompressionPipeline.Target target,
-                               List<CompressedLevel> levels, int requestedMaxLevel) {
-            this(atlasLocation, target, levels, requestedMaxLevel, Map.of());
-        }
-
         /** The same chain with these RGBA levels retained. */
         public CompressedAtlas withRetained(Map<Integer, MipChainBuilder.MipLevel> rgba) {
-            return new CompressedAtlas(atlasLocation, target, levels, requestedMaxLevel, rgba);
+            return new CompressedAtlas(atlasLocation, target, levels, requestedMaxLevel, rgba, encoding);
         }
     }
 

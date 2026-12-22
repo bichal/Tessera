@@ -4,10 +4,16 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <thread>
 #include <vector>
 
 namespace tessera {
+
+/// Adds a thread running `body`, or returns false when the system gives no more (a limit on threads, no
+/// memory). std::thread reports that with an exception, which would end the game: the bridge is built
+/// without them.
+bool StartThread(std::vector<std::thread>& threads, const std::function<void()>& body);
 
 /// Runs work(next) on up to `max_threads` threads, the calling one included. next() hands out the items
 /// 0, 1, ... one at a time and returns `items` once none is left. Items may differ a lot in cost (an
@@ -24,7 +30,9 @@ void ParallelItems(uint32_t items, uint64_t max_threads, Work work) {
     std::vector<std::thread> workers;
     workers.reserve(threads - 1);
     for (unsigned i = 1; i < threads; ++i) {
-        workers.emplace_back([&] { work(next); });
+        if (!StartThread(workers, [&] { work(next); })) {
+            break; // the ones there are share out all the items
+        }
     }
     work(next);
     for (std::thread& worker : workers) {

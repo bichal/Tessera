@@ -14,7 +14,8 @@
   - The frames are kept in the disk cache as well, under a digest of the images and timings they come from, so only the
     first launch encodes them.
   - Frames are written per 4x4 block, so atlases with animations use BC1 or BC7; on GPUs with only ASTC they stay
-    RGBA8888.
+    RGBA8888. So does an atlas with an animated sprite that is not made of whole blocks, as the block atlas from
+    1.21.11 on when mipmaps are off.
   - With [Kerria](https://modrinth.com/mod/kerria-opt) installed, atlases with animated textures stay RGBA8888, since
     Kerria writes their frames as RGBA8888; Tessera compresses the rest. The `compressAnimatedAtlases` setting
     turns the frame path off.

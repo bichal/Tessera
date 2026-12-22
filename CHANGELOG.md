@@ -250,6 +250,18 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- From 1.21.11 on, water, lava, fire and every other animated block stood still with mipmaps off: the game then packs
+  sprites in cells of 18x18, and compressed frames are written in whole 4x4 blocks. Such an atlas is now left as
+  RGBA8888, and so is any other with an animated sprite that is not made of whole blocks (the particle atlas, for the
+  18x18 frames of `vibration`). The self-test has a round without mipmaps.
+- 1.21.2 to 1.21.4: blended animation frames follow the formula of those versions, alpha included, instead of 1.21.1's.
+- A reload stops the encoding of the previous atlas's animation frames instead of waiting for it to end.
+- The native bridge carries on with the threads it has when the system refuses another one, instead of ending the game.
+- Fabric: the first start after an update that adds settings no longer loses the ones declared after them. The file was
+  written again before every setting had been read, so the next start found `vramBudgetTargetMb`, `vramBudgetAuto`,
+  `cacheDirectory` and `showExtendedDebugBreakdown` at their defaults.
+- An atlas still being encoded when `compressionQuality` changes is kept in the disk cache under the quality it was
+  encoded with, not the new one. One the GPU encoder left halfway is not kept.
 - Uploading one atlas again no longer drops the encoded animation frames of all the others, nor a precode still running
   for them.
 - Running out of memory while animation frames are precoded no longer leaves the animations of 1.21.11+ frozen.

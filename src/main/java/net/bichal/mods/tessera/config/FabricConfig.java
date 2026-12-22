@@ -30,6 +30,7 @@ final class FabricConfig {
 
     private static final Properties PROPERTIES = read();
     private static final List<Entry> ENTRIES = new ArrayList<>();
+    private static boolean incomplete;
 
     private FabricConfig() {
     }
@@ -67,10 +68,19 @@ final class FabricConfig {
             current.set(v);
             value[0] = String.valueOf(v);
         }, FabricConfig::write);
-        if (stored == null) {
+        incomplete |= stored == null;
+        return setting;
+    }
+
+    /^*
+     * Once every setting has been declared: writes the file if it lacks any, as after an update. Not before,
+     * as the file is written whole and would lose the settings still to be declared.
+     ^/
+    static void complete() {
+        if (incomplete) {
+            incomplete = false;
             write();
         }
-        return setting;
     }
 
     /^* The settings file, or null outside a running Fabric game (unit tests): defaults only, nothing written. ^/

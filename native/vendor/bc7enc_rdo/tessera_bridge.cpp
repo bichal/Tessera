@@ -473,7 +473,9 @@ Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeBuildF
         frames[i] = {c[0], c[1], c[2], c[3], weight[i]};
     }
     std::vector<uint64_t> hash(static_cast<size_t>(count));
-    const tessera_frames::Region region{texels, stride, width, height, columns.data(), rows.data()};
+    // jint is long in the Windows headers of older JDKs: as wide as int, but another type.
+    const tessera_frames::Region region{texels, stride, width, height, reinterpret_cast<const int32_t*>(columns.data()),
+                                        reinterpret_cast<const int32_t*>(rows.data())};
     tessera_frames::BuildFrames(region, frames.data(), frames.size(), static_cast<tessera_frames::Blend>(blend),
                                 static_cast<uint64_t>(seed), out, hash.data());
     env->SetLongArrayRegion(hashes, 0, count, reinterpret_cast<const jlong*>(hash.data()));
