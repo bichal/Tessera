@@ -335,6 +335,32 @@ public final class AtlasCache {
     private static final long DEFAULT_MAX_BYTES = 512L * 1024 * 1024;
     private static final long STALE_TMP_MILLIS = 60L * 60 * 1000;
 
+    /** Shows the folder in the system's file manager. */
+    public void openFolder() {
+        try {
+            Files.createDirectories(cacheDirectory);
+            net.bichal.mods.tessera.compat.TesseraCompat.openFolder(cacheDirectory);
+        } catch (IOException e) {
+            org.slf4j.LoggerFactory.getLogger("Tessera").warn("Could not open {}", cacheDirectory, e);
+        }
+    }
+
+    /** What the entries take on disk. */
+    public long sizeBytes() {
+        long total = 0;
+        try (java.util.stream.Stream<Path> files = Files.list(cacheDirectory)) {
+            for (Path file : (Iterable<Path>) files::iterator) {
+                String name = file.getFileName().toString();
+                if (java.util.Arrays.stream(CompressedFormat.values()).anyMatch(format -> name.endsWith(format.extension))) {
+                    total += Files.size(file);
+                }
+            }
+        } catch (IOException | java.io.UncheckedIOException e) {
+            return total; // no folder yet, or an entry just deleted
+        }
+        return total;
+    }
+
     public static long configuredMaxBytes() {
         return Long.getLong("tessera.cache.maxMB", DEFAULT_MAX_BYTES / (1024 * 1024)) * 1024 * 1024;
     }

@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compat;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -178,6 +179,35 @@ public final class TesseraCompat {
         org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_UNPACK_ALIGNMENT, 4);
     }
 
+    /** Shows a screen, or with null what is behind it. */
+    public static void setScreen(net.minecraft.client.gui.screens.Screen screen) {
+        var game = net.minecraft.client.Minecraft.getInstance();
+        try {
+            game.setScreen(screen);
+        } catch (NoSuchMethodError moved) { // from 26.2 on
+            try {
+                net.minecraft.client.gui.Gui.class.getMethod("setScreen", net.minecraft.client.gui.screens.Screen.class)
+                        .invoke(game.gui, screen);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("this version of Minecraft shows screens in another way", e);
+            }
+        }
+    }
+
+    /** Opens a folder in the system's file manager. */
+    public static void openFolder(java.nio.file.Path folder) throws java.io.IOException {
+        try {
+            Util.getPlatform().openPath(folder.toAbsolutePath());
+        } catch (NoSuchMethodError moved) { // from 26.3 on
+            try {
+                Class.forName("com.mojang.blaze3d.Blaze3D").getMethod("openPath", java.nio.file.Path.class)
+                        .invoke(null, folder.toAbsolutePath());
+            } catch (ReflectiveOperationException e) {
+                throw new java.io.IOException("this version of Minecraft opens folders in another way", e);
+            }
+        }
+    }
+
     /** Every sprite of an atlas, by name. */
     public static java.util.Collection<TextureAtlasSprite> textures(TextureAtlas atlas) {
         return ((net.bichal.mods.tessera.mixin.TextureAtlasAccessor) atlas).tessera$texturesByName().values();
@@ -251,6 +281,11 @@ public final class TesseraCompat {
         return ((net.bichal.mods.tessera.mixin.NativeImageAccessor) (Object) image).tessera$pixels();
     }
 
+    /** Width of a sprite's whole image, with every frame of an animated one. */
+    public static int imageWidth(SpriteContents contents) {
+        return contents.byMipLevel[0].getWidth();
+    }
+
     /** Whether an image's pixels are still there: {@code close()} frees them. */
     public static boolean isOpen(NativeImage image) {
         return image.format() != NativeImage.Format.RGBA || texels(image) != 0L;
@@ -266,10 +301,21 @@ public final class TesseraCompat {
      * loaded or cannot read one of them. Valid while their images stay open.
      */
     public static AtlasKernel.Sprites nativeSprites(TextureAtlasSprite[] sprites) {
+        return nativeSprites(sprites, null);
+    }
+
+    /** @param layout the animations' other frames, which come after the sprites; null when they are not in the atlas */
+    public static AtlasKernel.Sprites nativeSprites(TextureAtlasSprite[] sprites, ShaderAnimations.Layout layout) {
         if (!AtlasKernel.available()) {
             return null;
         }
-        AtlasKernel.Sprites result = new AtlasKernel.Sprites(sprites.length);
+        int frames = 0;
+        if (layout != null) {
+            for (ShaderAnimations.Strip strip : layout.strips()) {
+                frames += strip.frames().length;
+            }
+        }
+        AtlasKernel.Sprites result = new AtlasKernel.Sprites(sprites.length + frames);
         for (int i = 0; i < sprites.length; i++) {
             SpriteContents contents = sprites[i].contents();
             NativeImage strip = contents.byMipLevel[0];
@@ -279,6 +325,22 @@ public final class TesseraCompat {
             }
             result.set(i, texels, strip.getWidth(), sprites[i].getX(), sprites[i].getY(),
                     contents.width(), contents.height(), padding(sprites[i]));
+        }
+        if (layout != null) {
+            int at = sprites.length;
+            for (ShaderAnimations.Strip strip : layout.strips()) {
+                SpriteContents contents = strip.sprite().contents();
+                NativeImage image = contents.byMipLevel[0];
+                int w = contents.width(), h = contents.height(), rows = image.getHeight() / h;
+                for (int i = 0; i < strip.frames().length; i++) {
+                    int column = strip.frames()[i] % strip.columns(), row = strip.frames()[i] / strip.columns();
+                    if (row >= rows) {
+                        return null;
+                    }
+                    result.set(at++, texels(image) + 4L * ((long) row * h * image.getWidth() + (long) column * w), image.getWidth(),
+                            strip.at()[i * 2], strip.at()[i * 2 + 1], w, h, strip.sprite().padding());
+                }
+            }
         }
         return result;
     }

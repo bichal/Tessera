@@ -5,6 +5,7 @@ import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
 import net.bichal.mods.tessera.compress.LooseTextures;
+import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
@@ -27,7 +28,6 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 //? >=1.21.10 {
 /*import net.bichal.mods.tessera.gui.DebugOverlay;
 *///?}
-import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 //?}
 
@@ -84,6 +84,7 @@ public final class Tessera {
     private static void onClientTick() {
         SpriteImages.tick();
         LooseTextures.tick();
+        ShaderAnimations.tick();
     }
 
     /**
@@ -152,7 +153,7 @@ public final class Tessera {
 
         modContainer.registerExtensionPoint(
                 IConfigScreenFactory.class,
-                ConfigurationScreen::new
+                (container, parent) -> new net.bichal.mods.tessera.client.TesseraConfigScreen(parent)
         );
 
         init();
@@ -185,7 +186,7 @@ public final class Tessera {
 
     /**
      * Fires whenever {@link Config#SPEC}'s backing file changes on disk, including the
-     * {@code ConfigurationScreen}'s save-on-close path. Reloads resources only when one of
+     * settings screen's. Reloads resources only when one of
      * {@link Config.ReloadSensitiveSnapshot}'s settings changed value (see
      * {@link #applySettingsChange}); the debug overlay setting is read every frame and needs none.
      */

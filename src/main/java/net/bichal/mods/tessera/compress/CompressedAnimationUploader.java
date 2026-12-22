@@ -471,11 +471,13 @@ public final class CompressedAnimationUploader {
     }
 
     public static void beginAnimationCycle(TextureAtlas atlas) {
+        ShaderAnimations.beginCycle(atlas);
         active = COMPRESSED_ATLASES.get(atlas);
         prepared = null;
     }
 
     public static void endAnimationCycle() {
+        ShaderAnimations.endCycle();
         if (active != null) {
             if (!active.precode().held.isEmpty()) {
                 prepareUploads(active); // in case nothing else is drawn after the precode ends
@@ -584,6 +586,9 @@ public final class CompressedAnimationUploader {
      * @return false when the active atlas is not compressed (caller runs vanilla's upload)
      */
     public static boolean upload(SpriteContents contents, int x, int y, int frameX, int frameY, NativeImage[] images) {
+        if (ShaderAnimations.show(contents, frameX / contents.width(), frameY / contents.height(), images == contents.byMipLevel)) {
+            return true;
+        }
         AtlasState state = active;
         if (state == null) {
             return false;
@@ -620,6 +625,9 @@ public final class CompressedAnimationUploader {
      * @return false when the active atlas is not compressed (caller runs vanilla's blend)
      */
     public static boolean uploadBlend(SpriteContents contents, int index, int subFrame, int x, int y) {
+        if (ShaderAnimations.showBlend(contents, index, subFrame)) {
+            return true;
+        }
         AtlasState state = active;
         AnimationReader.Timeline timeline = state != null ? state.timelines().get(contents) : null;
         if (timeline == null || index >= timeline.indices().length) {
@@ -652,6 +660,9 @@ public final class CompressedAnimationUploader {
      * @return false when the atlas is not compressed (caller runs vanilla's passes)
      */
     public static boolean drawFrames(TextureAtlas atlas, boolean all) {
+        if (ShaderAnimations.drawFrames(atlas)) {
+            return true;
+        }
         AtlasState state = COMPRESSED_ATLASES.get(atlas);
         if (state == null) {
             return false;

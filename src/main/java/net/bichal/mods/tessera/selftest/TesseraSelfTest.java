@@ -6,6 +6,7 @@ import net.bichal.mods.tessera.atlas.AtlasPolicy;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader.EncodeStats;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
+import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.compress.LooseTextures;
 import net.bichal.mods.tessera.config.Config;
@@ -88,7 +89,7 @@ public final class TesseraSelfTest {
         /*net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
                 client -> { if (WORLD_SHOT) worldShotTick(); else if (SCREEN_PREVIEW) screenPreviewTick(); else tick(); });
         *///?} else
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> { if (WORLD_SHOT) worldShotTick(); else tick(); });
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> { if (WORLD_SHOT) worldShotTick(); else if (SCREEN_PREVIEW) screenPreviewTick(); else tick(); });
     }
 
     /**
@@ -156,38 +157,47 @@ public final class TesseraSelfTest {
         if (ticks++ == 0) LOGGER.warn("Tessera world shot: only built for 1.21.1");
     }
 
-    /** Fabric: -Dtessera.selftest.screen=true opens the settings screen, marks the game directory, then closes it. */
+    /**
+     * -Dtessera.selftest.screen=true opens the settings screen and each of its sections, leaving a file in the game
+     * directory when each one can be photographed, then picks a preset, closes it and checks that it was saved.
+     */
     private static final boolean SCREEN_PREVIEW = Boolean.getBoolean("tessera.selftest.screen");
-
-    //? if fabric
-    /*private static net.bichal.mods.tessera.client.TesseraConfigScreen settingsScreen;*/
+    private static final int SECTIONS = 6;
+    private static net.bichal.mods.tessera.client.TesseraConfigScreen settingsScreen;
 
     private static void screenPreviewTick() {
-        //? if fabric {
-        /*ticks++;
+        ticks++;
         Minecraft mc = Minecraft.getInstance();
+        int shown = (ticks - 400) / 120, since = (ticks - 400) % 120;
+        if (ticks < 400) {
+            return;
+        }
         try {
             var game = mc.gameDirectory.toPath();
-            if (ticks == 400) {
-                settingsScreen = new net.bichal.mods.tessera.client.TesseraConfigScreen(mc.screen);
-                mc.setScreen(settingsScreen);
-            } else if (ticks == 460) {
-                Files.writeString(game.resolve("tessera-screen-open"), "open");
-            } else if (ticks == 700) {
-                mc.setScreen(settingsScreen.sectionScreen(0));
-            } else if (ticks == 760) {
-                Files.writeString(game.resolve("tessera-screen-section"), "section");
-            } else if (ticks == 1000) {
-                settingsScreen.onClose(); // writes the settings and returns to the previous screen
-                Files.writeString(game.resolve("tessera-screen-closed"), "closed");
-            } else if (ticks == 1060) {
-                mc.stop();
+            if (shown == 0 && since == 0) {
+                settingsScreen = new net.bichal.mods.tessera.client.TesseraConfigScreen(null);
+                TesseraCompat.setScreen(settingsScreen);
+            } else if (shown > SECTIONS) {
+                if (since == 0) {
+                    net.bichal.mods.tessera.atlas.AtlasCompressionDriver.cache().openFolder();
+                    settingsScreen.usePreset("quality");
+                    settingsScreen.onClose(); // writes the settings
+                } else if (since == 60) {
+                    boolean saved = Config.get(Config.COMPRESSION_QUALITY) == 8 && Config.get(Config.HIGH_QUALITY_OPAQUE);
+                    Files.writeString(game.resolve("tessera-selftest.txt"), "tessera settings screen "
+                            + System.getProperty("tessera.selftest.version", "?") + ": " + (saved ? "PASS" : "FAIL") + "\n");
+                    LOGGER.info("Tessera settings screen: a preset was {}saved", saved ? "" : "NOT ");
+                    mc.stop();
+                }
+            } else if (since == 0) {
+                TesseraCompat.setScreen(settingsScreen.sectionScreen(shown - 1));
+            } else if (since == 60) {
+                Files.writeString(game.resolve("tessera-screen-" + shown), "open");
             }
         } catch (IOException | RuntimeException e) {
             LOGGER.error("Tessera settings screen preview failed", e);
             mc.stop();
         }
-        *///?}
     }
 
     /**
@@ -309,6 +319,7 @@ public final class TesseraSelfTest {
             return false;
         }
         boolean ok = true;
+        shaderAnimationsChecked = false;
         // The block atlas is compressed whenever its animations may be (no Kerria, setting on, BC formats,
         // animated sprites made of whole blocks).
         CompressionPipeline.Target blocksFormat = AtlasFormats.choose(false);
@@ -344,9 +355,14 @@ public final class TesseraSelfTest {
         if (Config.get(Config.COMPRESS_LOOSE_TEXTURES)) {
             ok &= checkLooseTextures(out);
         }
+        if (Config.get(Config.ANIMATIONS_IN_SHADER) && ShaderAnimations.possibleHere() && !ModCompat.isKerriaLoaded()
+                && !ShaderAnimations.shaderPackInUse() && !shaderAnimationsChecked) {
+            out.add("animationsInShader is on, but the shaders do not play the block atlas");
+            ok = false;
+        }
         // Some animations are slow (a GUI icon may hold a frame for seconds), but
         // across every compressed atlas some must have moved on.
-        if (anyAnimated && animatedChanged == 0) {
+        if (anyAnimated && animatedChanged == 0 && !shaderAnimationsChecked) {
             out.add("no animated sprite changed in any compressed atlas");
             ok = false;
         }
@@ -362,7 +378,7 @@ public final class TesseraSelfTest {
         for (TextureAtlas atlas : atlases) {
             for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
                 var images = sprite.contents().byMipLevel;
-                boolean isStatic = !TesseraCompat.isAnimated(sprite.contents());
+                boolean isStatic = !TesseraCompat.isAnimated(sprite.contents()) || ShaderAnimations.plays(atlas);
                 boolean right = !(isStatic && mipmapsFreed && images.length > 1);
                 for (int level = 0; level < images.length; level++) {
                     boolean open = TesseraCompat.isOpen(images[level]);
@@ -390,7 +406,8 @@ public final class TesseraSelfTest {
                 right = Math.max(right, sprite.getX() + sprite.contents().width() + 2 * padding);
                 bottom = Math.max(bottom, sprite.getY() + sprite.contents().height() + 2 * padding);
             }
-            boolean trimmed = right <= width && bottom <= height && width - right < 64 && height - bottom < 64;
+            boolean trimmed = right <= width && bottom <= height && width - right < 64
+                    && (height - bottom < 64 || ShaderAnimations.plays(atlas)); // the frames are below
             out.add(String.format("%s: %dx%d for sprites that end at %dx%d%s", atlas.location(), width, height, right,
                     bottom, trimmed ? "" : " (NOT trimmed)"));
             ok &= trimmed;
@@ -402,14 +419,36 @@ public final class TesseraSelfTest {
     private static final Map<String, net.minecraft.server.packs.resources.Resource> looseSources = new java.util.TreeMap<>();
     private static final double MIN_LOOSE_PSNR = 37.9; // LooseTextures' own floor is 38
 
+    /** The files of the resource packs in a directory whose names end so. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    //? >=1.21.11 {
+    /*static Map<net.minecraft.resources.Identifier, net.minecraft.server.packs.resources.Resource> resources(String directory, String end) {
+    *///?} else
+    static Map<net.minecraft.resources.ResourceLocation, net.minecraft.server.packs.resources.Resource> resources(String directory, String end) {
+        var manager = Minecraft.getInstance().getResourceManager();
+        try {
+            return manager.listResources(directory, id -> id.getPath().endsWith(end));
+        } catch (NoSuchMethodError moved) { // from 26.3 on it takes a type of its own
+            try {
+                Class<?> selector = Class.forName("net.minecraft.server.packs.resources.ResourceManager$Selector");
+                Object ending = java.lang.reflect.Proxy.newProxyInstance(selector.getClassLoader(), new Class<?>[]{selector},
+                        (proxy, method, arguments) -> arguments[0].toString().endsWith(end));
+                return (Map) net.minecraft.server.packs.resources.ResourceManager.class.getMethod("listResources", String.class, selector)
+                        .invoke(manager, directory, ending);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
     /** Loads every entity texture, as if a player had met them all, and notes the panorama's files. */
     private static void loadLooseTextures(Minecraft mc) {
-        mc.getResourceManager().listResources("textures/entity", id -> id.getPath().endsWith(".png"))
+        resources("textures/entity", ".png")
                 .forEach((id, resource) -> {
                     looseSources.put(id.toString(), resource);
                     mc.getTextureManager().getTexture(id);
                 });
-        mc.getResourceManager().listResources("textures/gui/title/background", id -> id.getPath().endsWith(".png"))
+        resources("textures/gui/title/background", ".png")
                 .forEach((id, resource) -> looseSources.put(id.toString(), resource));
     }
 
@@ -504,6 +543,8 @@ public final class TesseraSelfTest {
         }
     }
 
+    private static boolean shaderAnimationsChecked;
+
     private static boolean isBlocks(String atlasName) {
         return atlasName.endsWith("textures/atlas/blocks.png");
     }
@@ -566,7 +607,10 @@ public final class TesseraSelfTest {
             if (DUMP_DIR != null) {
                 dump(name, expectedFormat, atlas, pixels, width, height);
             }
-            if (!animated.isEmpty()) {
+            if (ShaderAnimations.plays(atlas)) {
+                ok &= ShaderAnimationCheck.run(name, atlas, glId, width, height, pixels, animated, out);
+                shaderAnimationsChecked = true;
+            } else if (!animated.isEmpty()) {
                 ok &= checkAnimations(name, atlas, glId, width, height, pixels, animated, out);
                 ok &= checkDeepLevels(name, atlas, out);
             }

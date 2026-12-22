@@ -11,6 +11,7 @@ import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
 import net.bichal.mods.tessera.compress.LooseTextures;
+import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.gui.DebugOverlay;
@@ -50,12 +51,18 @@ public abstract class TextureAtlasUploadMixin {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/InPlaceAtlasCompressor");
 
+    @Inject(method = "<init>", at = @At("TAIL"))
+    private void tessera$created(CallbackInfo ci) {
+        ShaderAnimations.prepare();
+    }
+
     /** The texture is about to be recreated as RGBA: until a new chain is uploaded, it is not compressed. */
     @Inject(method = "upload", at = @At("HEAD"))
     private void tessera$beforeUpload(SpriteLoader.Preparations preparations, CallbackInfo ci) {
         TextureAtlas atlas = (TextureAtlas) (Object) this;
         CompressedAtlases.unregister(atlas);
         CompressedAnimationUploader.unregister(atlas);
+        ShaderAnimations.unregister(atlas);
         DebugOverlay.resetAtlas(atlas.location().toString());
         VramBudgetEngine.recordResident(atlas.location().toString(), -1);
         // Atlases are uploaded when resources are (re)loaded, and so is every other texture.
@@ -127,10 +134,16 @@ public abstract class TextureAtlasUploadMixin {
 
         // Sprite images may be closed once this reload completes, so everything that reads
         // them (the fingerprint, and the pixel assembly on a miss) stays synchronous.
+        // animationsInShader: the atlas was laid out with room for every frame, and is then compressed like a static one.
+        ShaderAnimations.Layout frames = animated ? ShaderAnimations.layoutOf(atlasName, sprites, width, height, mipLevel) : null;
         AtlasCompressionDriver.Fingerprint fingerprint =
-                AtlasCompressionDriver.fingerprint(sprites, width, height, mipLevel);
+                AtlasCompressionDriver.fingerprint(sprites, width, height, mipLevel, frames);
+        if (fingerprint == null) {
+            LOGGER.warn("Atlas {}: the frames of its animations could not be read; kept as RGBA8888.", atlasName);
+            return;
+        }
         AtlasFormats.Alpha alpha = fingerprint.alpha();
-        if (animated && alpha == AtlasFormats.Alpha.OPAQUE && !AtlasPolicy.animationFramesOpaque(sprites)) {
+        if (animated && frames == null && alpha == AtlasFormats.Alpha.OPAQUE && !AtlasPolicy.animationFramesOpaque(sprites)) {
             // The fingerprint reads frame 0; a later frame with transparency needs a format with alpha.
             alpha = AtlasFormats.Alpha.BLENDED;
         }
@@ -139,7 +152,7 @@ public abstract class TextureAtlasUploadMixin {
         // one-bit alpha when every texel is opaque or transparent and there are no mip levels, BC7 /
         // ASTC 4x4 otherwise (keeps alpha). Listeners may cancel or pick another one.
         CompressionPipeline.Target chosen = AtlasFormats.choose(alpha, mipLevel);
-        if (animated && chosen == CompressionPipeline.Target.BC1_ALPHA) {
+        if (animated && frames == null && chosen == CompressionPipeline.Target.BC1_ALPHA) {
             chosen = AtlasFormats.fallback(chosen); // frames are encoded per block as BC1 or BC7
         }
         if (chosen == null) {
@@ -167,7 +180,14 @@ public abstract class TextureAtlasUploadMixin {
         // left RGBA8888 as vanilla uploaded them (Kerria installed, setting off, format without 4x4 blocks).
         int alignedLevel = mipLevel;
         IdentityHashMap<Object, TextureAtlasSprite> animatedSprites = null;
-        if (animated) {
+        if (frames != null) {
+            animatedSprites = TesseraCompat.animatedSprites(self);
+            if (animatedSprites == null || !CompressedAnimationUploader.canAnimate(true)) {
+                LOGGER.info("Atlas {}: animation states cannot be read; kept as RGBA8888.", atlasName);
+                CompressedAtlases.keepForAnimations(self, AtlasPolicy.rgbaChainBytes(width, height, mipLevel));
+                return;
+            }
+        } else if (animated) {
             animatedSprites = TesseraCompat.animatedSprites(self);
             // Frames are written per 4x4 block, so each animated region (with its padding, 1.21.11+)
             // must stay block aligned; past that level their blocks are patched in a retained RGBA copy.
@@ -222,7 +242,7 @@ public abstract class TextureAtlasUploadMixin {
             job = CompletableFuture.completedFuture(stored);
         } else {
             AtlasCompressionDriver.AssembledAtlas atlasPixels = AtlasCompressionDriver.assembleAtlasBuffer(
-                    sprites, width, height, mipLevel);
+                    sprites, width, height, mipLevel, frames);
             if (atlasPixels == null) {
                 return;
             }
@@ -272,7 +292,10 @@ public abstract class TextureAtlasUploadMixin {
                             long resident = AtlasCompressionDriver.upload(glId, compressed);
                             if (resident >= 0) {
                                 CompressedAtlases.register(self, compressed.target());
-                                if (animationStates != null) {
+                                if (frames != null) {
+                                    ShaderAnimations.register(self, frames, animationStates);
+                                    SpriteImages.uploaded(self); // the animated ones' are not needed any more either
+                                } else if (animationStates != null) {
                                     // From now on animation frames are written as compressed blocks.
                                     int uploadedLevels = Math.min(mipLevel, compressed.levels().size() - 1);
                                     CompressedAnimationUploader.register(self, glId, compressed.target(), uploadedLevels,

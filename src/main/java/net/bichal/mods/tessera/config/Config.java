@@ -18,6 +18,7 @@ public final class Config {
     public static final Setting<Boolean> GPU_COMPRESSION;
     public static final Setting<Boolean> COMPRESS_GUI_ATLAS;
     public static final Setting<Boolean> HIGH_QUALITY_OPAQUE;
+    public static final Setting<Boolean> ANIMATIONS_IN_SHADER;
     public static final Setting<Boolean> COMPRESS_LOOSE_TEXTURES;
     public static final Setting<Boolean> TRIM_ATLASES;
     public static final Setting<Boolean> RELEASE_SPRITE_MIPMAPS;
@@ -45,9 +46,11 @@ public final class Config {
         TRIM_ATLASES = FabricConfig.bool("memory.trimAtlases", false,
                 "EXPERIMENTAL. Cuts the empty part off atlases. The game only doubles their size, so up to half of one can be empty: with a 128x pack this saves half of the block atlas's VRAM. The atlas's size is then no power of two, which a mod or shader pack may not expect.");
         RELEASE_SPRITE_MIPMAPS = FabricConfig.bool("memory.releaseSpriteMipmaps", true,
-                "Frees the mip levels the game keeps in RAM for every sprite after uploading its atlas: 2.5 MB in vanilla, 23 MB with a 128x pack of the blocks. Animated sprites keep theirs.");
+                "Frees the mip levels the game keeps in RAM for every sprite after uploading its atlas: 2.5 MB in vanilla, 23 MB with a 128x pack of the blocks. Animated sprites keep theirs, unless the shaders play them.");
         RELEASE_SPRITE_IMAGES = FabricConfig.bool("memory.releaseSpriteImages", false,
                 "Frees the sprites' full-size images too, but for those of items: 9 MB more in vanilla, 70 MB with a 128x pack. Some mods read them after loading, to find a block's colour or its transparent parts, and crash or misbehave without them. Try it with yours.");
+        ANIMATIONS_IN_SHADER = FabricConfig.bool("animations.animationsInShader", false,
+                "VERY EXPERIMENTAL. The shaders that draw the blocks play their animations, as game engines play flipbooks: every frame waits in VRAM, compressed, and each tick only says which one to show. Nothing is uploaded or copied, and no blended frame is kept in memory. Needs the native library and OpenGL 4.2 or its extension (not on macOS, nor from Minecraft 26.3 on). Off while a shader pack is in use, and with Kerria installed. A mod that draws blocks with shaders of its own shows them without movement. Restart the game after changing it.");
         ANIMATION_MEMORY_MB = FabricConfig.integer("animations.animationMemoryMb", 32, 8, 2048,
                 "Memory in megabytes the blended steps of an atlas's animated textures may take. Vanilla's textures need about 2 and keep every step at any value. High-resolution packs blend in fewer steps to stay within it: a 128x pack needs about 100 to keep them all. More takes that much more RAM and a longer first launch.");
         ANIMATION_FRAMES_IN_VRAM = FabricConfig.bool("animations.animationFramesInVram", false,
@@ -142,7 +145,7 @@ public final class Config {
         RELEASE_SPRITE_MIPMAPS = wrap(builder
                 .comment(
                         "Frees the mip levels the game keeps in RAM for every sprite after uploading its atlas:",
-                        "2.5 MB in vanilla, 23 MB with a 128x pack of the blocks. Animated sprites keep theirs."
+                        "2.5 MB in vanilla, 23 MB with a 128x pack of the blocks. Animated sprites keep theirs, unless the shaders play them."
                 )
                 .translation("tessera.configuration.releaseSpriteMipmaps")
                 .define("releaseSpriteMipmaps", true));
@@ -178,6 +181,18 @@ public final class Config {
                 )
                 .translation("tessera.configuration.animationMemoryMb")
                 .defineInRange("animationMemoryMb", 32, 8, 2048));
+
+        ANIMATIONS_IN_SHADER = wrap(builder
+                .comment(
+                        "VERY EXPERIMENTAL. The shaders that draw the blocks play their animations, as game engines play",
+                        "flipbooks: every frame waits in VRAM, compressed, and each tick only says which one to show. Nothing",
+                        "is uploaded or copied, and no blended frame is kept in memory. Needs the native library and OpenGL",
+                        "4.2 or its extension (not on macOS, nor from Minecraft 26.3 on). Off while a shader pack is in use,",
+                        "and with Kerria installed. A mod that draws blocks with shaders of its own shows them without",
+                        "movement. Restart the game after changing it."
+                )
+                .translation("tessera.configuration.animationsInShader")
+                .define("animationsInShader", false));
 
         ANIMATION_FRAMES_IN_VRAM = wrap(builder
                 .comment(
@@ -256,6 +271,31 @@ public final class Config {
                     get(ANIMATION_FRAMES_IN_VRAM),
                     get(VRAM_BUDGET_TARGET_MB), get(VRAM_BUDGET_AUTO));
         }
+    }
+
+    /** Writes the values set since the last time to the file. */
+    public static void save() {
+        //? if fabric {
+        /*FabricConfig.write();
+        *///?} else
+        SPEC.save();
+    }
+
+    /**
+     * A switch that only counts when the game starts: {@link #get}, or what the file says while it is not loaded yet.
+     */
+    public static boolean atStartup(Setting<Boolean> value, String key) {
+        //? if neoforge {
+        if (!SPEC.isLoaded()) {
+            var on = java.util.regex.Pattern.compile("\\s*" + key + "\\s*=\\s*true\\s*(#.*)?");
+            try (var lines = java.nio.file.Files.lines(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("tessera-client.toml"))) {
+                return lines.anyMatch(line -> on.matcher(line).matches());
+            } catch (java.io.IOException | java.io.UncheckedIOException e) {
+                return value.getDefault(); // no file yet
+            }
+        }
+        //?}
+        return get(value);
     }
 
     /**

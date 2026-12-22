@@ -1,7 +1,9 @@
 package net.bichal.mods.tessera.mixin;
 
 import net.bichal.mods.tessera.compress.LooseTextures;
+import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.config.Config;
+import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.Stitcher;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -11,6 +13,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Notices that a reload has begun (see {@link LooseTextures#reloadStarted}), and implements
@@ -27,6 +32,12 @@ public abstract class StitcherMixin<T extends Stitcher.Entry> {
     @Shadow
     @Final
     private int mipLevel;
+    @Shadow
+    @Final
+    private int maxHeight;
+
+    @Shadow
+    public abstract int getWidth();
 
     @Shadow
     public abstract void gatherSprites(Stitcher.SpriteLoader<T> loader);
@@ -45,8 +56,32 @@ public abstract class StitcherMixin<T extends Stitcher.Entry> {
 
     @Inject(method = "getHeight", at = @At("RETURN"), cancellable = true)
     private void tessera$trimHeight(CallbackInfoReturnable<Integer> cir) {
-        if (Config.get(Config.TRIM_ATLASES)) {
+        int withFrames = tessera$heightWithFrames();
+        if (withFrames > 0) {
+            cir.setReturnValue(withFrames);
+        } else if (Config.get(Config.TRIM_ATLASES)) {
             cir.setReturnValue(tessera$trimmed(cir.getReturnValueI(), false));
+        }
+    }
+
+    /** {@code animationsInShader}: the atlas with room below its sprites for the frames of its animations, or 0. */
+    @Unique
+    private int tessera$heightWithFrames() {
+        if (!ShaderAnimations.enabled()) {
+            return 0;
+        }
+        List<ShaderAnimations.Placed> sprites = new ArrayList<>();
+        //? >=1.21.11 {
+        /*gatherSprites((sprite, x, y, padding) -> tessera$place(sprites, sprite, x, y, padding));
+        *///?} else
+        gatherSprites((sprite, x, y) -> tessera$place(sprites, sprite, x, y, 0));
+        return sprites.isEmpty() ? 0 : ShaderAnimations.extendedHeight(sprites, getWidth(), mipLevel, maxHeight);
+    }
+
+    @Unique
+    private static void tessera$place(List<ShaderAnimations.Placed> sprites, Object sprite, int x, int y, int padding) {
+        if (sprite instanceof SpriteContents contents) {
+            sprites.add(new ShaderAnimations.Placed(contents, x, y, padding));
         }
     }
 

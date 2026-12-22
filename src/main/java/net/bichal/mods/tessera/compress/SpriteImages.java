@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * Frees the sprite images the game keeps in RAM after uploading an atlas: a copy of the whole atlas, mip
  * levels included, that nothing in the game reads again until the next reload makes new ones. Animated
- * sprites keep theirs, which their frames are drawn from.
+ * sprites keep theirs, which their frames are drawn from, unless the shaders play them ({@link ShaderAnimations}).
  *
  * <p>{@code releaseSpriteMipmaps} (on by default) frees the mip levels past the base; {@code
  * releaseSpriteImages} (off) the base as well, which some mods do read later, to look at a texture's colours
@@ -77,7 +77,7 @@ public final class SpriteImages {
     private static long release(SpriteContents contents, boolean releaseBase) {
         boolean base = releaseBase && !keepsBase(contents);
         NativeImage[] images = contents.byMipLevel;
-        if (images.length == 0 || TesseraCompat.isAnimated(contents)) {
+        if (images.length == 0 || TesseraCompat.isAnimated(contents) && !ShaderAnimations.plays(contents)) {
             return 0;
         }
         long freed = 0;

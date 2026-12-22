@@ -43,6 +43,32 @@ public final class ModCompat {
         return known;
     }
 
+    /** Name of the installed mod that draws the animations of the atlases itself, or null. */
+    public static String animationMod() {
+        if (!isKerriaLoaded()) {
+            return null;
+        }
+        for (String id : KERRIA_IDS) {
+            if (isLoaded(id)) {
+                return nameOf(id);
+            }
+        }
+        return "Kerria";
+    }
+
+    /** What an installed mod calls itself in the mod list, or its id. */
+    private static String nameOf(String modId) {
+        try {
+            //? if fabric {
+            /*return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(modId).orElseThrow().getMetadata().getName();
+            *///?} else {
+            return net.neoforged.fml.ModList.get().getModContainerById(modId).orElseThrow().getModInfo().getDisplayName();
+            //?}
+        } catch (RuntimeException | LinkageError e) {
+            return modId;
+        }
+    }
+
     /** Whether a mod with this id is installed on the running loader. */
     public static boolean isLoaded(String modId) {
         try {

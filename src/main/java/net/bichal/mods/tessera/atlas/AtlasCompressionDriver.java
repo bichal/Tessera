@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
+import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
@@ -112,6 +113,13 @@ public final class AtlasCompressionDriver {
     public static AssembledAtlas assembleAtlasBuffer(
             Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight, int mipLevel
     ) {
+        return assembleAtlasBuffer(regions, atlasWidth, atlasHeight, mipLevel, null);
+    }
+
+    /** @param frames the animations' frames to put in as well: only the native bridge can, else {@code null} is returned */
+    public static AssembledAtlas assembleAtlasBuffer(
+            Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight, int mipLevel, ShaderAnimations.Layout frames
+    ) {
 
         // Mirrors compress(): with native compression disabled the atlas stays vanilla, so there
         // is nothing to assemble. No native-availability gate: TesseraRuntime falls back to the
@@ -121,17 +129,18 @@ public final class AtlasCompressionDriver {
         }
 
         TextureAtlasSprite[] sprites = regions.toArray(new TextureAtlasSprite[0]);
-        AssembledAtlas atlas = assembleNative(sprites, atlasWidth, atlasHeight, mipLevel);
-        if (atlas == null) {
+        AssembledAtlas atlas = assembleNative(sprites, atlasWidth, atlasHeight, mipLevel, frames);
+        if (atlas == null && frames == null) {
             atlas = new AssembledAtlas(ByteBuffer.wrap(assembleInJava(sprites, atlasWidth, atlasHeight)), 0L);
         }
         return atlas;
     }
 
     /** {@code null} without the native bridge, when it cannot read a sprite, or when there is no memory. */
-    private static AssembledAtlas assembleNative(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight, int mipLevel) {
+    private static AssembledAtlas assembleNative(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight, int mipLevel,
+                                                 ShaderAnimations.Layout frames) {
         long bytes = MipChainBuilder.chainBytes(atlasWidth, atlasHeight, mipLevel);
-        AtlasKernel.Sprites source = bytes > Integer.MAX_VALUE ? null : TesseraCompat.nativeSprites(sprites);
+        AtlasKernel.Sprites source = bytes > Integer.MAX_VALUE ? null : TesseraCompat.nativeSprites(sprites, frames);
         if (source == null) {
             return null;
         }
@@ -216,14 +225,20 @@ public final class AtlasCompressionDriver {
      */
     public static Fingerprint fingerprint(
             Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight, int mipLevel) {
+        return fingerprint(regions, atlasWidth, atlasHeight, mipLevel, null);
+    }
+
+    /** @param frames the animations' frames that are in the atlas too: only the native bridge can, else {@code null} is returned */
+    public static Fingerprint fingerprint(Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight, int mipLevel,
+                                          ShaderAnimations.Layout frames) {
         TextureAtlasSprite[] sprites = regions.toArray(new TextureAtlasSprite[0]);
-        AtlasKernel.Sprites source = TesseraCompat.nativeSprites(sprites);
+        AtlasKernel.Sprites source = TesseraCompat.nativeSprites(sprites, frames);
         AtlasKernel.Digest content = source != null ? AtlasKernel.digest(source) : null;
         if (content != null) {
             return new Fingerprint(content.hex() + "-" + atlasWidth + "x" + atlasHeight + "-m" + mipLevel,
                     AtlasFormats.Alpha.values()[content.alpha()]);
         }
-        return fingerprintInJava(sprites, atlasWidth, atlasHeight, mipLevel);
+        return frames != null ? null : fingerprintInJava(sprites, atlasWidth, atlasHeight, mipLevel);
     }
 
     private static Fingerprint fingerprintInJava(

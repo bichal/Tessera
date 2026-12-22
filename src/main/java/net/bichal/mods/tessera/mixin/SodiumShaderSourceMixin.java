@@ -1,0 +1,23 @@
+package net.bichal.mods.tessera.mixin;
+
+import net.bichal.mods.tessera.compress.ShaderAnimations;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+
+/** {@code animationsInShader}: the same as {@link ShaderSourceMixin} for Sodium, which compiles its own shaders. */
+@Pseudo
+@Mixin(targets = "net.caffeinemc.mods.sodium.client.gl.shader.ShaderWorkarounds", remap = false)
+public abstract class SodiumShaderSourceMixin {
+
+    /** Its presence tells {@link ShaderAnimations} that this was applied. */
+    @Unique
+    private static final boolean tessera$REWRITES = true;
+
+    @ModifyVariable(method = "safeShaderSource", at = @At("HEAD"), argsOnly = true, require = 0)
+    private static CharSequence tessera$rewrite(CharSequence source) {
+        return ShaderAnimations.rewrite(source.toString());
+    }
+}

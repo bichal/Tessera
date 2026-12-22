@@ -21,10 +21,12 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.section.tessera.client.toml.title", "Configuración de Cliente de Tessera");
 
         // Categorías (Título, Tooltip y Botones de submenú)
-        addConfigCategory("compression", "Compresión", "Ajustes de compresión nativa BC7 y congelación de animaciones.", "Ajustes de Compresión");
+        addConfigCategory("compression", "Compresión", "Qué texturas se comprimen y con cuánta calidad.", "Ajustes de Compresión");
         addConfigCategory("memory", "Memoria", "Memoria que el juego retiene sin usarla.", "Ajustes de Memoria");
-        addConfigCategory("animations", "Animaciones", "Cuánta memoria pueden usar las texturas animadas y dónde se guardan sus frames.", "Ajustes de Animaciones");
+        addConfigCategory("animations", "Animaciones", "Cómo se mueven las texturas animadas una vez comprimidas y la memoria que cuesta.", "Ajustes de Animaciones");
         addConfigCategory("vramBudget", "Límite de VRAM", "Cuánta VRAM puede usar Tessera para los atlas comprimidos y el banco de frames de animación.", "Ajustes de Límite de VRAM");
+        add("tessera.configuration.gpu", "GPU y VRAM");
+        add("tessera.configuration.gpu.tooltip", "Codificación en la GPU y cuánta memoria suya puede usar Tessera.");
         addConfigCategory("cache", "Caché", "Ajustes de la ubicación del almacenamiento en disco.", "Ajustes de Caché");
         addConfigCategory("debug", "Depuración", "Ajustes de visualización e información avanzada en la pantalla F3.", "Ajustes de Depuración");
 
@@ -46,25 +48,27 @@ public class EsEsLanguageProvider extends LanguageProvider {
         addConfigOption("highQualityOpaqueAtlases", "Atlas Opacos en Alta Calidad",
                 "Guarda los atlas sin transparencia parcial (los cuadros, por ejemplo) en el formato grande: colores más fieles por el doble de su memoria de vídeo, que sigue siendo la cuarta parte de la de vanilla.");
 
-        addConfigOption("compressLooseTextures", "Comprimir Texturas Fuera de Atlas (Experimental)",
+        addConfigOption("compressLooseTextures", "Comprimir Entidades (Experimental)",
                 "EXPERIMENTAL: comprime también las texturas de las entidades y el panorama del menú principal, a partir de 128x128, unos segundos después de cargarse. Ocupan la cuarta parte de su memoria de vídeo: 18 MB menos en vanilla y cientos con un paquete de alta resolución. No toca las texturas que escribe un mod ni las que no quedarían igual.");
 
         // Opciones de Memoria
         addConfigOption("releaseSpriteMipmaps", "Liberar Mipmaps de Sprites",
-                "Libera los niveles de mipmap que el juego guarda en la RAM de cada sprite después de subir su atlas: 2,5 MB en vanilla y 23 MB con un paquete de bloques de 128x. Los sprites animados conservan los suyos.");
+                "Libera los niveles de mipmap que el juego guarda en la RAM de cada sprite después de subir su atlas: 2,5 MB en vanilla y 23 MB con un paquete de bloques de 128x. Los sprites animados conservan los suyos, salvo que los reproduzca el shader.");
         addConfigOption("releaseSpriteImages", "Liberar Imágenes de Sprites",
                 "Libera también las imágenes a tamaño completo, salvo las de los objetos: 9 MB más en vanilla y 70 MB con un paquete de 128x. Algunos mods las leen después de la carga y fallan o cierran el juego sin ellas. Pruébalo con los tuyos.");
         addConfigOption("trimAtlases", "Recortar Atlas (Experimental)",
                 "EXPERIMENTAL: recorta la parte vacía de los atlas. El juego solo duplica su tamaño, así que hasta la mitad puede estar vacía: con un paquete de 128x esto ahorra la mitad de la memoria de vídeo del atlas de bloques. Puede que un mod o un shader no espere un atlas cuyo tamaño no es potencia de dos.");
 
         // Opciones de Animaciones
-        addConfigOption("animationMemoryMb", "Memoria de Animaciones (MB)",
+        addConfigOption("animationsInShader", "Animaciones en el Shader (Muy Experimental)",
+                "MUY EXPERIMENTAL: los shaders que dibujan los bloques reproducen sus animaciones, como hacen Godot, Unreal y Unity con los flipbooks. Todos los frames esperan en la memoria de vídeo, comprimidos, y en cada tick solo se indica cuál mostrar: no se sube ni se copia nada. Se desactiva mientras uses un paquete de shaders. Un mod que dibuje bloques con sus propios shaders los mostrará sin movimiento. Reinicia el juego después de cambiarlo.");
+        addConfigOption("animationMemoryMb", "Memoria de Animaciones",
                 "Memoria que pueden ocupar los pasos de mezcla de las texturas animadas de un atlas. Las texturas vanilla conservan todos los pasos con cualquier valor. Los paquetes de alta resolución se mezclan en menos pasos para no pasarse: uno de 128x necesita unos 100 para conservarlos todos. Un valor mayor gasta esa RAM de más y alarga el primer arranque.");
         addConfigOption("animationFramesInVram", "Frames de Animación en VRAM (Experimental)",
                 "EXPERIMENTAL: guarda los frames de las animaciones en la memoria de vídeo y los copia en la GPU en vez de subirlos en cada tick. Necesita OpenGL 4.3 (no disponible en macOS) y hasta 64 MB de VRAM por atlas, o el doble de la memoria de animaciones si es más. Que sea más rápido depende del driver.");
 
         // Opciones de Límite de VRAM
-        addConfigOption("vramBudgetTargetMb", "Límite de VRAM (MB)",
+        addConfigOption("vramBudgetTargetMb", "Límite de VRAM",
                 "VRAM que puede usar Tessera para los atlas comprimidos y el banco de frames de animación. El banco de frames solo crece dentro de él; un atlas que lo supere se comprime igualmente (sin comprimir ocuparía más), con un aviso en el registro. Se ignora con el Límite Automático activado si la GPU informa de su VRAM.");
         addConfigOption("vramBudgetAuto", "Límite Automático",
                 "Calcula el límite a partir de la GPU: tres cuartas partes de su VRAM dedicada (NVIDIA) o de la VRAM libre al arrancar (AMD). Si el driver no la indica, se usa el valor de Límite de VRAM.");
@@ -78,11 +82,42 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "Muestra el desglose detallado per-atlas y per-bucket en la pantalla de depuración F3.");
 
         // Teclas y mensajes Debug
-        // Botones de la pantalla de ajustes (Fabric)
+        // Botones de la pantalla de ajustes 
         add("tessera.configuration.undo", "Deshacer cambios");
         add("tessera.configuration.reset", "Restablecer valor por defecto");
         add("tessera.configuration.undoAll", "Deshacer cambios");
         add("tessera.configuration.resetAll", "Restablecer valores");
+
+        // Pantalla de ajustes: estado, perfiles y por qué se bloquea una opción
+        add("tessera.configuration.saved", "Las texturas ocupan %s MB en vez de %s MB (%s%% menos)");
+        add("tessera.configuration.savedNothing", "Ahora mismo no hay texturas comprimidas");
+        add("tessera.configuration.reloads", "Las texturas se recargan al pulsar Hecho");
+        add("tessera.configuration.needsRestart", "Reinicia el juego para aplicar todos los cambios");
+        add("tessera.configuration.preset", "Perfil");
+        add("tessera.configuration.preset.default", "Equilibrado");
+        add("tessera.configuration.preset.default.tooltip", "Los valores por defecto: estables y con el mejor equilibrio. Haz clic para pasar al siguiente perfil. Nada cambia hasta que pulses Hecho.");
+        add("tessera.configuration.preset.quality", "Mejor Aspecto");
+        add("tessera.configuration.preset.quality.tooltip", "La codificación más lenta y fiel, formatos más grandes para cuadros y similares, y animaciones más suaves en paquetes de alta resolución. El primer arranque con unas texturas tarda más, y algunos atlas ocupan el doble de memoria de vídeo.");
+        add("tessera.configuration.preset.memory", "Mínima Memoria (Experimental)");
+        add("tessera.configuration.preset.memory.tooltip", "Comprime también las texturas de entidades y la GUI, y recorta los atlas. Puede que otro mod no lo espere. Deja fuera Liberar Imágenes de Sprites, que es más fácil que moleste a alguno.");
+        add("tessera.configuration.preset.custom", "Personalizado");
+        add("tessera.configuration.preset.custom.tooltip", "Tu propia mezcla. Haz clic para ir a Equilibrado.");
+        add("tessera.configuration.compression.on", "Compresión");
+        add("tessera.configuration.compression.on.tooltip", "Comprime las texturas para que ocupen la cuarta parte de su memoria de vídeo o menos. Desactivada, todo queda como lo tiene el juego.");
+        add("tessera.configuration.openCache", "Abrir Carpeta");
+        add("tessera.configuration.openCache.tooltip", "Muestra la carpeta de la caché en tu gestor de archivos.");
+        add("tessera.configuration.clearCache", "Vaciar Caché (%s MB)");
+        add("tessera.configuration.clearCache.tooltip", "Borra las texturas comprimidas guardadas en disco. Se vuelven a crear la próxima vez que se carguen, y esa carga tarda más. Se aplica al momento.");
+        add("tessera.configuration.locked.otherMod", "%s ya se encarga de las texturas animadas: estas opciones están desactivadas y bloqueadas.");
+        add("tessera.configuration.note.needsCompression", "Necesita la Compresión activada.");
+        add("tessera.configuration.note.notWithShader", "No se usa mientras el shader reproduce las animaciones.");
+        add("tessera.configuration.note.needsAnimated", "Necesita que se compriman los atlas animados.");
+        add("tessera.configuration.note.notPossibleHere", "No es posible en este sistema o en esta versión de Minecraft.");
+        add("tessera.configuration.note.onWithGpu", "Siempre activado mientras codifica la GPU.");
+        add("tessera.configuration.note.includedInImages", "Incluido en Liberar Imágenes de Sprites.");
+        add("tessera.configuration.note.quality.fastest", "(el más rápido)");
+        add("tessera.configuration.note.quality.default", "(por defecto)");
+        add("tessera.configuration.note.quality.best", "(el mejor)");
 
         add("key.categories.tessera", "Tessera");
         add("key.tessera.toggle_extended_debug", "Alternar Información Avanzada de Atlas");

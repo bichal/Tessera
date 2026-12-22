@@ -56,6 +56,24 @@
   (one colour line per block): it checks its own result and leaves an atlas as vanilla rather than store one that would
   look worse than about 27 dB PSNR.
 
+## Animations in the shader
+
+Normally the game writes the current frame of every animated texture into the atlas, and Tessera does the same with
+compressed blocks. `animationsInShader` does it as game engines such as Godot, Unreal and Unity play flipbooks:
+
+- When the block atlas is laid out, it gets room below its sprites for every frame of every animation. The frames are
+  compressed with the rest and come from the same disk cache entry. In vanilla that is 565 frames in 320 more rows.
+- A small texture says which animation each cell of the atlas belongs to, and another one, of two rows, where that
+  animation's frame is now, where the next one is and how much of it to blend in. Only the second one changes, once per
+  tick. It is written into four copies in turn, so that the GPU never waits for one it is using.
+- Tessera adds a few lines to the game's shaders as they are compiled, and to Sodium's: before sampling the atlas they
+  look the texel up, and move the coordinate to the frame. The mip level still comes from the original coordinate, so
+  edges stay clean. Other textures drawn by the same shaders are told apart by their size.
+- Intel's integrated GPUs, where `compressAnimatedAtlases` does nothing because their driver stalls when frames are
+  written into a compressed texture, can use it: no frame is written.
+- The game's own coordinates still point at the sprite's place, which holds its first frame. A shader Tessera does not
+  see, from another mod, draws that one.
+
 ## Outside the atlases, and in RAM
 
 - After uploading an atlas the game keeps every sprite's image in RAM, with its mip levels, and never reads the mip

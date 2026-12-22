@@ -7,6 +7,19 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Added
 
+- `animationsInShader` (off, very experimental): the shaders that draw the blocks play their animations, as game engines
+  play flipbooks. Every frame is in the block atlas from the start, compressed and cached like any other texture; the
+  shader looks up which animation a texel belongs to and where its current frame is, and blends it with the next one
+  where the texture asks for it. Each tick sends a table of about 2 KB instead of frames: nothing is uploaded or
+  copied, no blended frame is encoded or kept, and the images of animated sprites can be freed. It works with formats
+  and sprites that frames cannot be written into (ASTC, 18x18 cells). The game's shaders are rewritten as they are
+  compiled, and Sodium's. Up to Minecraft 26.2, with the native library, not on macOS; off while a shader pack is in use
+  and with Kerria, Nvidium or Embeddium installed. The self-test draws the whole atlas through rewritten shaders and
+  checks every texel.
+- One settings screen for both loaders, opened from NeoForge's mod list too: what the textures take now, presets
+  (Balanced, Best Looks, Least Memory), options grouped by what they do, a Cancel button, what closing it will do, and
+  the size of the disk cache with buttons to open its folder and to clear it. An option that does nothing as things are
+  is locked and says why: with Kerria installed, those of animated textures name it.
 - `releaseSpriteMipmaps` (on by default): frees the mip levels the game keeps in RAM for every static sprite after
   uploading its atlas, which nothing in the game reads again. 2.5 MB in vanilla, 23 MB with a 128x pack of the blocks.
 - `releaseSpriteImages` (off): the full-size images too, 9 MB more in vanilla and 70 MB with that pack. Not those of items,
@@ -259,6 +272,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- Fabric, from Minecraft 26.2 on: the settings screen crashed the game when a section was opened or it was closed, as
+  the game shows screens in another way there.
 - NeoForge 21.5 to 21.8 (Minecraft 1.21.5 to 1.21.8): other mods were never detected, as the way Tessera asked for them
   does not exist there.
 - From 1.21.11 on, water, lava, fire and every other animated block stood still with mipmaps off: the game then packs

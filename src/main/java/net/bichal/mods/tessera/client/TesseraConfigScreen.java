@@ -1,190 +1,380 @@
-//? if fabric {
-/*package net.bichal.mods.tessera.client;
+package net.bichal.mods.tessera.client;
 
 import net.bichal.mods.tessera.Tessera;
+import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
+import net.bichal.mods.tessera.compat.ModCompat;
+import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.Setting;
+import net.bichal.mods.tessera.gui.DebugOverlay;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 
-/^*
- * Tessera's settings on Fabric, opened from Mod Menu ({@code TesseraModMenu}), laid out like NeoForge's
- * generated screen: this one lists the sections, each section is a screen with its options, and every
- * option has undo and reset buttons. Vanilla widgets only. Values are written when this screen closes;
- * a change to any setting that applies at compression time then reloads resources.
- ^/
+/**
+ * Tessera's settings, on both loaders: NeoForge's mod list opens it, and Mod Menu on Fabric. The first screen
+ * has what Tessera saves now, the presets and the sections; each section is a screen with its options.
+ *
+ * <p>Nothing is written until the first screen closes, and then all at once; its Cancel button throws the
+ * changes away. An option that does nothing as things are (another mod does its work, or another option
+ * makes it moot) is locked, and says why. Vanilla widgets only.
+ */
 public final class TesseraConfigScreen extends Screen {
 
-    private static final int WIDTH = 220;
+    private static final int WIDTH = 310;
     private static final int ROW = 24;
 
     private final Screen parent;
     private final Config.ReloadSensitiveSnapshot before = Config.ReloadSensitiveSnapshot.capture();
 
-    private final Option<Integer> quality = new IntOption("compressionQuality", Config.COMPRESSION_QUALITY, 0, 8, 1);
-    private final Option<Boolean> disableNative = new BoolOption("disableNativeCompression", Config.DISABLE_NATIVE_COMPRESSION);
-    private final Option<Boolean> compressAnimated = new BoolOption("compressAnimatedAtlases", Config.COMPRESS_ANIMATED_ATLASES);
-    private final Option<Boolean> gpuCompression = new BoolOption("gpuCompression", Config.GPU_COMPRESSION);
-    private final Option<Boolean> compressGui = new BoolOption("compressGuiAtlas", Config.COMPRESS_GUI_ATLAS);
-    private final Option<Boolean> highQualityOpaque = new BoolOption("highQualityOpaqueAtlases", Config.HIGH_QUALITY_OPAQUE);
-    private final Option<Boolean> looseTextures = new BoolOption("compressLooseTextures", Config.COMPRESS_LOOSE_TEXTURES);
-    private final Option<Boolean> releaseMipmaps = new BoolOption("releaseSpriteMipmaps", Config.RELEASE_SPRITE_MIPMAPS);
-    private final Option<Boolean> releaseImages = new BoolOption("releaseSpriteImages", Config.RELEASE_SPRITE_IMAGES);
-    private final Option<Boolean> trimAtlases = new BoolOption("trimAtlases", Config.TRIM_ATLASES);
-    private final Option<Integer> animationMemory = new IntOption("animationMemoryMb", Config.ANIMATION_MEMORY_MB, 8, 2048, 8);
-    private final Option<Boolean> animationsInVram = new BoolOption("animationFramesInVram", Config.ANIMATION_FRAMES_IN_VRAM);
-    private final Option<Integer> vramBudget = new IntOption("vramBudgetTargetMb", Config.VRAM_BUDGET_TARGET_MB, 256, 16384, 64);
-    private final Option<Boolean> vramBudgetAuto = new BoolOption("vramBudgetAuto", Config.VRAM_BUDGET_AUTO);
-    private final Option<String> cacheDirectory = new TextOption("cacheDirectory", Config.CACHE_DIRECTORY);
-    private final Option<Boolean> extendedDebug = new BoolOption("showExtendedDebugBreakdown", Config.SHOW_EXTENDED_DEBUG_BREAKDOWN);
+    // ---- the options ----
+
+    private final BoolOption compression = new BoolOption("compression", Config.DISABLE_NATIVE_COMPRESSION, true, null);
+    private final Supplier<Lock> whileCompressing = () -> compression.value ? Lock.off(note("needsCompression")) : null;
+    private final IntOption quality = new IntOption("compressionQuality", Config.COMPRESSION_QUALITY, 0, 8, 1, whileCompressing,
+            value -> value == 0 ? note("quality.fastest") : value == 8 ? note("quality.best")
+                    : value.equals(Config.COMPRESSION_QUALITY.getDefault()) ? note("quality.default") : null);
+    private final BoolOption highQualityOpaque = new BoolOption("highQualityOpaqueAtlases", Config.HIGH_QUALITY_OPAQUE, false, whileCompressing);
+    private final BoolOption compressGui = new BoolOption("compressGuiAtlas", Config.COMPRESS_GUI_ATLAS, false, whileCompressing);
+    private final BoolOption looseTextures = new BoolOption("compressLooseTextures", Config.COMPRESS_LOOSE_TEXTURES, false, whileCompressing);
+    private final BoolOption gpuCompression = new BoolOption("gpuCompression", Config.GPU_COMPRESSION, false, whileCompressing);
+
+    /** Another mod that draws the animations: ours stay off, whatever they say. */
+    private final String animationMod = ModCompat.animationMod();
+    private final Supplier<Lock> withoutAnimationMod = () -> animationMod != null
+            ? Lock.off(Component.translatable("tessera.configuration.locked.otherMod", animationMod)) : whileCompressing.get();
+    private final BoolOption compressAnimated = new BoolOption("compressAnimatedAtlases", Config.COMPRESS_ANIMATED_ATLASES, false,
+            withoutAnimationMod);
+    private final BoolOption animationsInShader = new BoolOption("animationsInShader", Config.ANIMATIONS_IN_SHADER, false,
+            () -> withoutAnimationMod.get() != null ? withoutAnimationMod.get()
+                    : !ShaderAnimations.possibleHere() ? Lock.off(note("notPossibleHere"))
+                    : !compressAnimated.value ? Lock.off(note("needsAnimated")) : null).restarts();
+    /** A shader pack plays none of them, so the game's way is used then whatever the option says. */
+    private final Supplier<Lock> withoutShaders = () -> withoutAnimationMod.get() != null ? withoutAnimationMod.get()
+            : !compressAnimated.value ? Lock.off(note("needsAnimated"))
+            : animationsInShader.value && animationsInShader.locked() == null && !ShaderAnimations.shaderPackInUse()
+            ? Lock.off(note("notWithShader")) : null;
+    private final IntOption animationMemory = new IntOption("animationMemoryMb", Config.ANIMATION_MEMORY_MB, 8, 2048, 8, withoutShaders,
+            value -> Component.literal("MB"));
+    private final BoolOption animationsInVram = new BoolOption("animationFramesInVram", Config.ANIMATION_FRAMES_IN_VRAM, false,
+            () -> withoutShaders.get() != null ? withoutShaders.get() : gpuCompression.value && gpuCompression.locked() == null
+                    ? Lock.on(note("onWithGpu")) : null);
+
+    private final BoolOption releaseImages = new BoolOption("releaseSpriteImages", Config.RELEASE_SPRITE_IMAGES, false, null);
+    private final BoolOption releaseMipmaps = new BoolOption("releaseSpriteMipmaps", Config.RELEASE_SPRITE_MIPMAPS, false,
+            () -> releaseImages.value ? Lock.on(note("includedInImages")) : null);
+    private final BoolOption trimAtlases = new BoolOption("trimAtlases", Config.TRIM_ATLASES, false, null);
+    private final BoolOption vramBudgetAuto = new BoolOption("vramBudgetAuto", Config.VRAM_BUDGET_AUTO, false, null);
+    private final IntOption vramBudget = new IntOption("vramBudgetTargetMb", Config.VRAM_BUDGET_TARGET_MB, 256, 16384, 64, null,
+            value -> Component.literal("MB"));
+    private final TextOption cacheDirectory = new TextOption("cacheDirectory", Config.CACHE_DIRECTORY);
+    private final BoolOption extendedDebug = new BoolOption("showExtendedDebugBreakdown", Config.SHOW_EXTENDED_DEBUG_BREAKDOWN, false, null);
 
     private final List<Section> sections = List.of(
-            new Section("compression", List.of(quality, disableNative, compressAnimated, gpuCompression, compressGui, highQualityOpaque, looseTextures)),
+            new Section("compression", List.of(compression, quality, highQualityOpaque, looseTextures, compressGui)),
+            new Section("animations", List.of(compressAnimated, animationsInShader, animationMemory, animationsInVram)),
             new Section("memory", List.of(releaseMipmaps, releaseImages, trimAtlases)),
-            new Section("animations", List.of(animationMemory, animationsInVram)),
-            new Section("vramBudget", List.of(vramBudgetAuto, vramBudget)),
+            new Section("gpu", List.of(gpuCompression, vramBudgetAuto, vramBudget)),
             new Section("cache", List.of(cacheDirectory)),
             new Section("debug", List.of(extendedDebug)));
+
+    /** What each preset changes; everything else goes to its default. */
+    private final Map<String, Map<Option<?>, Object>> presets = new LinkedHashMap<>();
+
+    {
+        presets.put("default", Map.of());
+        presets.put("quality", Map.of(quality, 8, highQualityOpaque, true, animationMemory, 128));
+        presets.put("memory", Map.of(looseTextures, true, compressGui, true, trimAtlases, true, animationMemory, 8));
+    }
 
     public TesseraConfigScreen(Screen parent) {
         super(Component.translatable("tessera.configuration.title"));
         this.parent = parent;
     }
 
+    private List<Option<?>> options() {
+        List<Option<?>> all = new ArrayList<>();
+        sections.forEach(section -> all.addAll(section.options));
+        return all;
+    }
+
+    // ---- the first screen ----
+
     @Override
     protected void init() {
-        int x = this.width / 2 - WIDTH / 2;
-        int y = Math.max(34, (this.height - (sections.size() + 1) * ROW - 12) / 2 + 12);
-        addRenderableWidget(new StringWidget(x, y - 22, WIDTH, 9, this.title, this.font));
-        for (Section section : sections) {
-            addRenderableWidget(Button.builder(text(section.key + ".button"), button -> this.minecraft.setScreen(new SectionScreen(this, section)))
-                    .bounds(x, y, WIDTH, 20)
+        int x = this.width / 2 - WIDTH / 2, half = (WIDTH - 10) / 2;
+        int rows = (sections.size() + 1) / 2;
+        int y = Math.max(12, (this.height - (rows + 2) * ROW - 78) / 2);
+        addRenderableWidget(new StringWidget(x, y, WIDTH, 9, this.title, this.font));
+        addRenderableWidget(new StringWidget(x, y + 14, WIDTH, 9, saved(), this.font));
+        y += 32;
+        String preset = preset();
+        addRenderableWidget(Button.builder(Component.translatable("options.generic_value", text("preset"), text("preset." + preset)),
+                        button -> { nextPreset(preset); rebuildWidgets(); })
+                .bounds(x, y, WIDTH, 20)
+                .tooltip(Tooltip.create(text("preset." + preset + ".tooltip")))
+                .build());
+        y += ROW + 6;
+        for (int i = 0; i < sections.size(); i++) {
+            Section section = sections.get(i);
+            Component label = section.options.stream().anyMatch(Option::changed)
+                    ? Component.empty().append(text(section.key)).append(" *").withStyle(ChatFormatting.YELLOW) : text(section.key);
+            addRenderableWidget(Button.builder(label, button -> TesseraCompat.setScreen(new SectionScreen(section)))
+                    .bounds(x + i % 2 * (half + 10), y + i / 2 * ROW, half, 20)
                     .tooltip(Tooltip.create(text(section.key + ".tooltip")))
                     .build());
-            y += ROW;
         }
-        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
-                .bounds(x, y + 12, WIDTH, 20)
+        y += rows * ROW + 4;
+        addRenderableWidget(new StringWidget(x, y, WIDTH, 9, consequence(), this.font));
+        y += 14;
+        addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, button -> leave())
+                .bounds(x, y, half, 20)
                 .build());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
+                .bounds(x + half + 10, y, half, 20)
+                .build());
+    }
+
+    /** What the textures take now, and without Tessera. */
+    private static Component saved() {
+        double now = DebugOverlay.totalCompressedAtlasBytes / 1048576.0, before = now + DebugOverlay.bytesSavedByBC7 / 1048576.0;
+        return DebugOverlay.isCompressedAtlasActive && before > now
+                ? Component.translatable("tessera.configuration.saved", String.format("%.1f", now), String.format("%.1f", before),
+                        Math.round(100 - now * 100 / before)).withStyle(ChatFormatting.GREEN)
+                : text("savedNothing").copy().withStyle(ChatFormatting.GRAY);
+    }
+
+    /** What closing this screen will do. */
+    private Component consequence() {
+        List<Option<?>> changed = options().stream().<Option<?>>map(option -> option).filter(Option::changed).toList();
+        if (changed.stream().anyMatch(option -> option.restarts)) {
+            return text("needsRestart").copy().withStyle(ChatFormatting.GOLD);
+        }
+        return changed.stream().anyMatch(option -> option != extendedDebug)
+                ? text("reloads").copy().withStyle(ChatFormatting.YELLOW) : Component.empty();
+    }
+
+    private String preset() {
+        for (Map.Entry<String, Map<Option<?>, Object>> preset : presets.entrySet()) {
+            if (options().stream().filter(TesseraConfigScreen.this::inPresets)
+                    .allMatch(option -> option.value.equals(preset.getValue().getOrDefault(option, option.setting.getDefault())))) {
+                return preset.getKey();
+            }
+        }
+        return "custom";
+    }
+
+    /** Where the cache is and what F3 shows are nobody's preset, and what another mod has locked stays as it is. */
+    private boolean inPresets(Option<?> option) {
+        return option != cacheDirectory && option != extendedDebug && option != vramBudget && option != vramBudgetAuto
+                && (animationMod == null || !sections.get(1).options.contains(option));
+    }
+
+    private void nextPreset(String current) {
+        List<String> names = List.copyOf(presets.keySet());
+        usePreset(names.get((names.indexOf(current) + 1) % names.size()));
+    }
+
+    public void usePreset(String name) {
+        Map<Option<?>, Object> preset = presets.get(name);
+        for (Option<?> option : options()) {
+            if (inPresets(option)) {
+                option.take(preset.getOrDefault(option, option.setting.getDefault()));
+            }
+        }
     }
 
     @Override
     public void onClose() {
-        for (Section section : sections) {
-            for (Option<?> option : section.options) {
-                option.commit();
-            }
+        boolean changed = false;
+        for (Option<?> option : options()) {
+            changed |= option.commit();
         }
-        Tessera.applySettingsChange(before, Config.ReloadSensitiveSnapshot.capture());
-        if (this.minecraft != null) {
-            this.minecraft.setScreen(this.parent);
+        if (changed) {
+            Config.save();
+            //? if fabric
+            /*Tessera.applySettingsChange(before, Config.ReloadSensitiveSnapshot.capture());*/
         }
+        leave();
     }
 
-    // The screen of one section, to open it without going through the section buttons (self-test screenshots).
+    private void leave() {
+        TesseraCompat.setScreen(this.parent);
+    }
+
+    /** One section, without going through its button (self-test screenshots). */
     public Screen sectionScreen(int index) {
-        return new SectionScreen(this, sections.get(index));
+        return new SectionScreen(sections.get(index));
     }
 
     private static Component text(String key) {
         return Component.translatable("tessera.configuration." + key);
     }
 
-    // A group of options, shown on its own screen.
+    private static Component note(String key) {
+        return text("note." + key);
+    }
+
+    /** A group of options with a screen of their own. */
     private record Section(String key, List<Option<?>> options) {
     }
 
-    // One section's screen: its options, each with undo and reset, and the same for the whole section.
-    private static final class SectionScreen extends Screen {
+    // ---- the screen of one section ----
 
-        private final Screen back;
+    private final class SectionScreen extends Screen {
+
         private final Section section;
+        private final List<Runnable> refreshers = new ArrayList<>();
 
-        SectionScreen(Screen back, Section section) {
+        SectionScreen(Section section) {
             super(text(section.key));
-            this.back = back;
             this.section = section;
         }
 
         @Override
         protected void init() {
-            int x = this.width / 2 - WIDTH / 2;
-            int controlWidth = WIDTH - 2 * 22;
-            int y = Math.max(34, (this.height - (section.options.size() + 1) * ROW - 40) / 2 + 12);
-            addRenderableWidget(new StringWidget(x, y - 22, WIDTH, 9, this.title, this.font));
+            int x = this.width / 2 - WIDTH / 2, controlWidth = WIDTH - 2 * 22;
+            // The one reason all its locked options share is said once, above them.
+            Component shared = section.options.stream().map(Option::reason).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            boolean above = shared != null && section.options.stream().allMatch(option -> shared.equals(option.reason()));
+            MultiLineTextWidget notice = above ? new MultiLineTextWidget(
+                    Component.empty().append(shared).withStyle(ChatFormatting.GOLD), this.font).setMaxWidth(WIDTH).setCentered(true) : null;
+            int noticeHeight = notice == null ? 0 : notice.getHeight() + 6;
+            int rows = section.options.size() + (section.options.contains(cacheDirectory) ? 1 : 0);
+            int y = Math.max(8, (this.height - (rows + 2) * ROW - 28 - noticeHeight) / 2);
+            addRenderableWidget(new StringWidget(x, y, WIDTH, 9, this.title, this.font));
+            y += 16;
+            if (notice != null) {
+                notice.setPosition(this.width / 2 - notice.getWidth() / 2, y);
+                addRenderableWidget(notice);
+                y += noticeHeight;
+            }
+            refreshers.clear();
             for (Option<?> option : section.options) {
-                addRenderableWidget(option.control(this.font, x, y, controlWidth, () -> { }));
-                Button undo = Button.builder(Component.literal("↶"), button -> { option.undo(); rebuild(); })
-                        .bounds(x + controlWidth + 2, y, 20, 20)
-                        .tooltip(Tooltip.create(text("undo")))
-                        .build();
-                undo.active = option.changed();
-                addRenderableWidget(undo);
-                Button reset = Button.builder(Component.literal("↺"), button -> { option.reset(); rebuild(); })
-                        .bounds(x + controlWidth + 24, y, 20, 20)
-                        .tooltip(Tooltip.create(text("reset")))
-                        .build();
-                reset.active = !option.isDefault();
-                addRenderableWidget(reset);
+                Component locked = option.reason();
+                AbstractWidget control = option.control(this.font, x, y, controlWidth, this::rebuildWidgets, this::refresh);
+                control.active = locked == null;
+                control.setTooltip(Tooltip.create(locked == null ? option.tooltip()
+                        : Component.empty().append(Component.empty().append(locked).withStyle(ChatFormatting.GOLD)).append("\n\n").append(option.tooltip())));
+                addRenderableWidget(control);
+                icon("↶", "undo", x + controlWidth + 2, y, () -> option.locked() == null && option.changed(), option::undo);
+                icon("↺", "reset", x + controlWidth + 24, y, () -> option.locked() == null && !option.isDefault(), option::reset);
+                y += ROW;
+            }
+            int half = (WIDTH - 10) / 2;
+            if (section.options.contains(cacheDirectory)) {
+                addRenderableWidget(Button.builder(text("openCache"), button -> AtlasCompressionDriver.cache().openFolder())
+                        .bounds(x, y, half, 20)
+                        .tooltip(Tooltip.create(text("openCache.tooltip")))
+                        .build());
+                addRenderableWidget(Button.builder(Component.translatable("tessera.configuration.clearCache",
+                                String.format("%.1f", AtlasCompressionDriver.cache().sizeBytes() / 1048576.0)),
+                                button -> { AtlasCompressionDriver.cache().prune(0); rebuildWidgets(); })
+                        .bounds(x + half + 10, y, half, 20)
+                        .tooltip(Tooltip.create(text("clearCache.tooltip")))
+                        .build());
                 y += ROW;
             }
             y += 6;
-            int half = (WIDTH - 4) / 2;
-            Button undoAll = Button.builder(text("undoAll"), button -> { section.options.forEach(Option::undo); rebuild(); })
+            Button resetAll = Button.builder(text("resetAll"), button -> {
+                        // In order: compression back on unlocks the rest of its section.
+                        section.options.stream().filter(option -> option.locked() == null).forEach(Option::reset);
+                        rebuildWidgets();
+                    })
                     .bounds(x, y, half, 20)
                     .build();
-            undoAll.active = section.options.stream().anyMatch(Option::changed);
-            addRenderableWidget(undoAll);
-            Button resetAll = Button.builder(text("resetAll"), button -> { section.options.forEach(Option::reset); rebuild(); })
-                    .bounds(x + half + 4, y, half, 20)
-                    .build();
-            resetAll.active = section.options.stream().anyMatch(option -> !option.isDefault());
+            refreshers.add(() -> resetAll.active = section.options.stream().anyMatch(option -> option.locked() == null && !option.isDefault()));
             addRenderableWidget(resetAll);
-            addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
-                    .bounds(x, y + ROW, WIDTH, 20)
+            addRenderableWidget(Button.builder(CommonComponents.GUI_BACK, button -> onClose())
+                    .bounds(x + half + 10, y, half, 20)
                     .build());
+            refresh();
         }
 
-        // The controls show the option's value as it is now: build them again.
-        private void rebuild() {
-            clearWidgets();
-            init();
+        /** A value changed that locks nothing: only which buttons have something to do. */
+        private void refresh() {
+            refreshers.forEach(Runnable::run);
+        }
+
+        private void icon(String symbol, String key, int x, int y, java.util.function.BooleanSupplier active, Runnable action) {
+            Button button = Button.builder(Component.literal(symbol), pressed -> { action.run(); rebuildWidgets(); })
+                    .bounds(x, y, 20, 20)
+                    .tooltip(Tooltip.create(text(key)))
+                    .build();
+            refreshers.add(() -> button.active = active.getAsBoolean());
+            addRenderableWidget(button);
         }
 
         @Override
         public void onClose() {
-            if (this.minecraft != null) {
-                this.minecraft.setScreen(back);
-            }
+            TesseraCompat.setScreen(TesseraConfigScreen.this);
         }
     }
 
-    // An edited value of one setting: what is shown, what it was when the screen opened, and its default.
+    // ---- one option ----
+
+    /** Why an option cannot be changed as things are, and what it counts as meanwhile, whatever it says. */
+    private record Lock(Component reason, boolean on) {
+
+        static Lock on(Component reason) {
+            return new Lock(reason, true);
+        }
+
+        static Lock off(Component reason) {
+            return new Lock(reason, false);
+        }
+    }
+
+    /** The edited value of a setting: what is shown, what it was when the screen opened, and why it is locked, if it is. */
     private abstract static class Option<T> {
 
         final String key;
         final Setting<T> setting;
         final T original;
+        private final Supplier<Lock> lock;
+        boolean restarts;
         T value;
 
-        Option(String key, Setting<T> setting) {
+        Option(String key, Setting<T> setting, Supplier<Lock> lock) {
             this.key = key;
             this.setting = setting;
+            this.lock = lock;
             this.original = Config.get(setting);
             this.value = original;
         }
 
-        abstract AbstractWidget control(net.minecraft.client.gui.Font font, int x, int y, int width, Runnable changed);
+        /**
+         * @param rebuild after a change that may lock or unlock others
+         * @param refresh after any other change
+         */
+        abstract AbstractWidget control(Font font, int x, int y, int width, Runnable rebuild, Runnable refresh);
+
+        /** Null when it can be changed. */
+        Lock locked() {
+            return lock == null ? null : lock.get();
+        }
+
+        Component reason() {
+            Lock locked = locked();
+            return locked == null ? null : locked.reason();
+        }
 
         boolean changed() {
             return !value.equals(original);
@@ -202,86 +392,123 @@ public final class TesseraConfigScreen extends Screen {
             value = setting.getDefault();
         }
 
-        void commit() {
-            if (!value.equals(setting.get())) {
-                setting.set(value);
-                setting.save();
-            }
+        @SuppressWarnings("unchecked")
+        void take(Object preset) {
+            value = (T) preset;
         }
 
-        Tooltip tooltip() {
-            return Tooltip.create(text(key + ".tooltip"));
+        /** Without saving; whether there was anything to change. */
+        boolean commit() {
+            if (value.equals(setting.get())) {
+                return false;
+            }
+            setting.set(value);
+            return true;
+        }
+
+        Component label() {
+            return changed() ? Component.empty().append(text(key)).withStyle(ChatFormatting.YELLOW) : text(key);
+        }
+
+        Component tooltip() {
+            return text(key + ".tooltip");
         }
     }
 
     private static final class BoolOption extends Option<Boolean> {
 
-        BoolOption(String key, Setting<Boolean> setting) {
-            super(key, setting);
+        /** The setting says what is off; the screen, what is on. */
+        private final boolean inverted;
+
+        BoolOption(String key, Setting<Boolean> setting, boolean inverted, Supplier<Lock> lock) {
+            super(key, setting, lock);
+            this.inverted = inverted;
+        }
+
+        BoolOption restarts() {
+            restarts = true;
+            return this;
         }
 
         @Override
-        AbstractWidget control(net.minecraft.client.gui.Font font, int x, int y, int width, Runnable changed) {
-            return CycleButton.onOffBuilder(value)
-                    .withTooltip(v -> tooltip())
-                    .create(x, y, width, 20, text(key), (button, v) -> value = v);
+        Component label() {
+            return inverted ? Component.empty().append(text(key + ".on")).withStyle(changed() ? ChatFormatting.YELLOW : ChatFormatting.WHITE) : super.label();
+        }
+
+        @Override
+        Component tooltip() {
+            return inverted ? text(key + ".on.tooltip") : super.tooltip();
+        }
+
+        @Override
+        AbstractWidget control(Font font, int x, int y, int width, Runnable rebuild, Runnable refresh) {
+            Lock locked = locked();
+            return CycleButton.onOffBuilder(locked == null ? value != inverted : locked.on()).create(x, y, width, 20, label(), (button, on) -> {
+                value = on != inverted;
+                rebuild.run();
+            });
         }
     }
 
-    // A slider over min..max in steps of step, labelled "name: value".
+    /** A slider over {@code min..max} in steps, labelled "name: value", with a word after the value where it helps. */
     private static final class IntOption extends Option<Integer> {
 
         private final int min;
         private final int max;
         private final int step;
+        private final java.util.function.Function<Integer, Component> after;
 
-        IntOption(String key, Setting<Integer> setting, int min, int max, int step) {
-            super(key, setting);
+        IntOption(String key, Setting<Integer> setting, int min, int max, int step, Supplier<Lock> lock,
+                  java.util.function.Function<Integer, Component> after) {
+            super(key, setting, lock);
             this.min = min;
             this.max = max;
             this.step = step;
+            this.after = after;
         }
 
         @Override
-        AbstractWidget control(net.minecraft.client.gui.Font font, int x, int y, int width, Runnable changed) {
-            AbstractSliderButton slider = new AbstractSliderButton(x, y, width, 20, Component.empty(),
-                    (double) (value - min) / (max - min)) {
+        AbstractWidget control(Font font, int x, int y, int width, Runnable rebuild, Runnable refresh) {
+            return new AbstractSliderButton(x, y, width, 20, Component.empty(), (double) (value - min) / (max - min)) {
                 {
-                    setTooltip(tooltip());
                     updateMessage();
                 }
 
                 @Override
                 protected void updateMessage() {
-                    setMessage(Component.translatable("options.generic_value", text(key), Integer.toString(IntOption.this.value)));
+                    Component word = after.apply(IntOption.this.value);
+                    Component shown = Component.literal(Integer.toString(IntOption.this.value));
+                    setMessage(Component.translatable("options.generic_value", label(),
+                            word == null ? shown : Component.empty().append(shown).append(" ").append(word)));
                 }
 
                 @Override
                 protected void applyValue() {
                     int stepped = min + (int) Math.round(this.value * (max - min) / step) * step;
                     IntOption.this.value = Math.min(max, Math.max(min, stepped));
+                    refresh.run();
                 }
             };
-            return slider;
         }
     }
 
     private static final class TextOption extends Option<String> {
 
         TextOption(String key, Setting<String> setting) {
-            super(key, setting);
+            super(key, setting, null);
         }
 
         @Override
-        AbstractWidget control(net.minecraft.client.gui.Font font, int x, int y, int width, Runnable changed) {
+        AbstractWidget control(Font font, int x, int y, int width, Runnable rebuild, Runnable refresh) {
             EditBox box = new EditBox(font, x, y, width, 20, text(key));
             box.setMaxLength(128);
             box.setValue(value);
             // An empty name would put the cache in the game directory itself.
-            box.setResponder(v -> value = v.isBlank() ? setting.getDefault() : v.trim());
-            box.setTooltip(tooltip());
+            box.setResponder(v -> {
+                value = v.isBlank() ? setting.getDefault() : v.trim();
+                refresh.run();
+            });
             return box;
         }
     }
 }
-*///?}

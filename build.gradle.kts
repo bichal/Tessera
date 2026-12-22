@@ -54,6 +54,7 @@ pluginManager.withPlugin("net.neoforged.moddev") { configure<NeoForgeExtension> 
             gameDirectory = selftestDir
             systemProperty("tessera.selftest", "true")
             if (selftestWorldCommands != null) systemProperty("tessera.selftest.world", selftestWorldCommands)
+            if ((findProperty("selftestScreen") as String?) == "true") systemProperty("tessera.selftest.screen", "true")
             systemProperty("tessera.selftest.version", modProps.currentVersion)
             if (selftestFormats != null) systemProperty("tessera.formats", selftestFormats)
             if (selftestCompat) systemProperty("tessera.compatMode", "true")
@@ -132,6 +133,7 @@ if (modProps.isFabric) {
         jvmArgs.addAll("-Dtessera.selftest=true", "-Dtessera.selftest.version=${modProps.currentVersion}", "-Xmx2G")
         if (selftestFormats != null) jvmArgs.add("-Dtessera.formats=$selftestFormats")
         if (selftestCompat) jvmArgs.add("-Dtessera.compatMode=true")
+        if (selftestWorldCommands != null) jvmArgs.add("-Dtessera.selftest.world=$selftestWorldCommands")
     }
 }
 tasks.named<ProcessResources>("processResources") {

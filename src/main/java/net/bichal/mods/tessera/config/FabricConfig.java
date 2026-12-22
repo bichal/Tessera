@@ -105,7 +105,7 @@ final class FabricConfig {
         return props;
     }
 
-    private static synchronized void write() {
+    static synchronized void write() {
         Path file = file();
         if (file == null) {
             return;

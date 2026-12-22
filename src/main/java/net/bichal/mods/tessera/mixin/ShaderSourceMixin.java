@@ -1,0 +1,37 @@
+package net.bichal.mods.tessera.mixin;
+
+import net.bichal.mods.tessera.compress.ShaderAnimations;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+
+/**
+ * {@code animationsInShader}: every shader the game compiles passes through here as text. Where this does not
+ * apply (from 26.3 on the game's OpenGL code is elsewhere), no shader is rewritten and the setting stays off.
+ * The game's own names, on Fabric too: these classes are not obfuscated.
+ */
+@Pseudo
+//? >=1.21.10 {
+/*@Mixin(targets = "com.mojang.blaze3d.opengl.GlStateManager")
+*///?} else
+@Mixin(targets = "com.mojang.blaze3d.platform.GlStateManager")
+public abstract class ShaderSourceMixin {
+
+    //? <1.21.10 {
+    /** 1.21 and 1.21.1. */
+    @ModifyVariable(method = "glShaderSource(ILjava/util/List;)V", at = @At("HEAD"),
+            argsOnly = true, require = 0, remap = false)
+    private static java.util.List<String> tessera$rewriteParts(java.util.List<String> source) {
+        String whole = String.join("", source);
+        String rewritten = ShaderAnimations.rewrite(whole);
+        return rewritten.equals(whole) ? source : java.util.List.of(rewritten);
+    }
+    //?}
+
+    @ModifyVariable(method = "glShaderSource(ILjava/lang/String;)V", at = @At("HEAD"),
+            argsOnly = true, require = 0, remap = false)
+    private static String tessera$rewrite(String source) {
+        return ShaderAnimations.rewrite(source);
+    }
+}
