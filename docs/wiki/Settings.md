@@ -10,6 +10,7 @@ after editing it):
 | `compressionQuality` | `4` | BC7 quality preset, `0` (fastest) to `8` (best). `0`-`1`: bc7f alone; `2`-`7`: bc7f and an increasingly thorough bc7enc, best per block; `8`: every partition too, and each block refined bit by bit |
 | `disableNativeCompression` | `false` | Turns compression off; atlases stay vanilla |
 | `compressAnimatedAtlases` | `true` | Also compresses atlases with animated textures (the block atlas), with every frame encoded once; off keeps them RGBA8888. Ignored while Kerria is installed. Stays off on Intel integrated GPUs (driver stalls) unless `-Dtessera.compressAnimated=true` |
+| `everythingOnGpu` | `false` | **Very experimental.** The GPU does all of the work: see [How it works](How-it-works.md). It encodes every texture where the game has put it, checks the result, and encodes and blends the frames of animated ones; the CPU encodes nothing. The disk cache is not used: textures are encoded again each time they load. Needs only what the game itself does (OpenGL 3.2, no compute shaders). If anything goes wrong the CPU takes over until the game is restarted, and F3 and the log say why |
 | `gpuCompression` | `false` | **Experimental.** Encodes BC7 on the GPU (OpenGL 4.3, not macOS) once a GPU encoder passes its startup check; otherwise stays on the CPU. F3 shows which one is used. BC7 atlases are encoded on the GPU while the game loads, each result spot-checked on the CPU; animation frames stay on the CPU |
 | `highQualityOpaqueAtlases` | `false` | Stores atlases without partial transparency (paintings, for example) as BC7 or ASTC 4x4 instead of BC1 or ASTC 6x6: closer colours for twice their VRAM, still a quarter of vanilla's |
 | `compressGuiAtlas` | `false` | **Experimental.** Also compresses the GUI's atlas. Its transparent texels stay exactly empty, as the crosshair needs. Not with ASTC |
@@ -45,6 +46,7 @@ changes.
 |---|---|---|
 | `compressLooseTextures = true` | VRAM: 18 MB of the panorama's 24 in vanilla, and three quarters of what large entity textures take: hundreds of MB with a high-resolution pack | A mod that writes into an entity texture it did not create would fail to |
 | `trimAtlases = true` | VRAM: up to half of an atlas. A 128x pack's block atlas goes from 8192x4096 to 4544x4096 | A mod or shader pack that takes the atlas's size for a power of two would misplace its textures |
+| `everythingOnGpu = true` | CPU time and RAM while textures load and while animations play: nothing is assembled, encoded, hashed, read or stored by the CPU | A weak GPU may drop frames while textures load. Every start and reload encodes everything again |
 | `animationsInShader = true` | CPU time every tick, and RAM: no animation frame is uploaded or copied, and the encoded ones are not kept in memory. With `releaseSpriteImages`, the images of animated sprites go too | A mod that draws blocks with shaders of its own shows water, lava and the like without movement |
 | `releaseSpriteImages = true` | RAM: 9 MB in vanilla, 70 MB with a 128x pack of the blocks | A mod that looks at a block's colours or transparency while playing finds no image, and may crash |
 

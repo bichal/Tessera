@@ -99,6 +99,7 @@ src/main/java/net/bichal/mods/tessera/
   atlas/                # Atlas assembly, mip chains, compression/upload driver
   cache/                # Disk cache
   compress/             # Pipeline, animated-frame uploader, JNI + pure-Java encoders
+  compress/gpu/         # everythingOnGpu: slices of work between frames, encoders (GLSL among the resources), checks
   config/               # Config and rules
   gui/                  # F3 debug overlay
   mixin/                # TextureAtlas and SpriteContents hooks

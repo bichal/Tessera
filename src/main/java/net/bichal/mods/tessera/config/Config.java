@@ -16,6 +16,7 @@ public final class Config {
     public static final Setting<Boolean> DISABLE_NATIVE_COMPRESSION;
     public static final Setting<Boolean> COMPRESS_ANIMATED_ATLASES;
     public static final Setting<Boolean> GPU_COMPRESSION;
+    public static final Setting<Boolean> EVERYTHING_ON_GPU;
     public static final Setting<Boolean> COMPRESS_GUI_ATLAS;
     public static final Setting<Boolean> HIGH_QUALITY_OPAQUE;
     public static final Setting<Boolean> ANIMATIONS_IN_SHADER;
@@ -37,6 +38,8 @@ public final class Config {
                 "Also compress atlases that hold animated textures (the block atlas): frames are encoded once and written as compressed blocks. Off keeps those atlases RGBA8888. Ignored while Kerria is installed.");
         GPU_COMPRESSION = FabricConfig.bool("compression.gpuCompression", false,
                 "EXPERIMENTAL. Encodes BC7 on the GPU (compute shaders, OpenGL 4.3; not on macOS) instead of the CPU. It may look worse or misbehave on some drivers; Tessera checks the GPU encoder at startup and stays on the CPU if it fails. Also keeps animation frames in VRAM, as animationFramesInVram does, and copies them on the GPU instead of uploading them every tick.");
+        EVERYTHING_ON_GPU = FabricConfig.bool("compression.everythingOnGpu", false,
+                "VERY EXPERIMENTAL. The GPU does all of Tessera's work: it encodes every texture where the game has put it, checks the result, and encodes and blends the frames of animated ones. The CPU encodes nothing, and the disk cache is not used: textures are encoded again each time they load. It needs no compute shaders, so any GPU the game runs on should do. While textures load, a weak GPU may drop frames. If anything goes wrong, the CPU takes over until the game is restarted.");
         COMPRESS_GUI_ATLAS = FabricConfig.bool("compression.compressGuiAtlas", false,
                 "EXPERIMENTAL. Also compresses the GUI atlas (icons, hotbar, crosshair). Its transparent texels are written so they decode as exactly zero (the crosshair inverts by their colour); blocks that mix transparency with several colours lose some colour detail. BC formats only (not ASTC).");
         HIGH_QUALITY_OPAQUE = FabricConfig.bool("compression.highQualityOpaqueAtlases", false,
@@ -109,6 +112,17 @@ public final class Config {
                 )
                 .translation("tessera.configuration.gpuCompression")
                 .define("gpuCompression", false));
+
+        EVERYTHING_ON_GPU = wrap(builder
+                .comment(
+                        "VERY EXPERIMENTAL. The GPU does all of Tessera's work: it encodes every texture where the game has",
+                        "put it, checks the result, and encodes and blends the frames of animated ones. The CPU encodes",
+                        "nothing, and the disk cache is not used: textures are encoded again each time they load. It needs no",
+                        "compute shaders, so any GPU the game runs on should do. While textures load, a weak GPU may drop",
+                        "frames. If anything goes wrong, the CPU takes over until the game is restarted."
+                )
+                .translation("tessera.configuration.everythingOnGpu")
+                .define("everythingOnGpu", false));
 
         COMPRESS_GUI_ATLAS = wrap(builder
                 .comment(
@@ -257,7 +271,7 @@ public final class Config {
      * everything but the debug overlay. A change of any of them reloads resources.
      */
     public record ReloadSensitiveSnapshot(String cacheDirectory, int compressionQuality, boolean disableNativeCompression,
-                                          boolean compressAnimatedAtlases, boolean gpuCompression,
+                                          boolean compressAnimatedAtlases, boolean gpuCompression, boolean everythingOnGpu,
                                           boolean compressGuiAtlas, boolean highQualityOpaque,
                                           boolean compressLooseTextures, boolean trimAtlases,
                                           boolean releaseSpriteMipmaps, boolean releaseSpriteImages,
@@ -266,6 +280,7 @@ public final class Config {
         public static ReloadSensitiveSnapshot capture() {
             return new ReloadSensitiveSnapshot(get(CACHE_DIRECTORY), get(COMPRESSION_QUALITY),
                     get(DISABLE_NATIVE_COMPRESSION), get(COMPRESS_ANIMATED_ATLASES), get(GPU_COMPRESSION),
+                    get(EVERYTHING_ON_GPU),
                     get(COMPRESS_GUI_ATLAS), get(HIGH_QUALITY_OPAQUE), get(COMPRESS_LOOSE_TEXTURES), get(TRIM_ATLASES),
                     get(RELEASE_SPRITE_MIPMAPS), get(RELEASE_SPRITE_IMAGES), get(ANIMATION_MEMORY_MB),
                     get(ANIMATION_FRAMES_IN_VRAM),

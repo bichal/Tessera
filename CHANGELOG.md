@@ -7,6 +7,15 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Added
 
+- `everythingOnGpu` (off, very experimental): the GPU does all of Tessera's work. Fragment shaders encode every atlas,
+  and with `compressLooseTextures` the textures outside them, from the texture the game uploaded, with the game's own mip
+  levels, into BC1, BC7 or ASTC 4x4, and the blocks go to the compressed texture without leaving the GPU. It decodes and
+  checks its own result, encodes every animation frame and blended step once, and shows them by copying blocks within the
+  GPU. The CPU assembles, encodes, hashes and stores nothing. On vanilla's blocks it is as close as the CPU encoder
+  (BC7 37.0 dB against 36.6, BC1 30.1 against 30.1; ASTC 34.9). It needs OpenGL 3.2 only, no compute shaders, and turns itself off,
+  leaving the work to the CPU, if the check fails or the driver reports an error. An NVIDIA T4 encodes a 4096x4096 atlas
+  with its mip levels to BC7 at the default quality in 0.7 s, in slices of at most 16 ms, and to BC1 in 0.12 s. The
+  self-test makes sure that the CPU encoded nothing.
 - `animationsInShader` (off, very experimental): the shaders that draw the blocks play their animations, as game engines
   play flipbooks. Every frame is in the block atlas from the start, compressed and cached like any other texture; the
   shader looks up which animation a texel belongs to and where its current frame is, and blends it with the next one
@@ -17,7 +26,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   and with Kerria, Nvidium or Embeddium installed. The self-test draws the whole atlas through rewritten shaders and
   checks every texel.
 - One settings screen for both loaders, opened from NeoForge's mod list too: what the textures take now, presets
-  (Balanced, Best Looks, Least Memory), options grouped by what they do, a Cancel button, what closing it will do, and
+  (Balanced, Best Looks, All GPU, Least Memory), options grouped by what they do, a Cancel button, what closing it will do, and
   the size of the disk cache with buttons to open its folder and to clear it. An option that does nothing as things are
   is locked and says why: with Kerria installed, those of animated textures name it.
 - `releaseSpriteMipmaps` (on by default): frees the mip levels the game keeps in RAM for every static sprite after
@@ -128,8 +137,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 - BC1 is encoded by [icbc](https://github.com/castano/icbc) (MIT) instead of rgbcx: at the default quality it is closer to
   the original (30.51 dB against 30.38 on vanilla's blocks, 35.35 against 35.16 on a high-resolution pack's) in a third to
-  the same time, and as close as rgbcx's slowest level in a tenth of its. The native library is 280 KB smaller on every
-  system. BC1 atlases in the disk cache are encoded again once.
+  the same time, and as close as rgbcx's slowest level in a tenth of its. The native library is 280 KB smaller (Linux
+  x86_64). BC1 atlases in the disk cache are encoded again once.
+- `gpuCompression` uses the BC7 encoder of `everythingOnGpu`, which also tries three subsets per block.
 - Less work on the render thread and less memory while atlases are compressed. Self-test, 1.21.1, vanilla textures, 4
   cores with software OpenGL, median of three launches: what Tessera takes from the render thread over the first
   resource load goes from 257 to 61 ms, and from 338 to 60 ms with the atlases in the disk cache. With a 128x pack of

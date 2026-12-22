@@ -14,6 +14,7 @@ import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
+import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -227,7 +228,7 @@ public final class TesseraSelfTest {
             EncodeStats.reset();
         }
         // Measure the steady state: the precode of animation frames (background) is still running.
-        if (CompressedAnimationUploader.pendingUpgrades() > 0) {
+        if (CompressedAnimationUploader.pendingUpgrades() > 0 || !GpuPipeline.idle()) {
             lastCompressedTick = ticks;
             EncodeStats.reset();
         }
@@ -240,9 +241,11 @@ public final class TesseraSelfTest {
         boolean blocksDone = CompressedAtlases.all().keySet().stream().anyMatch(atlas -> isBlocks(atlas.location().toString()))
                 || CompressedAtlases.keptForAnimations().stream().anyMatch(atlas -> isBlocks(atlas.location().toString()));
         boolean settled = !overlayShown(mc) && blocksDone && ticks - lastCompressedTick >= SETTLE_TICKS
-                && CompressedAnimationUploader.pendingUpgrades() == 0 && !SpriteImages.pending() && looseDone
+                && CompressedAnimationUploader.pendingUpgrades() == 0 && GpuPipeline.idle() && !SpriteImages.pending() && looseDone
                 && CompressedAtlases.registrations() > registrationsAtReload;
-        if (!settled && ticks < GIVE_UP_TICKS * (round + 1)) {
+        // A GPU in software, as where this runs unattended, needs minutes for a high-resolution pack.
+        int giveUp = Config.get(Config.EVERYTHING_ON_GPU) ? GIVE_UP_TICKS * 4 : GIVE_UP_TICKS;
+        if (!settled && ticks < giveUp * (round + 1)) {
             return;
         }
         List<String> lines = new ArrayList<>();
@@ -309,6 +312,14 @@ public final class TesseraSelfTest {
         out.add("GPU compression: " + GpuCompression.status().state() + " " + GpuCompression.status().detail()
                 + "; images encoded on the GPU: " + net.bichal.mods.tessera.compress.gpu.GpuDispatch.encoded()
                 + ", sent back to the CPU by the spot check: " + net.bichal.mods.tessera.compress.gpu.GpuDispatch.rejected());
+        boolean gpuDidIt = true;
+        if (Config.get(Config.EVERYTHING_ON_GPU)) {
+            long onCpu = CompressionPipeline.encodes() + EncodeStats.bestCalls() + EncodeStats.calls;
+            gpuDidIt = GpuPipeline.failure() == null && GpuPipeline.encoded() > 0 && onCpu == 0;
+            out.add("everything on the GPU: " + (gpuDidIt ? "yes" : "NO") + "; " + GpuPipeline.encoded() + " textures encoded there so far, "
+                    + GpuPipeline.refused() + " refused, " + onCpu + " images encoded by the CPU"
+                    + (GpuPipeline.failure() != null ? "; turned off: " + GpuPipeline.failure() : ""));
+        }
         if (AtlasFormats.choose(false) == null && AtlasFormats.choose(true) == null) {
             out.add("the GL driver takes none of BC1, BC7 and ASTC");
             return false;
@@ -318,7 +329,7 @@ public final class TesseraSelfTest {
             out.add("no atlas was compressed within " + GIVE_UP_TICKS + " ticks");
             return false;
         }
-        boolean ok = true;
+        boolean ok = gpuDidIt;
         shaderAnimationsChecked = false;
         // The block atlas is compressed whenever its animations may be (no Kerria, setting on, BC formats,
         // animated sprites made of whole blocks).
@@ -378,7 +389,7 @@ public final class TesseraSelfTest {
         for (TextureAtlas atlas : atlases) {
             for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
                 var images = sprite.contents().byMipLevel;
-                boolean isStatic = !TesseraCompat.isAnimated(sprite.contents()) || ShaderAnimations.plays(atlas);
+                boolean isStatic = !TesseraCompat.isAnimated(sprite.contents()) || SpriteImages.onGpu(sprite.contents());
                 boolean right = !(isStatic && mipmapsFreed && images.length > 1);
                 for (int level = 0; level < images.length; level++) {
                     boolean open = TesseraCompat.isOpen(images[level]);
@@ -612,7 +623,13 @@ public final class TesseraSelfTest {
                 ok &= ShaderAnimationCheck.run(name, atlas, glId, width, height, pixels, animated, out);
                 shaderAnimationsChecked = true;
             } else if (!animated.isEmpty()) {
-                ok &= checkAnimations(name, atlas, glId, width, height, pixels, animated, out);
+                if (animated.stream().allMatch(sprite -> TesseraCompat.isOpen(sprite.contents().byMipLevel[0]))) {
+                    ok &= checkAnimations(name, atlas, glId, width, height, pixels, animated, out);
+                } else {
+                    // The GPU has every frame, and with releaseSpriteImages on nobody else does.
+                    out.add("  " + name + ": " + animated.size() + " animated sprites, whose images were freed: not compared");
+                    animatedChanged++;
+                }
                 ok &= checkDeepLevels(name, atlas, out);
             }
         } finally {

@@ -299,6 +299,7 @@ public final class CompressedAnimationUploader {
      * it. A precode still running finishes into the dropped state. Other atlases keep theirs.
      */
     public static void unregister(TextureAtlas atlas) {
+        AtlasPlayer.stop(atlas);
         AtlasState removed = COMPRESSED_ATLASES.remove(atlas);
         if (removed != null) {
             removed.precode().dropped = true;
@@ -328,6 +329,11 @@ public final class CompressedAnimationUploader {
             }
         }
         return copies;
+    }
+
+    /** VRAM the frames of {@code everythingOnGpu} take (render thread). */
+    public static long gpuAnimationBytes() {
+        return GpuAnimations.totalBytes();
     }
 
     /** VRAM held by the experimental GPU frame banks (render thread). */
@@ -471,13 +477,13 @@ public final class CompressedAnimationUploader {
     }
 
     public static void beginAnimationCycle(TextureAtlas atlas) {
-        ShaderAnimations.beginCycle(atlas);
+        AtlasPlayer.beginCycle(atlas);
         active = COMPRESSED_ATLASES.get(atlas);
         prepared = null;
     }
 
     public static void endAnimationCycle() {
-        ShaderAnimations.endCycle();
+        AtlasPlayer.endCycle();
         if (active != null) {
             if (!active.precode().held.isEmpty()) {
                 prepareUploads(active); // in case nothing else is drawn after the precode ends
@@ -586,7 +592,7 @@ public final class CompressedAnimationUploader {
      * @return false when the active atlas is not compressed (caller runs vanilla's upload)
      */
     public static boolean upload(SpriteContents contents, int x, int y, int frameX, int frameY, NativeImage[] images) {
-        if (ShaderAnimations.show(contents, frameX / contents.width(), frameY / contents.height(), images == contents.byMipLevel)) {
+        if (AtlasPlayer.show(contents, frameX / contents.width(), frameY / contents.height(), images == contents.byMipLevel)) {
             return true;
         }
         AtlasState state = active;
@@ -625,7 +631,7 @@ public final class CompressedAnimationUploader {
      * @return false when the active atlas is not compressed (caller runs vanilla's blend)
      */
     public static boolean uploadBlend(SpriteContents contents, int index, int subFrame, int x, int y) {
-        if (ShaderAnimations.showBlend(contents, index, subFrame)) {
+        if (AtlasPlayer.showBlend(contents, index, subFrame)) {
             return true;
         }
         AtlasState state = active;
@@ -660,7 +666,7 @@ public final class CompressedAnimationUploader {
      * @return false when the atlas is not compressed (caller runs vanilla's passes)
      */
     public static boolean drawFrames(TextureAtlas atlas, boolean all) {
-        if (ShaderAnimations.drawFrames(atlas)) {
+        if (AtlasPlayer.drawFrames(atlas)) {
             return true;
         }
         AtlasState state = COMPRESSED_ATLASES.get(atlas);

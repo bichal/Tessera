@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress.gpu;
 
+import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
@@ -8,19 +9,14 @@ import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GL42;
 import org.lwjgl.opengl.GL43;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 
 /**
- * BC7 on the GPU with a compute shader ({@code bc7_encode.comp}, next to this class): modes 6 and 5, and
- * the two-subset modes 1 and 3 (opaque blocks) and 7 (blocks with alpha) on the 1, 3 or 8 partitions with
- * the smallest PCA residual (presets 0-1, 2-4, 5-7). On the vanilla atlases it is within 0.2 dB of the
- * CPU encoder at the default preset, never moves a texel across the cutout threshold and keeps opaque
- * texels at alpha 255. The texels go in
+ * BC7 on the GPU with a compute shader ({@code bc7_encode.comp}, next to this class), around the encoder of
+ * {@link GpuPipeline}, {@code bc7.glsl}. On the vanilla atlases it is about as close as the CPU encoder at the same
+ * preset, never moves a texel across the cutout threshold and keeps opaque texels at alpha 255. The texels go in
  * and the blocks come back through shader storage buffers, so the only GL state touched is the current
  * program and the shader storage buffer bindings, all restored before returning; no texture unit,
  * image unit or framebuffer that Minecraft tracks is used.
@@ -41,11 +37,11 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
     private static final int SLICES_IN_FLIGHT = 2;
 
     private int program;
-    private int uWidth, uHeight, uBlocksX, uBlockCount, uBlockOffset, uFlags, uCandidates;
+    private int uWidth, uHeight, uBlocksX, uBlockCount, uBlockOffset, uEffort;
 
     @Override
     public String name() {
-        return "compute shader (BC7 modes 1, 3, 5, 6, 7)";
+        return "compute shader (BC7 modes 0 to 3, 5, 6, 7)";
     }
 
     @Override
@@ -70,7 +66,7 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
             GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, blocks);
             GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long) blockCount * 16, GL15.GL_STREAM_READ);
 
-            bindPass(width, height, blocksX, blockCount, candidatesFor(qualityPreset), source, blocks);
+            bindPass(width, height, blocksX, blockCount, GpuBlocks.effort(Target.BC7, qualityPreset), source, blocks);
             for (int offset = 0; offset < blockCount; offset += BLOCKS_PER_DISPATCH) {
                 int count = Math.min(BLOCKS_PER_DISPATCH, blockCount - offset);
                 GL30.glUniform1ui(uBlockOffset, offset);
@@ -100,13 +96,13 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
         }
         ensureProgram();
         return new SlicedJob(rgba8.slice(rgba8.position(), width * height * 4), width, height,
-                candidatesFor(qualityPreset));
+                GpuBlocks.effort(Target.BC7, qualityPreset));
     }
 
     private final class SlicedJob implements Job {
 
         private final ByteBuffer texels;
-        private final int width, height, blocksX, blockCount, candidates;
+        private final int width, height, blocksX, blockCount, effort;
         private final ByteBuffer out;
         /** Dispatched and not read back yet, oldest first: {fence, first block, block count}. */
         private final ArrayDeque<long[]> inFlight = new ArrayDeque<>();
@@ -114,13 +110,13 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
         /** First block not dispatched yet, and texel rows already uploaded. */
         private int next, uploadedRows, back;
 
-        SlicedJob(ByteBuffer texels, int width, int height, int candidates) {
+        SlicedJob(ByteBuffer texels, int width, int height, int effort) {
             this.texels = texels;
             this.width = width;
             this.height = height;
             this.blocksX = (width + 3) / 4;
             this.blockCount = blocksX * ((height + 3) / 4);
-            this.candidates = candidates;
+            this.effort = effort;
             this.out = ByteBuffer.allocateDirect(blockCount * 16).order(ByteOrder.LITTLE_ENDIAN);
             int previousGeneric = GL11.glGetInteger(GL43.GL_SHADER_STORAGE_BUFFER_BINDING);
             source = GL15.glGenBuffers();
@@ -136,6 +132,9 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
         public boolean advance() {
             if (source == 0) {
                 throw new IllegalStateException("the GPU encode was released");
+            }
+            if (!GlState.canDraw()) {
+                return false;
             }
             int previousProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
             int previousGeneric = GL11.glGetInteger(GL43.GL_SHADER_STORAGE_BUFFER_BINDING);
@@ -159,7 +158,7 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
                     back += (int) slice[2];
                 }
                 if (next < blockCount && inFlight.size() < SLICES_IN_FLIGHT) {
-                    bindPass(width, height, blocksX, blockCount, candidates, source, blocks);
+                    bindPass(width, height, blocksX, blockCount, effort, source, blocks);
                     while (next < blockCount && inFlight.size() < SLICES_IN_FLIGHT) {
                         int count = Math.min(BLOCKS_PER_DISPATCH, blockCount - next);
                         // The texel rows this slice reads that are not up yet (bands never overlap).
@@ -215,20 +214,14 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
         }
     }
 
-    /** Endpoint candidates the shader tries per block for a quality preset. */
-    private static int candidatesFor(int qualityPreset) {
-        return qualityPreset <= 1 ? 1 : (qualityPreset <= 4 ? 3 : 8);
-    }
-
     /** Binds the program, its uniforms and both buffers for a run of dispatches. */
-    private void bindPass(int width, int height, int blocksX, int blockCount, int candidates, int source, int blocks) {
+    private void bindPass(int width, int height, int blocksX, int blockCount, int effort, int source, int blocks) {
         GL20.glUseProgram(program);
         GL30.glUniform1ui(uWidth, width);
         GL30.glUniform1ui(uHeight, height);
         GL30.glUniform1ui(uBlocksX, blocksX);
         GL30.glUniform1ui(uBlockCount, blockCount);
-        GL30.glUniform1ui(uFlags, 1);
-        GL30.glUniform1ui(uCandidates, candidates);
+        GL30.glUniform1ui(uEffort, effort);
         GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, source);
         GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, blocks);
     }
@@ -245,15 +238,8 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
         if (program != 0) {
             return;
         }
-        String source;
-        try (InputStream in = ComputeBc7Encoder.class.getResourceAsStream(SHADER)) {
-            if (in == null) {
-                throw new IllegalStateException(SHADER + " is missing from the jar");
-            }
-            source = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new IllegalStateException("cannot read " + SHADER, e);
-        }
+        String source = GpuProgram.source(SHADER)
+                .replace("//#include bc7.glsl", GpuProgram.source("block.glsl") + GpuProgram.source("bc7.glsl"));
         int shader = GL20.glCreateShader(GL43.GL_COMPUTE_SHADER);
         GL20.glShaderSource(shader, source);
         GL20.glCompileShader(shader);
@@ -277,7 +263,6 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
         uBlocksX = GL20.glGetUniformLocation(program, "uBlocksX");
         uBlockCount = GL20.glGetUniformLocation(program, "uBlockCount");
         uBlockOffset = GL20.glGetUniformLocation(program, "uBlockOffset");
-        uFlags = GL20.glGetUniformLocation(program, "uFlags");
-        uCandidates = GL20.glGetUniformLocation(program, "uCandidates");
+        uEffort = GL20.glGetUniformLocation(program, "uEffort");
     }
 }

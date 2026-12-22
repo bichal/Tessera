@@ -5,6 +5,7 @@ import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
+import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.Setting;
 import net.bichal.mods.tessera.gui.DebugOverlay;
@@ -54,7 +55,13 @@ public final class TesseraConfigScreen extends Screen {
     private final BoolOption highQualityOpaque = new BoolOption("highQualityOpaqueAtlases", Config.HIGH_QUALITY_OPAQUE, false, whileCompressing);
     private final BoolOption compressGui = new BoolOption("compressGuiAtlas", Config.COMPRESS_GUI_ATLAS, false, whileCompressing);
     private final BoolOption looseTextures = new BoolOption("compressLooseTextures", Config.COMPRESS_LOOSE_TEXTURES, false, whileCompressing);
-    private final BoolOption gpuCompression = new BoolOption("gpuCompression", Config.GPU_COMPRESSION, false, whileCompressing);
+    private final BoolOption everythingOnGpu = new BoolOption("everythingOnGpu", Config.EVERYTHING_ON_GPU, false,
+            () -> whileCompressing.get() != null ? whileCompressing.get()
+                    : GpuPipeline.failure() != null ? Lock.off(note("gpuFailed")) : null);
+    /** The GPU has all the work already. */
+    private final Supplier<Lock> withCpu = () -> whileCompressing.get() != null ? whileCompressing.get()
+            : everythingOnGpu.value && everythingOnGpu.locked() == null ? Lock.on(note("includedInGpu")) : null;
+    private final BoolOption gpuCompression = new BoolOption("gpuCompression", Config.GPU_COMPRESSION, false, withCpu);
 
     /** Another mod that draws the animations: ours stay off, whatever they say. */
     private final String animationMod = ModCompat.animationMod();
@@ -71,10 +78,12 @@ public final class TesseraConfigScreen extends Screen {
             : !compressAnimated.value ? Lock.off(note("needsAnimated"))
             : animationsInShader.value && animationsInShader.locked() == null && !ShaderAnimations.shaderPackInUse()
             ? Lock.off(note("notWithShader")) : null;
+    private final Supplier<Lock> withFrames = () -> withoutShaders.get() != null ? withoutShaders.get()
+            : everythingOnGpu.value && everythingOnGpu.locked() == null ? Lock.on(note("includedInGpu")) : null;
     private final IntOption animationMemory = new IntOption("animationMemoryMb", Config.ANIMATION_MEMORY_MB, 8, 2048, 8, withoutShaders,
             value -> Component.literal("MB"));
     private final BoolOption animationsInVram = new BoolOption("animationFramesInVram", Config.ANIMATION_FRAMES_IN_VRAM, false,
-            () -> withoutShaders.get() != null ? withoutShaders.get() : gpuCompression.value && gpuCompression.locked() == null
+            () -> withFrames.get() != null ? withFrames.get() : gpuCompression.value && gpuCompression.locked() == null
                     ? Lock.on(note("onWithGpu")) : null);
 
     private final BoolOption releaseImages = new BoolOption("releaseSpriteImages", Config.RELEASE_SPRITE_IMAGES, false, null);
@@ -91,7 +100,7 @@ public final class TesseraConfigScreen extends Screen {
             new Section("compression", List.of(compression, quality, highQualityOpaque, looseTextures, compressGui)),
             new Section("animations", List.of(compressAnimated, animationsInShader, animationMemory, animationsInVram)),
             new Section("memory", List.of(releaseMipmaps, releaseImages, trimAtlases)),
-            new Section("gpu", List.of(gpuCompression, vramBudgetAuto, vramBudget)),
+            new Section("gpu", List.of(everythingOnGpu, gpuCompression, vramBudgetAuto, vramBudget)),
             new Section("cache", List.of(cacheDirectory)),
             new Section("debug", List.of(extendedDebug)));
 
@@ -101,6 +110,7 @@ public final class TesseraConfigScreen extends Screen {
     {
         presets.put("default", Map.of());
         presets.put("quality", Map.of(quality, 8, highQualityOpaque, true, animationMemory, 128));
+        presets.put("gpu", Map.of(everythingOnGpu, true, animationsInShader, true, looseTextures, true));
         presets.put("memory", Map.of(looseTextures, true, compressGui, true, trimAtlases, true, animationMemory, 8));
     }
 

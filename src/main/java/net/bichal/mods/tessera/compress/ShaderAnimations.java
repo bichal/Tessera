@@ -3,8 +3,8 @@ package net.bichal.mods.tessera.compress;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
-import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
+import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -163,7 +163,7 @@ public final class ShaderAnimations {
     /** The height the atlas being laid out on this thread needs for its frames, or 0 to leave it alone. */
     public static int extendedHeight(Collection<Placed> sprites, int width, int mipLevel, int maxHeight) {
         String atlas = STITCHING.get();
-        if (atlas == null || !isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasKernel.available()
+        if (atlas == null || !isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasKernel.available() && !GpuPipeline.enabled()
                 || unitsKnown && framesUnit == 0 || shaderPackInUse() || !blocksAreDrawnByShadersOfOurs()) {
             return 0;
         }
@@ -301,12 +301,9 @@ public final class ShaderAnimations {
     private static final int TABLES = 4;
 
     /** The atlas being played. */
-    private static final class Playing {
-        final TextureAtlas atlas;
+    private static final class Playing extends AtlasPlayer {
         final Layout layout;
         final Map<SpriteContents, Integer> indices = new IdentityHashMap<>();
-        final Map<SpriteContents, Timeline> timelines = new IdentityHashMap<>();
-        final Map<Object, TextureAtlasSprite> spritesByState;
         /** Two rows of four floats per animation: the shifts to its frame and to the next one; how much of that one, and the atlas's size. */
         final FloatBuffer table;
         final int map;
@@ -319,21 +316,77 @@ public final class ShaderAnimations {
         boolean changed = true;
 
         Playing(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int map, int[] frames) {
-            this.atlas = atlas;
+            super(atlas, layout.strips().stream().map(strip -> strip.sprite().contents()).toList(), spritesByState);
             this.layout = layout;
-            this.spritesByState = spritesByState;
             this.map = map;
             this.frames = frames;
             int animations = layout.strips().size();
             this.table = MemoryUtil.memCallocFloat(animations * 8);
             for (int i = 0; i < animations; i++) {
+                indices.put(layout.strips().get(i).sprite().contents(), i);
                 table.put((animations + i) * 4 + 1, layout.width()).put((animations + i) * 4 + 2, layout.height());
             }
+        }
+
+        @Override
+        boolean has(SpriteContents contents) {
+            return indices.containsKey(contents);
+        }
+
+        @Override
+        void set(SpriteContents contents, Frame frame) {
+            Integer index = indices.get(contents);
+            if (index == null) {
+                return;
+            }
+            Strip strip = layout.strips().get(index);
+            boolean blended = frame.interpolated() && frame.progress() > 0.0;
+            int at = index * 4, below = layout.strips().size() * 4 + at;
+            place(strip, frame.row() * strip.columns() + frame.column(), at);
+            place(strip, blended ? frame.nextRow() * strip.columns() + frame.nextColumn() : 0, at + 2);
+            put(below, blended ? (float) frame.progress() : 0.0F);
+        }
+
+        /** The shift from a sprite's place to one of its frames, as a part of the atlas's size. */
+        private void place(Strip strip, int frame, int at) {
+            int i = java.util.Arrays.binarySearch(strip.frames(), frame);
+            int dx = i < 0 ? 0 : strip.at()[i * 2] - strip.sprite().x(), dy = i < 0 ? 0 : strip.at()[i * 2 + 1] - strip.sprite().y();
+            put(at, (float) dx / layout.width());
+            put(at + 1, (float) dy / layout.height());
+        }
+
+        private void put(int at, float value) {
+            if (table.get(at) != value) {
+                table.put(at, value);
+                changed = true;
+            }
+        }
+
+        /** Sends the table to the GPU if it changed. Binds both textures again: nothing else keeps their units. */
+        @Override
+        void flush() {
+            bind(mapUnit, map, null);
+            if (changed) {
+                current = (current + 1) % TABLES;
+            }
+            bind(framesUnit, frames[current], !changed ? null : () -> {
+                TesseraCompat.resetUnpackState();
+                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, layout.strips().size(), 2, GL11.GL_RGBA, GL11.GL_FLOAT, table);
+            });
+            changed = false;
+        }
+
+        @Override
+        void release() {
+            bindEmpty();
+            GL11.glDeleteTextures(map);
+            GL11.glDeleteTextures(frames);
+            MemoryUtil.memFree(table);
+            playing = null;
         }
     }
 
     private static Playing playing;
-    private static boolean cycling;
     private static int emptyMap, emptyFrames;
 
     /**
@@ -342,7 +395,6 @@ public final class ShaderAnimations {
      * @param spritesByState 1.21.11+: {@link TesseraCompat#animatedSprites}
      */
     public static void register(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState) {
-        stop();
         int cell = 0;
         for (Strip strip : layout.strips()) {
             cell = gcd(gcd(gcd(gcd(cell, strip.sprite().x()), strip.sprite().y()), strip.width()), strip.height());
@@ -376,18 +428,9 @@ public final class ShaderAnimations {
             fill(table, framesUnit, () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, layout.strips().size(), 2, 0,
                     GL11.GL_RGBA, GL11.GL_FLOAT, now.table));
         }
-        for (int i = 0; i < layout.strips().size(); i++) {
-            SpriteContents contents = layout.strips().get(i).sprite().contents();
-            now.indices.put(contents, i);
-            Timeline timeline = TesseraCompat.GPU_ANIMATION ? null : AnimationReader.legacyTimeline(contents);
-            if (timeline != null) {
-                now.timelines.put(contents, timeline);
-            }
-        }
+        AtlasPlayer.start(now); // which frees the one before
         playing = now;
-        if (TesseraCompat.GPU_ANIMATION) {
-            draw(now, true);
-        }
+        now.flush();
         LOGGER.info("The shaders play {} animations of {}: {} frames in {} rows of texels below its sprites.",
                 layout.strips().size(), atlas.location(),
                 layout.strips().stream().mapToInt(strip -> strip.frames().length + 1).sum(),
@@ -395,127 +438,9 @@ public final class ShaderAnimations {
                         .mapToInt(strip -> strip.at()[1]).min().orElse(layout.height()));
     }
 
-    /** {@code atlas} is about to be uploaded again. */
-    public static void unregister(TextureAtlas atlas) {
-        if (playing != null && playing.atlas == atlas) {
-            stop();
-        }
-    }
-
-    private static void stop() {
-        if (playing != null) {
-            bindEmpty();
-            GL11.glDeleteTextures(playing.map);
-            GL11.glDeleteTextures(playing.frames);
-            MemoryUtil.memFree(playing.table);
-            playing = null;
-        }
-    }
-
     /** Whether the shaders play {@code atlas}'s animations. */
     public static boolean plays(TextureAtlas atlas) {
         return playing != null && playing.atlas == atlas;
-    }
-
-    /** Whether they play this sprite: its images are then not needed any more. */
-    static boolean plays(SpriteContents contents) {
-        return playing != null && playing.indices.containsKey(contents);
-    }
-
-    /** Up to 1.21.10: the game goes through {@code atlas}'s animations, each arriving at {@link #show} or {@link #showBlend}. */
-    static void beginCycle(TextureAtlas atlas) {
-        cycling = plays(atlas);
-    }
-
-    static void endCycle() {
-        if (cycling) {
-            cycling = false;
-            flush(playing);
-        }
-    }
-
-    /** A frame on its own, at a column and row of the sprite's image; false when the shaders do not play it. */
-    static boolean show(SpriteContents contents, int column, int row, boolean own) {
-        if (!cycling) {
-            return false;
-        }
-        if (own) { // else a blend some mod made, of no use here
-            set(playing, contents, AnimationFrames.still(column, row));
-        }
-        return true;
-    }
-
-    static boolean showBlend(SpriteContents contents, int index, int subFrame) {
-        if (!cycling) {
-            return false;
-        }
-        Timeline timeline = playing.timelines.get(contents);
-        if (timeline != null && index < timeline.indices().length && AnimationFrames.drawsBlend(timeline, index, subFrame)) {
-            set(playing, contents, AnimationFrames.blendAt(timeline, index, subFrame, Integer.MAX_VALUE));
-        }
-        return true;
-    }
-
-    /** From 1.21.11 on: what {@code TextureAtlas.uploadAnimationFrames} would draw. */
-    static boolean drawFrames(TextureAtlas atlas) {
-        if (!plays(atlas)) {
-            return false;
-        }
-        draw(playing, false);
-        flush(playing);
-        return true;
-    }
-
-    private static void draw(Playing now, boolean all) {
-        now.spritesByState.forEach((animation, sprite) -> {
-            if (all || AnimationReader.needsToDraw(animation)) {
-                set(now, sprite.contents(), AnimationReader.read(animation, Integer.MAX_VALUE));
-            }
-        });
-        if (all) {
-            flush(now);
-        }
-    }
-
-    private static void set(Playing now, SpriteContents contents, Frame frame) {
-        Integer index = now.indices.get(contents);
-        if (index == null) {
-            return;
-        }
-        Strip strip = now.layout.strips().get(index);
-        boolean blended = frame.interpolated() && frame.progress() > 0.0;
-        int at = index * 4, below = now.layout.strips().size() * 4 + at;
-        place(now, strip, frame.row() * strip.columns() + frame.column(), at);
-        place(now, strip, blended ? frame.nextRow() * strip.columns() + frame.nextColumn() : 0, at + 2);
-        put(now, below, blended ? (float) frame.progress() : 0.0F);
-    }
-
-    /** The shift from a sprite's place to one of its frames, as a part of the atlas's size. */
-    private static void place(Playing now, Strip strip, int frame, int at) {
-        int i = java.util.Arrays.binarySearch(strip.frames(), frame);
-        int dx = i < 0 ? 0 : strip.at()[i * 2] - strip.sprite().x(), dy = i < 0 ? 0 : strip.at()[i * 2 + 1] - strip.sprite().y();
-        put(now, at, (float) dx / now.layout.width());
-        put(now, at + 1, (float) dy / now.layout.height());
-    }
-
-    private static void put(Playing now, int at, float value) {
-        if (now.table.get(at) != value) {
-            now.table.put(at, value);
-            now.changed = true;
-        }
-    }
-
-    /** Sends the table to the GPU if it changed. Binds both textures again: nothing else keeps their units. */
-    private static void flush(Playing now) {
-        bind(mapUnit, now.map, null);
-        if (now.changed) {
-            now.current = (now.current + 1) % TABLES;
-        }
-        bind(framesUnit, now.frames[now.current], !now.changed ? null : () -> {
-            TesseraCompat.resetUnpackState();
-            GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, now.layout.strips().size(), 2, GL11.GL_RGBA, GL11.GL_FLOAT, now.table);
-        });
-        now.changed = false;
     }
 
     /** Where the shaders take a sprite from now: x and y in the atlas of its frame, and of the next one, and how much of that. */

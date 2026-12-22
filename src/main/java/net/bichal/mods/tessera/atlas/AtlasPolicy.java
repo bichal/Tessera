@@ -71,6 +71,9 @@ public final class AtlasPolicy {
         boolean wanted = forced
                 || (net.bichal.mods.tessera.config.Config.get(net.bichal.mods.tessera.config.Config.COMPRESS_ANIMATED_ATLASES)
                 && !integratedIntel());
+        if (net.bichal.mods.tessera.compress.gpu.GpuPipeline.enabled()) {
+            return wanted && !net.bichal.mods.tessera.compat.ModCompat.isKerriaLoaded(); // it encodes frames in any format
+        }
         return wanted && !net.bichal.mods.tessera.compat.ModCompat.isKerriaLoaded()
                 && (target == net.bichal.mods.tessera.compress.CompressionPipeline.Target.BC1
                 || target == net.bichal.mods.tessera.compress.CompressionPipeline.Target.BC7);

@@ -76,6 +76,30 @@ compressed blocks. `animationsInShader` does it as game engines such as Godot, U
 - The game's own coordinates still point at the sprite's place, which holds its first frame. A shader Tessera does not
   see, from another mod, draws that one.
 
+## Everything on the GPU
+
+With `everythingOnGpu` textures are compressed where they already are, and no texel comes back to the CPU:
+
+- The game has just uploaded an atlas, with the mip levels it made itself. A fragment shader reads a 4x4 block of it and
+  its output, a pixel of an integer texture, is that block's bytes: BC1, BC1 with one-bit alpha, BC7, or ASTC 4x4. The
+  pixels go to a buffer on the GPU, and the compressed texture is made from that buffer.
+- The encoders are Tessera's own: a cluster fit for BC1, modes 0 to 3 and 5 to 7 for BC7, and for ASTC one colour
+  line per block, one with its alpha apart, or two, each for its part of the block. On vanilla's blocks they come out as close as the CPU's at the same `compressionQuality`, or a little closer, and
+  opaque texels stay opaque.
+- Which format an atlas gets depends on its alpha. The GPU is asked: it draws the texels under the sprites that are not
+  opaque, and those that are partly transparent, and an occlusion query says whether there were any.
+- Every band of blocks is checked right after it is encoded. The GPU decodes it, as it will when the game draws it, and a
+  shader adds up how far it is from the original, and how many texels ended up on the other side of the cutout threshold.
+  Four numbers per band come back. A driver that gets a shader wrong is found out before the atlas is used: the option
+  turns itself off, and the CPU compresses that atlas and the rest.
+- Every frame of every animation is encoded once, and so is every step of those the game blends, into a buffer that stays
+  on the GPU (about 2 MB in vanilla). Showing one copies its blocks from there into the atlas. If the steps would take
+  more than `animationMemoryMb`, they are blended and encoded in the tick that shows them. Together with
+  `animationsInShader`, not even that is left: every frame is in the atlas.
+- All of it is done in slices between frames, each as large as the GPU gets through in a few milliseconds. Until an atlas is
+  ready the game draws the one it uploaded.
+- It uses nothing beyond OpenGL 3.2, which the game needs anyway: GLSL 1.50, integer render targets, pixel buffers, fences.
+
 ## Outside the atlases, and in RAM
 
 - After uploading an atlas the game keeps every sprite's image in RAM, with its mip levels, and never reads the mip

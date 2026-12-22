@@ -2,6 +2,7 @@ package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -16,7 +17,7 @@ import java.util.Set;
 /**
  * Frees the sprite images the game keeps in RAM after uploading an atlas: a copy of the whole atlas, mip
  * levels included, that nothing in the game reads again until the next reload makes new ones. Animated
- * sprites keep theirs, which their frames are drawn from, unless the shaders play them ({@link ShaderAnimations}).
+ * sprites keep theirs, which their frames are drawn from, unless the GPU has them already ({@link AtlasPlayer}).
  *
  * <p>{@code releaseSpriteMipmaps} (on by default) frees the mip levels past the base; {@code
  * releaseSpriteImages} (off) the base as well, which some mods do read later, to look at a texture's colours
@@ -49,7 +50,14 @@ public final class SpriteImages {
     }
 
     public static void tick() {
-        if (WAITING.isEmpty() || --ticksLeft > 0) {
+        if (WAITING.isEmpty()) {
+            return;
+        }
+        if (!GpuPipeline.idle()) {
+            ticksLeft = SETTLE_TICKS; // should the GPU fail, the CPU needs them after all
+            return;
+        }
+        if (--ticksLeft > 0) {
             return;
         }
         boolean mipmaps = Config.get(Config.RELEASE_SPRITE_MIPMAPS), base = Config.get(Config.RELEASE_SPRITE_IMAGES);
@@ -68,6 +76,11 @@ public final class SpriteImages {
         }
     }
 
+    /** Whether the GPU has every frame of an animated sprite, which its images are then not needed for. */
+    public static boolean onGpu(SpriteContents contents) {
+        return AtlasPlayer.plays(contents);
+    }
+
     /** Whether a sprite's full-size image stays whatever the settings. */
     public static boolean keepsBase(SpriteContents contents) {
         return contents.name().getPath().startsWith("item");
@@ -77,7 +90,7 @@ public final class SpriteImages {
     private static long release(SpriteContents contents, boolean releaseBase) {
         boolean base = releaseBase && !keepsBase(contents);
         NativeImage[] images = contents.byMipLevel;
-        if (images.length == 0 || TesseraCompat.isAnimated(contents) && !ShaderAnimations.plays(contents)) {
+        if (images.length == 0 || TesseraCompat.isAnimated(contents) && !AtlasPlayer.plays(contents)) {
             return 0;
         }
         long freed = 0;

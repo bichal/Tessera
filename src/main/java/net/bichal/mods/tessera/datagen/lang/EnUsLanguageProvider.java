@@ -39,6 +39,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
         addConfigOption("compressAnimatedAtlases", "Compress Animated Atlases",
                 "Also compress atlases with animated textures, such as the block atlas: each frame is encoded once. Off keeps them RGBA8888. Ignored while Kerria is installed.");
 
+        addConfigOption("everythingOnGpu", "Everything on the GPU (Very Experimental)",
+                "VERY EXPERIMENTAL. The GPU does all of Tessera's work: it encodes every texture where the game has put it, checks the result, and encodes and blends the frames of animated ones. The CPU encodes nothing, and the disk cache is not used: textures are encoded again each time they load. It needs no compute shaders, so any GPU the game runs on should do. While textures load, a weak GPU may drop frames. If anything goes wrong, the CPU takes over until the game is restarted.");
         addConfigOption("gpuCompression", "GPU Compression (Experimental)",
                 "EXPERIMENTAL: encodes BC7 on the GPU instead of the CPU. Needs OpenGL 4.3 (not available on macOS). It may look worse, stutter or crash on some drivers; Tessera checks it at startup and stays on the CPU if the check fails. It also keeps animation frames in VRAM (up to 64 MB per atlas, or twice the animation memory if that is more) and copies them on the GPU instead of uploading them every tick. F3 shows which one is in use.");
 
@@ -97,6 +99,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.preset.default.tooltip", "The defaults: stable, with the best balance. Click for the next preset. Presets change nothing until you press Done.");
         add("tessera.configuration.preset.quality", "Best Looks");
         add("tessera.configuration.preset.quality.tooltip", "The slowest and best encoding, larger formats for paintings and the like, and smoother animations in high-resolution packs. The first start with a set of textures takes longer, and some atlases take twice their video memory.");
+        add("tessera.configuration.preset.gpu", "All GPU (Very Experimental)");
+        add("tessera.configuration.preset.gpu.tooltip", "The GPU encodes everything, entity textures too, and the shaders play the animations: the least work for the CPU there is. Needs a restart.");
         add("tessera.configuration.preset.memory", "Least Memory (Experimental)");
         add("tessera.configuration.preset.memory.tooltip", "Also compresses entity textures and the GUI, and trims atlases. Another mod may not expect it. It leaves out Free Sprite Images, which is more likely to upset one.");
         add("tessera.configuration.preset.custom", "Custom");
@@ -112,6 +116,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.note.notWithShader", "Not used while the shader plays the animations.");
         add("tessera.configuration.note.needsAnimated", "Needs animated atlases to be compressed.");
         add("tessera.configuration.note.notPossibleHere", "Not possible on this system or in this version of Minecraft.");
+        add("tessera.configuration.note.includedInGpu", "Everything on the GPU does this already.");
+        add("tessera.configuration.note.gpuFailed", "This GPU could not do it, and the CPU took over. Restart the game to try again; the log says what happened.");
         add("tessera.configuration.note.onWithGpu", "Always on while the GPU encodes.");
         add("tessera.configuration.note.includedInImages", "Included in Free Sprite Images.");
         add("tessera.configuration.note.quality.fastest", "(fastest)");

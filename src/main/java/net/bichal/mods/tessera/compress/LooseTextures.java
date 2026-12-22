@@ -6,6 +6,9 @@ import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
+import net.bichal.mods.tessera.compress.gpu.GpuBlocks;
+import net.bichal.mods.tessera.compress.gpu.GpuEncodeJob;
+import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.compress.software.ExactTransparency;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.gui.DebugOverlay;
@@ -93,6 +96,8 @@ public final class LooseTextures {
     private static final Map<AbstractTexture, Seen> SEEN = new IdentityHashMap<>();
     private static final ArrayDeque<Candidate> QUEUE = new ArrayDeque<>();
     private static final List<Job> JOBS = new ArrayList<>();
+    /** Textures the GPU has been given (everythingOnGpu). */
+    private static int onGpu;
     private static int tick;
     private static int generation;
     private static int refused;
@@ -178,20 +183,21 @@ public final class LooseTextures {
                 jobs.remove();
             }
         }
-        if (reloading || !Config.get(Config.COMPRESS_LOOSE_TEXTURES) || !TesseraRuntime.isNativeActive()) {
+        if (reloading || !Config.get(Config.COMPRESS_LOOSE_TEXTURES)
+                || !TesseraRuntime.isNativeActive() && !GpuPipeline.enabled()) {
             return;
         }
         if (tick % SWEEP_TICKS == 0) {
             sweep();
         }
-        if (JOBS.size() < MAX_JOBS && !QUEUE.isEmpty()) {
+        if (JOBS.size() < MAX_JOBS && onGpu < MAX_JOBS && !QUEUE.isEmpty()) {
             start(QUEUE.poll());
         }
     }
 
     /** Whether every texture known so far has been dealt with (self-test). */
     public static boolean idle() {
-        return JOBS.isEmpty() && QUEUE.isEmpty() && !SEEN.isEmpty()
+        return JOBS.isEmpty() && onGpu == 0 && QUEUE.isEmpty() && !SEEN.isEmpty()
                 && SEEN.values().stream().allMatch(seen -> seen.handled || !seen.wanted);
     }
 
@@ -310,6 +316,9 @@ public final class LooseTextures {
             }
             if (binding.level(0, GL11.GL_TEXTURE_INTERNAL_FORMAT) == target.glFormat()) {
                 recordCompressed(candidate.seen(), target, width, height, cube ? 6 : 1); // before an atlas changed alone
+            } else if (binding.isPlainRgba() && GpuPipeline.enabled()) {
+                onGpu++;
+                GpuPipeline.submit(new GpuTask(candidate, glId, cube, width, height, target));
             } else if (binding.isPlainRgba()) {
                 JOBS.add(new Job(candidate, glId, cube, width, height, target));
             }
@@ -474,28 +483,8 @@ public final class LooseTextures {
         }
 
         private void upload(List<ByteBuffer> blocks) {
-            if (candidate.glId() != glId) {
-                return; // released or loaded again meanwhile
-            }
-            Binding binding = new Binding(glId, cube);
-            try {
-                if (binding.level(0, GL11.GL_TEXTURE_WIDTH) != width || binding.level(0, GL11.GL_TEXTURE_HEIGHT) != height
-                        || !binding.isPlainRgba()) {
-                    return;
-                }
-                TesseraCompat.resetUnpackState();
-                for (int face = 0; face < faces; face++) {
-                    GL13.glCompressedTexImage2D(binding.face(face), 0, target.glFormat(), width, height, 0, blocks.get(face));
-                }
-                if (binding.level(0, GL13.GL_TEXTURE_COMPRESSED) == GL11.GL_FALSE) {
-                    LOGGER.warn("The driver did not take {} for {}", target, name);
-                    return;
-                }
-            } finally {
-                binding.restore();
-            }
-            recordCompressed(candidate.seen(), target, width, height, faces);
-            LOGGER.debug("Compressed {} ({}x{}{}) to {}", name, width, height, cube ? ", 6 faces" : "", target);
+            LooseTextures.replace(candidate, glId, cube, width, height, target, name, face ->
+                    GL13.glCompressedTexImage2D(face(cube, face), 0, target.glFormat(), width, height, 0, blocks.get(face)));
         }
 
         /** Deletes the buffer and the fence, if it still has them. */
@@ -507,6 +496,153 @@ public final class LooseTextures {
             if (fence != 0L) {
                 GL32.glDeleteSync(fence);
                 fence = 0L;
+            }
+        }
+    }
+
+    private static int face(boolean cube, int face) {
+        return cube ? GL13.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face : GL11.GL_TEXTURE_2D;
+    }
+
+    /** Makes the texture a compressed one, if it is still the one that was read. {@code specify} gives each face its blocks. */
+    private static void replace(Candidate candidate, int glId, boolean cube, int width, int height, Target target, String name,
+                                java.util.function.IntConsumer specify) {
+        if (candidate.glId() != glId) {
+            return; // released or loaded again meanwhile
+        }
+        Binding binding = new Binding(glId, cube);
+        try {
+            if (binding.level(0, GL11.GL_TEXTURE_WIDTH) != width || binding.level(0, GL11.GL_TEXTURE_HEIGHT) != height
+                    || !binding.isPlainRgba()) {
+                return;
+            }
+            TesseraCompat.resetUnpackState();
+            for (int face = 0; face < (cube ? 6 : 1); face++) {
+                specify.accept(face);
+            }
+            if (binding.level(0, GL13.GL_TEXTURE_COMPRESSED) == GL11.GL_FALSE) {
+                LOGGER.warn("The driver did not take {} for {}", target, name);
+                return;
+            }
+        } finally {
+            binding.restore();
+        }
+        recordCompressed(candidate.seen(), target, width, height, cube ? 6 : 1);
+        LOGGER.debug("Compressed {} ({}x{}{}) to {}", name, width, height, cube ? ", 6 faces" : "", target);
+    }
+
+    /** everythingOnGpu: one texture, encoded and checked by the GPU from the texture itself. */
+    private static final class GpuTask implements GpuPipeline.Task {
+        private final Candidate candidate;
+        private final String name;
+        private final int glId, faces, width, height;
+        private final boolean cube;
+        private final Target target;
+        private final int startedIn = generation;
+        /** A face of a cube map cannot be read like a texture: each has a copy of its own meanwhile. */
+        private final int[] copies = new int[6];
+        private final GpuEncodeJob[] jobs;
+        private boolean good;
+        private boolean counted = true;
+
+        GpuTask(Candidate candidate, int glId, boolean cube, int width, int height, Target target) {
+            this.candidate = candidate;
+            this.name = String.valueOf(candidate.key());
+            this.glId = glId;
+            this.cube = cube;
+            this.faces = cube ? 6 : 1;
+            this.width = width;
+            this.height = height;
+            this.target = target;
+            this.jobs = new GpuEncodeJob[faces];
+        }
+
+        private boolean current() {
+            if (startedIn != generation) {
+                candidate.seen().handled = false; // looked at again, should the reload not touch it
+                return false;
+            }
+            return candidate.glId() == glId;
+        }
+
+        @Override
+        public boolean advance(int budget) {
+            if (!current()) {
+                return true;
+            }
+            for (int face = 0; face < faces; face++) {
+                if (jobs[face] == null) {
+                    int source = cube ? copies[face] = GpuBlocks.copyOfFace(glId, face, width, height) : glId;
+                    jobs[face] = new GpuEncodeJob(source, width, height, 1, target, true,
+                            GpuBlocks.effort(target, Config.get(Config.COMPRESSION_QUALITY)), MIN_PSNR);
+                }
+                if (!jobs[face].drawn()) {
+                    jobs[face].draw(budget);
+                    return false;
+                }
+            }
+            for (GpuEncodeJob job : jobs) {
+                switch (job.verdict()) {
+                    case RUNNING -> {
+                        return false;
+                    }
+                    case POOR -> {
+                        refused++;
+                        return true;
+                    }
+                    case BROKEN -> throw new IllegalStateException("this GPU does not encode " + target + " right (" + name + ": "
+                            + job.detail() + ")");
+                    case GOOD -> {
+                    }
+                }
+            }
+            good = true;
+            return true;
+        }
+
+        @Override
+        public void finished() {
+            if (good && current()) {
+                LooseTextures.replace(candidate, glId, cube, width, height, target, name, face -> {
+                    GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffers[face]);
+                    GL13.glCompressedTexImage2D(face(cube, face), 0, target.glFormat(), width, height, 0,
+                            (int) target.levelBytes(width, height), 0L);
+                    GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+                });
+                GpuPipeline.countEncoded();
+            }
+            GL15.glDeleteBuffers(buffers);
+            done();
+        }
+
+        private final int[] buffers = new int[6];
+
+        @Override
+        public void failed(String why) {
+            candidate.seen().handled = false; // the CPU takes it the next time
+            GL15.glDeleteBuffers(buffers);
+            done();
+        }
+
+        private void done() {
+            if (counted) {
+                counted = false;
+                onGpu--;
+            }
+        }
+
+        @Override
+        public void release() {
+            for (int face = 0; face < faces; face++) {
+                if (jobs[face] != null) {
+                    if (good) {
+                        buffers[face] = jobs[face].takeBuffer();
+                    }
+                    jobs[face].release();
+                }
+            }
+            if (cube) {
+                GL11.glDeleteTextures(copies);
             }
         }
     }

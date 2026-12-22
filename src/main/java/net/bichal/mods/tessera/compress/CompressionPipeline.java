@@ -117,7 +117,14 @@ public final class CompressionPipeline {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/CompressionPipeline");
 
+    private static final java.util.concurrent.atomic.AtomicLong ENCODES = new java.util.concurrent.atomic.AtomicLong();
+
     private CompressionPipeline() {
+    }
+
+    /** Images the CPU has encoded, or handed to the BC7 compute shader, so far (self-test). */
+    public static long encodes() {
+        return ENCODES.get();
     }
 
     /**
@@ -150,6 +157,7 @@ public final class CompressionPipeline {
                     atlasKey, width, height, requiredBytes, rgba8.remaining());
             return null;
         }
+        ENCODES.incrementAndGet();
         ByteBuffer input = toDirect(rgba8);
         boolean exactTransparency = AtlasPolicy.isGuiAtlas(atlasKey);
         // BC7 on the GPU when that experimental path is on and working.

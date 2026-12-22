@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.gui;
 
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
+import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
 import net.bichal.mods.tessera.config.Config;
@@ -146,8 +147,13 @@ public final class DebugOverlay {
         if (bankBytes > 0) {
             lines.add(String.format("Animation frame bank (GPU): §e%.0f MB§r", bankBytes / (1024.0 * 1024.0)));
         }
-        lines.add("BC7 encoder: " + GpuCompression.overlayLabel());
-        double usedMB = (VramBudgetEngine.totalResidentBytes() + bankBytes) / (1024.0 * 1024.0);
+        lines.add("Encoder: " + (GpuPipeline.enabled() ? "§eGPU (everything, very experimental)§r"
+                : GpuPipeline.failure() != null ? "CPU §c(the GPU could not: " + GpuPipeline.failure() + ")§r" : GpuCompression.overlayLabel()));
+        long frameBytes = net.bichal.mods.tessera.compress.CompressedAnimationUploader.gpuAnimationBytes();
+        if (frameBytes > 0) {
+            lines.add(String.format("Animation frames (GPU): §e%.1f MB§r", frameBytes / (1024.0 * 1024.0)));
+        }
+        double usedMB = (VramBudgetEngine.totalResidentBytes() + bankBytes + frameBytes) / (1024.0 * 1024.0);
         lines.add(String.format("VRAM Budget: %s%.0f§r / %d MB §7(%s)§r",
                 usedMB > budgetTargetMB ? "§c" : "§a", usedMB, budgetTargetMB, VramBudgetEngine.budgetSource()));
         lines.add("GPU VRAM: " + getHardwareVramUsage());

@@ -681,8 +681,7 @@ public final class AtlasCompressionDriver {
                         compressed.atlasLocation(), level.level(), maxAllocatedLevel + 1);
                 break;
             }
-            boolean uploaded = uploadCompressedLevel(
-                    compressed.atlasLocation(), compressed.target(), level.level(), level.width(), level.height(), level.compressedBlocks());
+            boolean uploaded = uploadCompressedLevel(compressed.atlasLocation(), compressed.target(), level);
             if (!uploaded) {
                 break;
             }
@@ -694,7 +693,7 @@ public final class AtlasCompressionDriver {
                         compressed.atlasLocation(), compressed.target());
                 return -1;
             }
-            totalResidentBytes += level.compressedBlocks().remaining();
+            totalResidentBytes += level.bytes();
             totalUncompressedBytes += (long) level.width() * level.height() * 4;
             lastUploadedLevel = level.level();
         }
@@ -728,8 +727,7 @@ public final class AtlasCompressionDriver {
         }
         for (int i = 0; i < compressed.levels().size(); i++) {
             CompressedLevel level = compressed.levels().get(i);
-            if (level.level() != i || level.compressedBlocks() == null
-                    || level.compressedBlocks().remaining() != compressed.target().levelBytes(level.width(), level.height())) {
+            if (level.level() != i || level.bytes() != compressed.target().levelBytes(level.width(), level.height())) {
                 return false;
             }
         }
@@ -744,20 +742,14 @@ public final class AtlasCompressionDriver {
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
     }
 
-    private static boolean uploadCompressedLevel(
-            String atlasLocation, CompressionPipeline.Target target,
-            int level, int width, int height, ByteBuffer compressedBlocks
-    ) {
-        if (compressedBlocks == null) {
-            return false;
-        }
-
+    private static boolean uploadCompressedLevel(String atlasLocation, CompressionPipeline.Target target, CompressedLevel compressed) {
+        int level = compressed.level(), width = compressed.width(), height = compressed.height();
         long expectedBytes = target.levelBytes(width, height);
 
-        if (compressedBlocks.remaining() != expectedBytes) {
+        if (compressed.bytes() != expectedBytes) {
             LOGGER.error(
                     "{} size mismatch for atlas {} mip level {} ({}x{}): received {} bytes, expected {}.",
-                    target, atlasLocation, level, width, height, compressedBlocks.remaining(), expectedBytes
+                    target, atlasLocation, level, width, height, compressed.bytes(), expectedBytes
             );
             return false;
         }
@@ -769,23 +761,19 @@ public final class AtlasCompressionDriver {
             return false;
         }
 
-        int glInternalFormat = target.glFormat();
-
         // glCompressedTexImage2D (not glCompressedTexSubImage2D): vanilla allocates
         // atlas storage per level with glTexImage2D as mutable GL_RGBA8, and a
         // compressed *sub*-image upload into an RGBA8 level is GL_INVALID_OPERATION.
         // Respecifying the level's format and storage in one call is legal on
         // mutable storage.
-        GL13.glCompressedTexImage2D(
-                GL11.GL_TEXTURE_2D, level, glInternalFormat, width, height, 0, compressedBlocks
-        );
+        compressed.upload(target.glFormat());
 
         // No glGetError() here: polling error state on the render thread is a
         // synchronous pipeline stall. GL errors are reported asynchronously by
         // vanilla's GlDebug callback, which logs any failure of this call.
 
         long uncompressedSize = (long) width * height * 4;
-        long compressedSize = compressedBlocks.remaining();
+        long compressedSize = compressed.bytes();
         double savedMB = (uncompressedSize - compressedSize) / (1024.0 * 1024.0);
         LOGGER.info("Successfully compressed atlas {} to {} mip level {}: {}x{}. VRAM saved: {} MB",
                 atlasLocation, target, level, width, height, String.format("%.2f", savedMB));
@@ -797,7 +785,7 @@ public final class AtlasCompressionDriver {
      * becomes available, and GPU output (experimental) is kept apart from the CPU's both ways.
      */
     private static String backendTag() {
-        return GpuCompression.activeEncoder() != null ? "g" : TesseraRuntime.isNativeActive() ? "n" : "s";
+        return GpuCompression.activeEncoder() != null ? "g2" : TesseraRuntime.isNativeActive() ? "n" : "s";
     }
 
     /** What a chain's blocks depend on besides the image and the format. */
@@ -878,6 +866,28 @@ public final class AtlasCompressionDriver {
         }
     }
 
-    public record CompressedLevel(int level, int width, int height, ByteBuffer compressedBlocks) {
+    /**
+     * One mip level's blocks: in {@code compressedBlocks}, or, when that is null, in an OpenGL buffer.
+     *
+     * @param buffer the buffer's name, else 0
+     * @param offset where they start in it
+     */
+    public record CompressedLevel(int level, int width, int height, ByteBuffer compressedBlocks, int buffer, long offset,
+                                  int bytes) {
+
+        public CompressedLevel(int level, int width, int height, ByteBuffer compressedBlocks) {
+            this(level, width, height, compressedBlocks, 0, 0L, compressedBlocks.remaining());
+        }
+
+        /** Makes them the storage of that level of the bound texture. */
+        void upload(int glFormat) {
+            if (buffer == 0) {
+                GL13.glCompressedTexImage2D(GL11.GL_TEXTURE_2D, level, glFormat, width, height, 0, compressedBlocks);
+                return;
+            }
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+            GL13.glCompressedTexImage2D(GL11.GL_TEXTURE_2D, level, glFormat, width, height, 0, bytes, offset);
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        }
     }
 }
