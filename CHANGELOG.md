@@ -259,6 +259,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- NeoForge 21.5 to 21.8 (Minecraft 1.21.5 to 1.21.8): other mods were never detected, as the way Tessera asked for them
+  does not exist there.
 - From 1.21.11 on, water, lava, fire and every other animated block stood still with mipmaps off: the game then packs
   sprites in cells of 18x18, and compressed frames are written in whole 4x4 blocks. Such an atlas is now left as
   RGBA8888, and so is any other with an animated sprite that is not made of whole blocks (the particle atlas, for the

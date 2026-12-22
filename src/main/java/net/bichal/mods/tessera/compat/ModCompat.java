@@ -48,10 +48,8 @@ public final class ModCompat {
         try {
             //? if fabric {
             /*return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded(modId);
-            *///?} else if >=1.21.10 {
-            /*var loader = net.neoforged.fml.loading.FMLLoader.getCurrentOrNull();
-            return loader != null && loader.getLoadingModList().getModFileById(modId) != null;
             *///?} else {
+            // Not FMLLoader.getCurrentOrNull(), which NeoForge 21.8 and older do not have.
             var list = net.neoforged.fml.loading.LoadingModList.get();
             return list != null && list.getModFileById(modId) != null;
             //?}
