@@ -28,7 +28,7 @@ jobs:
   publish:
     permissions:
       contents: read
-    uses: bichal/BichalBuildLogic/.github/workflows/mod-republish.yml@a1c5395d038ba34caefd4550382487f9bb2c7832 # bichal-build-logic main, 2026-12-22 (no release tags yet)
+    uses: bichal/BichalBuildLogic/.github/workflows/mod-republish.yml@66ad81aae15afe1a14b36d659fca013f9e2f7243 # bichal-build-logic main, 2026-12-22 (no release tags yet)
     with:
       tag: ${{ inputs.tag }}
       targets: ${{ inputs.targets }}
