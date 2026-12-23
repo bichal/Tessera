@@ -39,14 +39,18 @@ class SurfaceShadersTest {
     void eachPartIsOnlyThereWhenAskedFor() {
         String none = patched(SurfaceShaders.Surface.NONE);
         assertFalse(none.contains("tessera_look") || none.contains("tessera_View") || none.contains("ENTER") || none.contains("LEAVE") || none.contains("LOOK"), none);
-        String relief = patched(new SurfaceShaders.Surface(2, false, false));
+        String relief = patched(new SurfaceShaders.Surface(2, true, false, false));
         assertTrue(relief.contains("#define TESSERA_RELIEF 2") && relief.contains("binding = 24) uniform sampler2D tessera_View"), relief);
         assertTrue(relief.contains("uv = moved ? uv : tessera_enter(uv);") && relief.contains("filtered = moved ? filtered : tessera_leave(filtered);"));
         assertTrue(relief.contains("binding = 25) uniform usampler3D tessera_Ground") && relief.contains(".y & 16777216u) != 0u"), "what lies next to a block");
+        String straight = patched(new SurfaceShaders.Surface(2, false, false, false));
+        assertFalse(straight.contains("uniform usampler3D"), "nothing to look up without outlines");
+        assertTrue(straight.contains("#define TESSERA_OUTLINED 0") && relief.contains("#define TESSERA_OUTLINED 1"));
+        assertFalse(patched(new SurfaceShaders.Surface(0, false, true, false)).contains("PATCH_"));
         assertFalse(relief.contains("BIT_") || relief.contains("OPEN"), relief);
-        assertFalse(patched(new SurfaceShaders.Surface(0, true, false)).contains("uniform usampler3D"));
+        assertFalse(patched(new SurfaceShaders.Surface(0, true, true, false)).contains("uniform usampler3D"));
         assertTrue(relief.indexOf("tessera_look();") < relief.indexOf("if (tessera_measure("), "derivatives before anything depends on the pixel");
-        assertTrue(patched(new SurfaceShaders.Surface(0, false, true)).contains("binding = 25) uniform usampler3D tessera_Ground"));
+        assertTrue(patched(new SurfaceShaders.Surface(0, true, false, true)).contains("binding = 25) uniform usampler3D tessera_Ground"));
     }
 
     /** What the shader does with the table: a pixel's place on the screen and clip.w have to give the point it came from. */
@@ -80,7 +84,8 @@ class SurfaceShadersTest {
         }
         assertTrue(known.varied.has("minecraft:block/gravel"));
         assertTrue(known.inverted.has("minecraft:block/bricks"), "their joints are lighter than the bricks");
-        assertFalse(known.varied.has("minecraft:block/oak_planks") || known.varied.has("minecraft:block/stone"), "they have a direction");
+        assertTrue(known.varied.has("minecraft:block/stone"), "the game turns it, which cuts through it");
+        assertFalse(known.varied.has("minecraft:block/oak_planks") || known.varied.has("minecraft:block/deepslate"), "boards end somewhere, and a pillar can lie");
         known.add(JsonParser.parseString("{\"flat\": [\"mod:block/machine_*\"]}").getAsJsonObject());
         assertTrue(known.flat.has("mod:block/machine_front") && !known.flat.has("mod:block/wall"));
     }

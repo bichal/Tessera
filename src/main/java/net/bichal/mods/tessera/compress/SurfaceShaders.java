@@ -2,7 +2,7 @@ package net.bichal.mods.tessera.compress;
 
 /**
  * What the rewritten shaders do with the faces of blocks, on top of {@link FilterShaders}: relief from the texture itself, textures
- * turned by where their block is, and ground that runs into the ground next to it. All of it is worked out for each pixel from where it
+ * that differ by where their block is, and ground that runs into the ground next to it. All of it is worked out for each pixel from where it
  * is in the world, which follows from the camera ({@link SceneView}) and the pixel's depth: the game's vertices say nothing of it, and
  * neither do Sodium's.
  */
@@ -11,19 +11,23 @@ final class SurfaceShaders {
     private SurfaceShaders() {
     }
 
-    /** Bits of a sprite in the map of {@link TextureFiltering}: in its height, and in its corner. */
+    /**
+     * Bits of a sprite in the map of {@link TextureFiltering}: in its height, and in its corner. One that is varied is square, so that its
+     * height gives way to the row of its {@link TexturePatches} in the table of {@link SceneView}.
+     */
     static final int RELIEF = 0x4000, VARIED = 0x2000, INVERTED = 0x8000;
 
     /**
      * What the shaders are compiled with.
      *
-     * @param relief how deep a texture's darkest texels lie, in 32nds of a block; 0 for flat
-     * @param varied whether some textures are turned and mirrored from block to block
-     * @param blended whether the ground runs into other ground
+     * @param relief   how deep a texture's darkest texels lie, in 32nds of a block; 0 for flat
+     * @param outlined whether the outline of a block has relief too
+     * @param varied   whether some textures differ from block to block
+     * @param blended  whether the ground runs into other ground
      */
-    record Surface(int relief, boolean varied, boolean blended) {
+    record Surface(int relief, boolean outlined, boolean varied, boolean blended) {
 
-        static final Surface NONE = new Surface(0, false, false);
+        static final Surface NONE = new Surface(0, false, false, false);
 
         boolean any() {
             return relief > 0 || varied || blended;
@@ -31,18 +35,27 @@ final class SurfaceShaders {
 
         /** Whether the shaders ask {@link GroundMap} what lies next to a block. */
         boolean surroundings() {
-            return relief > 0 || blended;
+            return relief > 0 && outlined || blended;
         }
     }
 
     static String declarations(Surface surface, int viewUnit, int groundUnit) {
         return "#define TESSERA_RELIEF " + surface.relief() + "\n"
+                + "#define TESSERA_OUTLINED " + (surface.relief() > 0 && surface.outlined() ? 1 : 0) + "\n"
                 + "#define TESSERA_VARIED " + (surface.varied() ? 1 : 0) + "\n"
                 + "#define TESSERA_BLENDED " + (surface.blended() ? 1 : 0) + "\n"
                 + "layout(binding = " + viewUnit + ") uniform sampler2D tessera_View;\n"
                 + (surface.surroundings() ? "layout(binding = " + groundUnit + ") uniform usampler3D tessera_Ground;\n" : "")
                 + FUNCTIONS;
     }
+
+    /** The size of a sprite of the map. */
+    static final String EXTENT = """
+            uvec2 tessera_extent(uvec4 sprite) {
+                return uvec2(sprite.z, (sprite.w & BIT_VARIED) != 0u ? sprite.z : sprite.w) & 8191u;
+            }
+
+            """.replace("BIT_VARIED", VARIED + "u");
 
     /** Before the atlas is measured, as derivatives need every pixel to come by. */
     static final String LOOK = "    tessera_look();\n";
@@ -61,6 +74,9 @@ final class SurfaceShaders {
             vec2 tessera_onBlock;  // where on the block's top, from 0 to 1
             float tessera_shade;
             bool tessera_onGround;
+            vec3 tessera_right;    // the way to the next block along the sprite, and down it
+            vec3 tessera_under;
+            bool tessera_loose;    // whether the sprite differs from block to block
 
             // Where in the world the pixel is. Not in the GUI, which is flat, nor in the hand, drawn when the world is done.
             void tessera_look() {
@@ -76,22 +92,47 @@ final class SurfaceShaders {
                 tessera_py = dFdy(tessera_place);
                 tessera_shade = 1.0;
                 tessera_onGround = false;
+                tessera_loose = false;
             }
 
             float tessera_light(vec3 color) {
                 return dot(color, vec3(0.299, 0.587, 0.114));
             }
 
-            #if TESSERA_RELIEF > 0 || TESSERA_BLENDED
+            #if TESSERA_VARIED
+            // Where to read a varied sprite for a place on the face, both in its texels. TexturePatches has cut out of it, for the middle of
+            // a block and for a corner, what shows it shifted there, one of four ways. Which one, the block or the corner decides.
+            vec2 tessera_varied(vec2 place, float size, uint sprite, vec3 right, vec3 under) {
+                int row = 1 + int(sprite & 8191u);
+                float cells = min(size, PATCH_CELLS);
+                vec2 at = place / size;
+                vec2 cell = floor(fract(at) * cells);
+                vec2 off = abs(cell + 0.5 - 0.5 * cells);
+                bool middle = off.x + off.y < 0.5 * cells;
+                vec2 site = floor(middle ? at : at + 0.5);
+                ivec3 where = ((tessera_block + ivec3(round(site.x * right + site.y * under))) & 65535) * ivec3(73856093, 19349663, 83492791);
+                uint chance = (uint(where.x ^ where.y ^ where.z) + (middle ? 0u : 1540483477u)) * 2654435769u;
+                chance = (chance ^ chance >> 15u) * 2246822519u;
+                int way = int(chance >> 30u);
+                int index = int(cell.y * cells + cell.x) * PATCH_WAYS + way;
+                uint bits = uint(texelFetch(tessera_View, ivec2(index >> 6, row), 0)[index >> 4 & 3]);
+                if ((bits >> uint(index & 15) & 1u) == 0u) {
+                    return place;
+                }
+                float shift = texelFetch(tessera_View, ivec2(PATCH_SHIFTS + (middle ? 0 : 1), row), 0)[way];
+                return place + vec2(mod(shift, 64.0), floor(shift / 64.0)) * (size / cells);
+            }
+            #endif
+
+            #if TESSERA_OUTLINED || TESSERA_BLENDED
             uvec2 tessera_ground(ivec3 block) {
                 return texelFetch(tessera_Ground, block & (textureSize(tessera_Ground, 0) - 1), 0).xy;
             }
             #endif
 
             #if TESSERA_RELIEF > 0
+            #if TESSERA_OUTLINED
             bool tessera_outlined;  // whether what is next to the block is known
-            vec3 tessera_right;     // the way to the next block along the sprite, and down it
-            vec3 tessera_under;
 
             // Whether the ray has come out at the side of its block and into the open: there the block ends, and what is behind it is seen.
             bool tessera_gone(vec2 at, vec2 size) {
@@ -102,10 +143,18 @@ final class SurfaceShaders {
                 ivec3 next = tessera_block + ivec3(round(over.x * tessera_right + over.y * tessera_under));
                 return (tessera_ground(next).y & OPEN) != 0u;
             }
+            #endif
 
             // How high a place on the sprite lies, from 0 to 1: by how light it is next to the whole sprite.
             float tessera_height(vec2 place, float unit, float level, float mean, float sense) {
-                vec2 at = mod(place * unit, tessera_rect.zw - tessera_rect.xy);
+                vec2 at = place * unit;
+                vec2 size = tessera_rect.zw - tessera_rect.xy;
+            #if TESSERA_VARIED
+                if (tessera_loose) {
+                    at = tessera_varied(at, size.x, tessera_sprite.w, tessera_right, tessera_under);
+                }
+            #endif
+                at = mod(at, size);
                 float light = tessera_light(tessera_level(tessera_rect.xy + at, vec2(0.0), level).rgb);
                 return clamp(0.6 + sense * (light / mean - 1.0), 0.0, 1.0);
             }
@@ -144,10 +193,12 @@ final class SurfaceShaders {
                     }
                     tessera_shade = mix(1.0, 0.7 + 0.5 * high, near);
                     vec2 found = (from + slope * deep) * unit;
+            #if TESSERA_OUTLINED
                     if (whole && tessera_gone(found, size)) {
                         discard;
                     }
-                    return whole ? mod(found, size) : clamp(found, vec2(0.02), size - 0.02);
+            #endif
+                    return tessera_loose ? found : whole ? mod(found, size) : clamp(found, vec2(0.02), size - 0.02);
                 }
                 vec2 cell = floor(from);
                 vec2 toward = sign(slope);
@@ -158,9 +209,11 @@ final class SurfaceShaders {
                 float wall = 0.0;
                 float height = 1.0;
                 for (int i = 0; i < 40; i++) {
+            #if TESSERA_OUTLINED
                     if (whole && tessera_gone((cell + 0.5) * unit, size)) {
                         discard;
                     }
+            #endif
                     height = tessera_height(cell + 0.5, unit, level, mean, sense);
                     if (depth > 1.02 - height) {
                         break; // it is behind the wall of this one
@@ -187,7 +240,7 @@ final class SurfaceShaders {
                 tessera_shade = mix(1.0, wall > 0.0 ? (wall == 1.0 ? 0.72 : 0.64) : 0.76 + 0.4 * height, near);
                 hit *= unit;
                 // On a whole face what goes over the edge goes on at the other side, as on the next block.
-                return whole ? mod(hit, size) : clamp(hit, vec2(0.02), size - 0.02);
+                return tessera_loose ? hit : whole ? mod(hit, size) : clamp(hit, vec2(0.02), size - 0.02);
             }
             #endif
 
@@ -224,39 +277,39 @@ final class SurfaceShaders {
                     tessera_onBlock = fract(on.xz);
                     tessera_onGround = max(abs(tessera_place.x), abs(tessera_place.z)) < 54.0 && abs(tessera_place.y) < 23.0 && tessera_normal.y > 0.995 && abs(fract(on.y + 0.5) - 0.5) < 0.004;
             #if TESSERA_VARIED
-                    if ((tessera_sprite.w & BIT_VARIED) != 0u && size.x == size.y) {
-                        ivec3 where = tessera_block * ivec3(73856093, 19349663, 83492791);
-                        uint turn = uint(where.x ^ where.y ^ where.z) * 2654435769u >> 27u;
-                        vec2 centre = at - 0.5 * size;
-                        if ((turn & 1u) != 0u) {
-                            centre.x = -centre.x;
-                            along = -along;
-                        }
-                        if ((turn & 2u) != 0u) {
-                            centre.y = -centre.y;
-                            down = -down;
-                        }
-                        if ((turn & 4u) != 0u) {
-                            centre = centre.yx;
-                            vec3 swapped = along;
-                            along = down;
-                            down = swapped;
-                            tessera_dxTexels = tessera_dxTexels.yx;
-                            tessera_dyTexels = tessera_dyTexels.yx;
-                            tessera_axis = tessera_axis.yx;
-                            tessera_soft = tessera_soft.yx;
-                        }
-                        at = centre + 0.5 * size;
+                    if ((tessera_sprite.w & BIT_VARIED) != 0u) {
+                        // Laid over the world anew, the same way up on every block, as the game turns some at random.
+                        tessera_loose = true;
+                        vec3 to = sign(tessera_normal);
+                        tessera_right = way.y > 0.5 ? vec3(1.0, 0.0, 0.0) : way.z > 0.5 ? vec3(to.z, 0.0, 0.0) : vec3(0.0, 0.0, -to.x);
+                        tessera_under = way.y > 0.5 ? vec3(0.0, 0.0, to.y) : vec3(0.0, -1.0, 0.0);
+                        vec3 inside = on - floor(middle + part.xyz - 0.25 * tessera_normal) - 0.5;
+                        at = (vec2(dot(inside, tessera_right), dot(inside, tessera_under)) + 0.5) * size;
+                        mat2 turned = mat2(dot(along, tessera_right) / wide, dot(along, tessera_under) / wide,
+                                dot(down, tessera_right) / high, dot(down, tessera_under) / high) * size.x;
+                        tessera_dxTexels = turned * tessera_dxTexels;
+                        tessera_dyTexels = turned * tessera_dyTexels;
+                        tessera_axis = turned * tessera_axis;
+                        tessera_soft = clamp(abs(turned * tessera_soft), 1e-5, 1.0);
+                        along = tessera_right * size.x;
+                        down = tessera_under * size.y;
                     }
             #endif
                 }
             #if TESSERA_RELIEF > 0
                 // Its texels are as long as they are wide, or it is seen through something that is not a block.
                 if ((tessera_sprite.w & BIT_RELIEF) != 0u && wide > 0.0 && high > 0.0 && wide < 4.0 * high && high < 4.0 * wide) {
+            #if TESSERA_OUTLINED
                     tessera_outlined = whole && part.w > 0.0 && max(abs(tessera_place.x), abs(tessera_place.z)) < 54.0 && abs(tessera_place.y) < 23.0;
+            #endif
                     tessera_right = along / size.x;
                     tessera_under = down / size.y;
                     at = tessera_carve(at, size, along, down, (tessera_sprite.x & BIT_INVERTED) != 0u, whole);
+                }
+            #endif
+            #if TESSERA_VARIED
+                if (tessera_loose) {
+                    at = mod(tessera_varied(at, size.x, tessera_sprite.w, tessera_right, tessera_under), size);
                 }
             #endif
                 return (tessera_rect.xy + at) / tessera_size;
@@ -272,8 +325,14 @@ final class SurfaceShaders {
                 int cells = textureSize(tessera_Sprites, 0).x;
                 int index = int(ground.x) - 1;
                 uvec4 sprite = texelFetch(tessera_Sprites, ivec2(index % cells, index / cells), 0);
-                vec2 size = vec2(sprite.zw & 8191u);
-                vec2 at = (floor(on * size) + 0.5) + vec2(sprite.xy & 32767u);
+                vec2 size = vec2(tessera_extent(sprite));
+                vec2 at = floor(on * size) + 0.5;
+            #if TESSERA_VARIED
+                if ((sprite.w & BIT_VARIED) != 0u) {
+                    at = mod(tessera_varied(at, size.x, sprite.w, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0)), size);
+                }
+            #endif
+                at += vec2(sprite.xy & 32767u);
                 float last = float(sprite.z >> 13u);
                 float least = tessera_first;
                 vec3 color = textureLod(tessera_Atlas, at / tessera_size, max(min(lod, last) - least, 0.0)).rgb;
@@ -317,5 +376,7 @@ final class SurfaceShaders {
                 return color;
             }
 
-            """.replace("BIT_VARIED", VARIED + "u").replace("BIT_RELIEF", RELIEF + "u").replace("BIT_INVERTED", INVERTED + "u").replace("OPEN)", GroundMap.OPEN + "u)");
+            """.replace("BIT_VARIED", VARIED + "u").replace("BIT_RELIEF", RELIEF + "u").replace("BIT_INVERTED", INVERTED + "u").replace("OPEN)", GroundMap.OPEN + "u)")
+            .replace("PATCH_CELLS", TexturePatches.CELLS + ".0").replace("PATCH_WAYS", TexturePatches.WAYS + "")
+            .replace("PATCH_SHIFTS", (TexturePatches.FLOATS / 4 - 2) + "");
 }

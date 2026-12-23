@@ -18,7 +18,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.ShortBuffer;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 
 /**
  * {@code textureFiltering}, {@code anisotropicFiltering} and {@code mipmapBias}: the shaders that draw the block atlas
@@ -54,7 +56,7 @@ public final class TextureFiltering {
         TextureView view = Config.get(Config.TEXTURE_VIEW);
         boolean streamed = AtlasStreaming.wanted() && !AtlasShaders.cannotStream(), entities = EntityMipmaps.wanted();
         SurfaceShaders.Surface surface = AtlasShaders.cannotPlace() ? SurfaceShaders.Surface.NONE : new SurfaceShaders.Surface(
-                Config.get(Config.SURFACE_RELIEF), Config.get(Config.VARIED_TEXTURES), Config.get(Config.GROUND_TRANSITIONS));
+                Config.get(Config.SURFACE_RELIEF), Config.get(Config.RELIEF_OUTLINES), Config.get(Config.VARIED_TEXTURES), Config.get(Config.GROUND_TRANSITIONS));
         boolean blocks = AtlasShaders.drawTheBlocks()
                 && (filter != TextureFilter.GAME || anisotropy > 1 || bias != 0 || view != TextureView.OFF || streamed || surface.any());
         if (!AtlasShaders.possibleHere() || !blocks && !entities) {
@@ -143,6 +145,8 @@ public final class TextureFiltering {
         SurfaceShaders.Surface surface = mode().surface();
         SurfaceTextures known = surface.any() ? SurfaceTextures.load() : null;
         boolean[] opaque = surface.relief() > 0 ? opaque(sprites) : null;
+        float[][] patches = surface.varied() ? patches(sprites, known.varied) : null;
+        List<float[]> varied = new ArrayList<>();
         java.util.Map<String, Integer> cellOf = new java.util.HashMap<>();
         ShortBuffer cells = MemoryUtil.memCallocShort(columns * rows * 4);
         try {
@@ -150,11 +154,15 @@ public final class TextureFiltering {
             for (TextureAtlasSprite sprite : sprites) {
                 int padding = TesseraCompat.padding(sprite), w = sprite.contents().width(), h = sprite.contents().height();
                 int flags = cutout[index] ? CUTOUT : 0;
-                int x0 = sprite.getX() + padding, y0 = sprite.getY() + padding, corner = x0;
+                int x0 = sprite.getX() + padding, y0 = sprite.getY() + padding, corner = x0, extent = h;
                 if (known != null && !TesseraCompat.isAnimated(sprite.contents())) {
                     String called = sprite.contents().name().toString();
                     cellOf.put(called, y0 / cell * columns + x0 / cell);
-                    flags |= surface.varied() && known.varied.has(called) ? SurfaceShaders.VARIED : 0;
+                    if (patches != null && patches[index] != null && varied.size() <= MAX_SPRITE) {
+                        flags |= SurfaceShaders.VARIED;
+                        extent = varied.size();
+                        varied.add(patches[index]);
+                    }
                     flags |= opaque != null && opaque[index] && !known.flat.has(called) ? SurfaceShaders.RELIEF : 0;
                     corner |= known.inverted.has(called) ? SurfaceShaders.INVERTED : 0;
                 }
@@ -163,7 +171,7 @@ public final class TextureFiltering {
                     for (int x = x0 / cell; x < (x0 + w) / cell; x++) {
                         int at = (y * columns + x) * 4;
                         cells.put(at, (short) corner).put(at + 1, (short) y0)
-                                .put(at + 2, (short) (w | Math.min(mipLevel, MAX_LEVELS) << 13)).put(at + 3, (short) (h | flags));
+                                .put(at + 2, (short) (w | Math.min(mipLevel, MAX_LEVELS) << 13)).put(at + 3, (short) (extent | flags));
                     }
                 }
             }
@@ -180,6 +188,9 @@ public final class TextureFiltering {
         TextureFiltering.atlas = atlas;
         texture = TesseraCompat.glId(atlas);
         surfaces = known != null;
+        if (surface.varied()) {
+            SceneView.patches(varied);
+        }
         if (surface.surroundings()) {
             GroundMap.start(surface.blended() ? known.ground() : java.util.Map.of(), cellOf::get);
         }
@@ -190,6 +201,21 @@ public final class TextureFiltering {
     /** Which sprites have no partly transparent texel in any of their frames. */
     private static boolean[] cutouts(Collection<TextureAtlasSprite> sprites) {
         return which(sprites, SpriteMips::noneBetween);
+    }
+
+    /** What {@code variedTextures} needs of the sprites it is for; null for the others, and for what cannot be varied without a seam. */
+    private static float[][] patches(Collection<TextureAtlasSprite> sprites, SurfaceTextures.Names names) {
+        TextureAtlasSprite[] all = sprites.toArray(new TextureAtlasSprite[0]);
+        int[] named = java.util.stream.IntStream.range(0, all.length)
+                .filter(i -> !TesseraCompat.isAnimated(all[i].contents()) && names.has(all[i].contents().name().toString())).toArray();
+        float[][] patches = new float[all.length][];
+        ParallelWork.forEach(named.length, i -> {
+            NativeImage image = all[named[i]].contents().byMipLevel[0];
+            long texels = TesseraCompat.texels(image);
+            patches[named[i]] = texels == 0L ? null
+                    : TexturePatches.cut(MemoryUtil.memIntBuffer(texels, image.getWidth() * image.getHeight()), image.getWidth(), image.getHeight());
+        });
+        return patches;
     }
 
     /** Which sprites hide all that is behind them. */

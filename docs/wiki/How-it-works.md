@@ -153,8 +153,15 @@ to. The game's vertices need not say so, and neither do Sodium's, so it is the s
   **It can be very inaccurate.** A texture only has colours, and the depth is guessed from them: a dark spot becomes a hole and
   a pale one a bump, whether that is what was painted or not. `tessera_textures.json`, below, can put single textures right. The
   edge between two faces that are both in view stays straight, and so does an outline next to anything but air or plants.
-- **`variedTextures`**: gravel, cobblestone and other textures without a direction are turned and mirrored from block to block,
-  one of eight ways that follows from the block's coordinates.
+  `reliefOutlines` turned off leaves every outline straight, which spares the graphics card the pixels behind it.
+- **`variedTextures`**: gravel, cobblestone, stone, dirt and other textures without anything to recognise look
+  different from block to block, and there is no seam. Turning them, as the game does with dirt, sand or stone, cuts
+  through all that lies on the edge of a block and has the light fall from another side. Here the texture stays as it
+  is, which fits together, and patches of it, in the middle of each block and over each corner, show it shifted, one
+  of four ways each. Where a patch ends is worked out when the textures are loaded, as tools do that make a texture
+  tile: it is the minimum cut, the way around through its texels along which the two differ least. The textures that
+  the game turns are laid the same way up again. One that does not fit together itself, or that no cut would do for,
+  is left as it is; if a resource pack still shows cuts, turn the setting off.
 - **`groundTransitions`**: grass, dirt, sand, stone and the like run into each other over the block's edge. Of the two, the texture
   that lies higher at that texel is drawn, the less so the further it has come over. Both sides ask the same question, so
   they meet at the edge. A map of 128x64x128 blocks around the camera tells the shaders what lies next to what, for the outlines of

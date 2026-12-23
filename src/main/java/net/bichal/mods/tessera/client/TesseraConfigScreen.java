@@ -122,6 +122,8 @@ public final class TesseraConfigScreen extends Screen {
 
     private final IntOption surfaceRelief = new IntOption("surfaceRelief", Config.SURFACE_RELIEF, 0, 4, 1, withOwnShaders,
             value -> value == 0 ? note("off") : null);
+    private final BoolOption reliefOutlines = new BoolOption("reliefOutlines", Config.RELIEF_OUTLINES, false,
+            () -> surfaceRelief.locked() != null ? surfaceRelief.locked() : surfaceRelief.value == 0 ? Lock.off(note("needsRelief")) : null);
     private final BoolOption variedTextures = new BoolOption("variedTextures", Config.VARIED_TEXTURES, false, withOwnShaders);
     private final BoolOption groundTransitions = new BoolOption("groundTransitions", Config.GROUND_TRANSITIONS, false, withOwnShaders);
     private final BoolOption fasterWorld = new BoolOption("fasterWorld", Config.FASTER_WORLD, false, () -> ModCompat.worldMod() == null ? null
@@ -150,7 +152,7 @@ public final class TesseraConfigScreen extends Screen {
             new Section("animations", List.of(compressAnimated, animationsInShader, animationMemory, animationsInVram, smoothAnimations)),
             new Section("quality", List.of(mipmapFilter, mipmapSharpness, mipmapCoverage, evenSizes, entityMipmaps)),
             new Section("filtering", List.of(textureFiltering, anisotropy, mipmapBias, textureView)),
-            new Section("surfaces", List.of(surfaceRelief, variedTextures, groundTransitions)),
+            new Section("surfaces", List.of(surfaceRelief, reliefOutlines, variedTextures, groundTransitions)),
             new Section("memory", List.of(maxResolution, mipStreaming, streamingPool, releaseMipmaps, releaseImages, trimAtlases)),
             new Section("gpu", List.of(fasterWorld, everythingOnGpu, gpuCompression, asyncUpload, vramBudgetAuto, vramBudget, fitToBudget)),
             new Section("cacheAndDebug", List.of(cacheDirectory, extendedDebug)));

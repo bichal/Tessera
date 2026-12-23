@@ -40,6 +40,7 @@ public final class Config {
     public static final Setting<Boolean> ASYNC_UPLOAD;
     public static final Setting<Boolean> FASTER_WORLD;
     public static final Setting<Integer> SURFACE_RELIEF;
+    public static final Setting<Boolean> RELIEF_OUTLINES;
     public static final Setting<Boolean> VARIED_TEXTURES;
     public static final Setting<Boolean> GROUND_TRANSITIONS;
     public static final Setting<TextureView> TEXTURE_VIEW;
@@ -110,8 +111,10 @@ public final class Config {
                 "Brings compressed atlases to the GPU through a buffer that a background thread writes (OpenGL 4.4), or a piece per frame, instead of copying all of one at once while the game waits. Takes the size of the atlas in memory once more for some frames.");
         SURFACE_RELIEF = FabricConfig.integer("surfaces.surfaceRelief", 0, 0, 4,
                 "EXPERIMENTAL. Gives the textures of blocks depth: their dark texels lie lower than the light ones, by up to this many 32nds of a block, as the parallax occlusion mapping of game engines, but texel by texel, and up to the outline of the block. 0 leaves them flat. CAN BE VERY INACCURATE: the depth is guessed from how light each texel is, so a dark spot becomes a hole and a pale one a bump, whether they are or not. A resource pack may say how each texture is to be taken. Costs the graphics card some up close. Needs the same as textureFiltering.");
+        RELIEF_OUTLINES = FabricConfig.bool("surfaces.reliefOutlines", true,
+                "EXPERIMENTAL. surfaceRelief also shapes the outline of a block, where its edges and corners are seen against the sky or whatever is behind them. Without it they are straight and flat, and the graphics card has less to do.");
         VARIED_TEXTURES = FabricConfig.bool("surfaces.variedTextures", false,
-                "EXPERIMENTAL. Turns and mirrors the textures of gravel, cobblestone, sand and others alike from block to block, as game engines break up the pattern of what repeats. Needs the same as textureFiltering.");
+                "EXPERIMENTAL. Makes gravel, cobblestone, stone, dirt, sand and others that repeat look a little different on every block, as game engines break up the pattern. Nothing is turned: patches of the texture show it shifted, cut out where the joint is seen the least, and those the game itself turns, with a cut at every edge, fit together too. IF A RESOURCE PACK SHOWS CUTS OR ODD JOINTS WITH IT, TURN IT OFF. Needs the same as textureFiltering.");
         GROUND_TRANSITIONS = FabricConfig.bool("surfaces.groundTransitions", false,
                 "EXPERIMENTAL. Grass, dirt, sand, stone and other ground run into each other over the edge of the block, the higher texels first, as the layers of an engine's terrain, instead of stopping at a straight line. Within 54 blocks. Needs the same as textureFiltering.");
         FASTER_WORLD = FabricConfig.bool("world.fasterWorld", true,
@@ -431,12 +434,21 @@ public final class Config {
                 .translation("tessera.configuration.surfaceRelief")
                 .defineInRange("surfaceRelief", 0, 0, 4));
 
+        RELIEF_OUTLINES = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. surfaceRelief also shapes the outline of a block, where its edges and corners are seen",
+                        "against the sky or whatever is behind them. Without it they are straight and flat, and the graphics",
+                        "card has less to do.")
+                .translation("tessera.configuration.reliefOutlines")
+                .define("reliefOutlines", true));
+
         VARIED_TEXTURES = wrap(builder
                 .comment(
-                        "EXPERIMENTAL. Turns and mirrors the textures of gravel, cobblestone, sand and others alike from",
-                        "block to block, as game engines break up the pattern of what repeats. Needs the same as",
-                        "textureFiltering."
-                )
+                        "EXPERIMENTAL. Makes gravel, cobblestone, stone, dirt, sand and others that repeat look a little",
+                        "different on every block, as game engines break up the pattern. Nothing is turned: patches of the",
+                        "texture show it shifted, cut out where the joint is seen the least, and those the game itself turns,",
+                        "with a cut at every edge, fit together too. IF A RESOURCE PACK SHOWS CUTS OR ODD JOINTS WITH IT,",
+                        "TURN IT OFF. Needs the same as textureFiltering.")
                 .translation("tessera.configuration.variedTextures")
                 .define("variedTextures", false));
 
@@ -547,7 +559,7 @@ public final class Config {
                                           int anisotropicFiltering, int mipmapBias, boolean smoothAnimations,
                                           boolean arrangeAtlases, boolean evenTextureSizes, boolean fitToBudget,
                                           TextureView textureView, boolean mipStreaming, int streamingPoolMb, boolean entityMipmaps,
-                                          int surfaceRelief, boolean variedTextures, boolean groundTransitions) {
+                                          int surfaceRelief, boolean reliefOutlines, boolean variedTextures, boolean groundTransitions) {
         public static ReloadSensitiveSnapshot capture() {
             return new ReloadSensitiveSnapshot(get(CACHE_DIRECTORY), get(COMPRESSION_QUALITY),
                     get(DISABLE_NATIVE_COMPRESSION), get(COMPRESS_ANIMATED_ATLASES), get(GPU_COMPRESSION),
@@ -559,7 +571,7 @@ public final class Config {
                     get(MIPMAP_COVERAGE), get(MAX_TEXTURE_RESOLUTION), get(TEXTURE_FILTERING), get(ANISOTROPIC_FILTERING),
                     get(MIPMAP_BIAS), get(SMOOTH_ANIMATIONS), get(ARRANGE_ATLASES),
                     get(EVEN_TEXTURE_SIZES), get(FIT_TO_BUDGET), get(TEXTURE_VIEW), get(MIP_STREAMING), get(STREAMING_POOL_MB),
-                    get(ENTITY_MIPMAPS), get(SURFACE_RELIEF), get(VARIED_TEXTURES), get(GROUND_TRANSITIONS));
+                    get(ENTITY_MIPMAPS), get(SURFACE_RELIEF), get(RELIEF_OUTLINES), get(VARIED_TEXTURES), get(GROUND_TRANSITIONS));
         }
     }
 

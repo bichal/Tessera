@@ -13,7 +13,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   lookups of what is not there. It looks the same, to the pixel. Sodium does this its own way, and the setting is locked with it.
 - `surfaceRelief` (off, experimental): the textures of blocks have depth, up to the outline of the block (silhouette
   parallax occlusion mapping), texel by texel for pixel art and smooth for finer ones. It is guessed from how light each texel is and
-  can be very inaccurate. `variedTextures` (off, experimental) turns gravel, cobblestone and the like from block to block,
+  can be very inaccurate. `reliefOutlines` (on) turned off keeps the outline straight. `variedTextures` (off, experimental) makes gravel,
+  cobblestone, stone, dirt and the like look different from block to block without a seam, those included that the game turns,
   and `groundTransitions` (off, experimental) lets grass, dirt, sand and stone run into each other over the block's edge. They
   work with Sodium as well. Resource packs and mods can say how their textures are to be taken, in `tessera_textures.json`.
 - `mipStreaming` looks ahead: the detail of what you are moving towards is loaded before it is needed.

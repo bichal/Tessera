@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * What {@link SurfaceShaders} has to be told of some textures, as the settings an engine keeps with each: which can be turned, which lie
+ * What {@link SurfaceShaders} has to be told of some textures, as the settings an engine keeps with each: which may differ from block to block, which lie
  * the other way round, which stay flat, and what the ground is made of. Resource packs and mods add theirs, in
  * {@code assets/<namespace>/tessera_textures.json}:
  *

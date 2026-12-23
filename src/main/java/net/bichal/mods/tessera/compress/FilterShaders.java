@@ -142,6 +142,7 @@ final class FilterShaders {
             vec2 tessera_tile;    // where in the pool
             #endif
 
+            EXTENT
             // The sprite at uv and the pixel's footprint on it; false in a texture that is not the atlas.
             bool tessera_measure(sampler2D atlas, vec2 uv, vec2 dx, vec2 dy, float bias) {
                 ivec2 size = textureSize(atlas, 0);
@@ -154,7 +155,7 @@ final class FilterShaders {
                 if (sprite.z == 0u) {
                     return false;
                 }
-                vec2 extent = vec2(sprite.zw & 8191u);
+                vec2 extent = vec2(tessera_extent(sprite));
                 float last = float(sprite.z >> 13u);
                 tessera_last = last;
                 tessera_sprite = sprite;
@@ -307,7 +308,7 @@ final class FilterShaders {
                 return color;
             }
 
-            """.replace("STREAM_UNIT", AtlasStreaming.UNIT + ".0");
+            """.replace("STREAM_UNIT", AtlasStreaming.UNIT + ".0").replace("EXTENT\n", SurfaceShaders.EXTENT);
 
     /**
      * Textures of entities are whole ones, bound by the game with a sampler of its own, which on some versions has no

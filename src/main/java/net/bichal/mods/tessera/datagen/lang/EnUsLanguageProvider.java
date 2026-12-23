@@ -126,8 +126,10 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "Compressed atlases reach the GPU through a buffer that a background thread writes, instead of the game waiting while all of one is copied. Takes the size of the atlas in memory once more for some frames.");
         addConfigOption("surfaceRelief", "Texture Relief (Experimental)",
                 "EXPERIMENTAL: Gives the textures of blocks depth: their dark texels lie lower than the light ones, by up to this many 32nds of a block, as the parallax occlusion mapping of game engines, but texel by texel, and up to the outline of the block. 0 leaves them flat. CAN BE VERY INACCURATE: the depth is guessed from how light each texel is, so a dark spot becomes a hole and a pale one a bump, whether they are or not. A resource pack may say how each texture is to be taken. Costs the graphics card some up close.");
+        addConfigOption("reliefOutlines", "Relief Outlines (Experimental)",
+                "EXPERIMENTAL: Texture Relief also shapes the outline of a block, where its edges and corners are seen against the sky or whatever is behind them. Without it they are straight and flat, and the graphics card has less to do.");
         addConfigOption("variedTextures", "Varied Textures (Experimental)",
-                "EXPERIMENTAL: Turns and mirrors the textures of gravel, cobblestone, sand and others alike from block to block, as game engines break up the pattern of what repeats.");
+                "EXPERIMENTAL: Makes gravel, cobblestone, stone, dirt, sand and others that repeat look a little different on every block, as game engines break up the pattern. Nothing is turned: patches of the texture show it shifted, cut out where the joint is seen the least, and those the game itself turns, with a cut at every edge, fit together too. IF A RESOURCE PACK SHOWS CUTS OR ODD JOINTS WITH IT, TURN IT OFF.");
         addConfigOption("groundTransitions", "Ground Transitions (Experimental)",
                 "EXPERIMENTAL: Grass, dirt, sand, stone and other ground run into each other over the edge of the block, the higher texels first, as the layers of an engine's terrain, instead of stopping at a straight line. Within 54 blocks.");
         addConfigOption("fasterWorld", "Faster World Drawing",
@@ -150,6 +152,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.textureView.streaming", "Streaming");
         add("tessera.configuration.textureView.streaming.tooltip", "Streaming: where a pixel needs more detail than the atlas has, green when Mipmap Streaming has it, red until it arrives.");
         add("tessera.configuration.note.notOnGpu", "Not with Everything on the GPU: the detail is written to a file.");
+        add("tessera.configuration.note.needsRelief", "Texture Relief is off.");
         add("tessera.configuration.note.needsStreaming", "Mipmap Streaming is off.");
 
         // VRAM Budget Options

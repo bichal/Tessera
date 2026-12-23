@@ -126,8 +126,10 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "Los atlas comprimidos llegan a la GPU por un búfer que escribe un hilo en segundo plano, en vez de que el juego espere mientras se copia uno entero. Ocupa el tamaño del atlas en memoria una vez más durante unos frames.");
         addConfigOption("surfaceRelief", "Relieve de Texturas (Experimental)",
                 "EXPERIMENTAL: da profundidad a las texturas de los bloques: lo oscuro queda más hondo que lo claro, hasta tantos treintaidosavos de bloque, píxel a píxel de la textura y también en el contorno del bloque. Con 0 son planas. PUEDE SER MUY INEXACTO: la profundidad se adivina por lo claro que es cada píxel, así que una mancha oscura se hunde y una clara sobresale, sea así o no. Un paquete de recursos puede indicar cómo tomar cada textura. De cerca gasta algo de tarjeta gráfica.");
+        addConfigOption("reliefOutlines", "Contorno del Relieve (Experimental)",
+                "EXPERIMENTAL: el relieve también da forma al contorno del bloque, donde sus bordes y esquinas se ven contra el cielo o lo que haya detrás. Desactivado, quedan rectos y planos, y la tarjeta gráfica trabaja menos.");
         addConfigOption("variedTextures", "Texturas Variadas (Experimental)",
-                "EXPERIMENTAL: gira y refleja la grava, la roca, la arena y otras parecidas de un bloque a otro, para que no se note que se repiten.");
+                "EXPERIMENTAL: hace que la grava, la roca, la piedra, la tierra, la arena y otras que se repiten sean algo distintas en cada bloque. No gira nada: hay parches que enseñan la textura desplazada, recortados por donde menos se nota la unión, y las que el propio juego gira, con un corte en cada borde, también encajan. SI CON UN PAQUETE DE RECURSOS SE VEN CORTES O UNIONES RARAS, DESACTÍVALO.");
         addConfigOption("groundTransitions", "Transiciones del Suelo (Experimental)",
                 "EXPERIMENTAL: la hierba, la tierra, la arena, la piedra y otros suelos se meten unos en otros por el borde del bloque, en vez de cortarse en línea recta. Hasta 54 bloques de distancia.");
         addConfigOption("fasterWorld", "Dibujar el Mundo Más Rápido",
@@ -150,6 +152,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.textureView.streaming", "Streaming");
         add("tessera.configuration.textureView.streaming.tooltip", "Streaming: donde un píxel necesita más detalle del que tiene el atlas, verde si el Streaming de Mipmaps lo tiene y rojo hasta que llega.");
         add("tessera.configuration.note.notOnGpu", "No con Todo en la GPU: el detalle se escribe en un archivo.");
+        add("tessera.configuration.note.needsRelief", "El Relieve de Texturas está desactivado.");
         add("tessera.configuration.note.needsStreaming", "El Streaming de Mipmaps está desactivado.");
 
         // Opciones de Límite de VRAM

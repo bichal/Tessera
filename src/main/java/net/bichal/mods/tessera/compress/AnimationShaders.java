@@ -187,6 +187,7 @@ public final class AnimationShaders {
                 + source.substring(version.end(), main.start()) + (declared ? "\n" : "\nuniform sampler2D " + sampler + ";\n")
                 + VERTICES.replace("SPRITES_UNIT", Integer.toString(setup.spritesUnit())).replace("ATLAS_UNIT", Integer.toString(setup.atlasUnit()))
                         .replace("DETAIL_UNIT", Integer.toString(setup.detailUnit())).replace("IMAGE_UNIT", Integer.toString(imageUnit))
+                        .replace("EXTENT\n", SurfaceShaders.EXTENT)
                 + "void tessera_main()" + source.substring(main.end())
                 + "\nvoid main() {\n    tessera_main();\n    tessera_want(" + sampler + ", " + inside + ", abs(" + focal + "));\n}\n";
     }
@@ -197,10 +198,11 @@ public final class AnimationShaders {
             layout(binding = DETAIL_UNIT) uniform usampler2D tessera_Detail;
             layout(r32ui, binding = IMAGE_UNIT) uniform uimageBuffer tessera_Wanted;
 
+            EXTENT
             // How near a sprite is where it needs more than the atlas has: from 128 on, or up to there when it only will once the camera
             // has gone on for as many blocks as the lead says.
             void tessera_note(ivec2 cell, uint sprite, float reach, float lead) {
-                uvec2 extent = texelFetch(tessera_Sprites, cell, 0).zw & 8191u;
+                uvec2 extent = tessera_extent(texelFetch(tessera_Sprites, cell, 0));
                 float each = float(max(extent.x, extent.y)) / reach;
                 float now = max(abs(gl_Position.w) - 1.5, 0.0) * each;
                 float soon = max(abs(gl_Position.w) - 1.5 - lead, 0.0) * each;
