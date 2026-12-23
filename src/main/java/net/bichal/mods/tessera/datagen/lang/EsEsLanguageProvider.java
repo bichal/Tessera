@@ -116,6 +116,21 @@ public class EsEsLanguageProvider extends LanguageProvider {
         addConfigOption("smoothAnimations", "Animaciones Suaves (Experimental)",
                 "EXPERIMENTAL: con Animaciones en el Shader, mezcla los frames de todas las animaciones, no solo de las que lo piden: el agua y la lava fluyen en vez de ir a saltos. Cuesta una muestra más por píxel animado y nada de memoria.");
 
+        addConfigOption("evenTextureSizes", "Conservar Mipmaps con Texturas Irregulares",
+                "El juego no da a un atlas más mipmaps de los que permite su peor textura: una sola de 17x17, de cualquier mod, deja sin ellos a todos los bloques, y todo lo lejano parpadea. Esto amplía esas texturas por un factor entero, así que se ven igual.");
+        addConfigOption("fitToBudget", "Ajustar Texturas al Límite",
+                "Reduce las texturas más grandes de bloques y objetos hasta que su atlas quepa en el límite de VRAM, como hacen los motores de juegos. Un atlas demasiado grande para la GPU, que cerraría el juego, se ajusta siempre.");
+        addConfigOption("asyncUpload", "Subir en Segundo Plano",
+                "Los atlas comprimidos llegan a la GPU por un búfer que escribe un hilo en segundo plano, en vez de que el juego espere mientras se copia uno entero. Ocupa el tamaño del atlas en memoria una vez más durante unos frames.");
+        addConfigOption("textureView", "Vista de Texturas (Experimental)",
+                "EXPERIMENTAL: qué hacen los shaders con las texturas de los bloques, como los modos de vista de los motores de juegos.");
+        add("tessera.configuration.textureView.off", "Desactivada");
+        add("tessera.configuration.textureView.off.tooltip", "Desactivada: los bloques se ven como deben.");
+        add("tessera.configuration.textureView.mipmaps", "Mipmaps");
+        add("tessera.configuration.textureView.mipmaps.tooltip", "Mipmaps: colorea cada píxel según el nivel de mipmap del que sale. Tal cual para la textura completa, y después verde, amarillo, naranja y rojo.");
+        add("tessera.configuration.textureView.samples", "Muestras");
+        add("tessera.configuration.textureView.samples.tooltip", "Muestras: colorea cada píxel según las muestras que toma el filtrado anisotrópico, de azul para 2 a rojo para 16.");
+
         // Opciones de Límite de VRAM
         addConfigOption("vramBudgetTargetMb", "Límite de VRAM",
                 "VRAM que puede usar Tessera para los atlas comprimidos y el banco de frames de animación. El banco de frames solo crece dentro de él; un atlas que lo supere se comprime igualmente (sin comprimir ocuparía más), con un aviso en el registro. Se ignora con el Límite Automático activado si la GPU informa de su VRAM.");

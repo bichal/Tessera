@@ -35,6 +35,10 @@ public final class Config {
     public static final Setting<Integer> ANISOTROPIC_FILTERING;
     public static final Setting<Integer> MIPMAP_BIAS;
     public static final Setting<Boolean> SMOOTH_ANIMATIONS;
+    public static final Setting<Boolean> EVEN_TEXTURE_SIZES;
+    public static final Setting<Boolean> FIT_TO_BUDGET;
+    public static final Setting<Boolean> ASYNC_UPLOAD;
+    public static final Setting<TextureView> TEXTURE_VIEW;
     public static final Setting<Boolean> SHOW_EXTENDED_DEBUG_BREAKDOWN;
 
     //? if fabric {
@@ -85,12 +89,20 @@ public final class Config {
                 "EXPERIMENTAL. Tenths of a mip level to add when the shaders choose one: -10 takes textures twice as large from afar, which is sharper and shimmers more; 10 the opposite. Needs the same as textureFiltering.");
         SMOOTH_ANIMATIONS = FabricConfig.bool("animations.smoothAnimations", false,
                 "EXPERIMENTAL. With animationsInShader, blends every animation's frames into each other, not only of those whose texture asks for it (as water does not and magma does). It costs one more sample per animated pixel, and no memory.");
-        VRAM_BUDGET_TARGET_MB = FabricConfig.integer("vramBudget.vramBudgetTargetMb", 2048, 256, 16384,
+        VRAM_BUDGET_TARGET_MB = FabricConfig.integer("vramBudget.vramBudgetTargetMb", 2048, 64, 16384,
                 "VRAM in megabytes Tessera may use for compressed atlases and the animation frame bank. The frame bank only grows within it; an atlas is still compressed above it (vanilla RGBA would take more), with a warning.");
         VRAM_BUDGET_AUTO = FabricConfig.bool("vramBudget.vramBudgetAuto", false,
                 "Sets the budget from the GPU instead: three quarters of its dedicated VRAM (NVIDIA) or of the free VRAM at startup (AMD). Where the driver does not say, vramBudgetTargetMb is used.");
         CACHE_DIRECTORY = FabricConfig.string("cache.cacheDirectory", "tessera-cache",
                 "Cache directory for compressed atlas data, relative to the game directory.");
+        EVEN_TEXTURE_SIZES = FabricConfig.bool("mipmaps.evenTextureSizes", true,
+                "The game gives an atlas no more mipmaps than its worst texture allows: a single one of 17x17, from any mod, leaves every block without any, and everything far away flickers. This enlarges such textures by a whole factor, which looks the same, and the atlas keeps its mipmaps.");
+        FIT_TO_BUDGET = FabricConfig.bool("vramBudget.fitToBudget", false,
+                "Makes the largest textures of blocks and items smaller until their atlas fits the VRAM budget, with the filter of the mipmaps, as game engines do with their streaming pool. An atlas too large for the GPU, which would crash the game, is always made to fit.");
+        ASYNC_UPLOAD = FabricConfig.bool("memory.asyncUpload", true,
+                "Brings compressed atlases to the GPU through a buffer that a background thread writes (OpenGL 4.4), or a piece per frame, instead of copying all of one at once while the game waits. Takes the size of the atlas in memory once more for some frames.");
+        TEXTURE_VIEW = FabricConfig.choice("debug.textureView", TextureView.OFF,
+                "EXPERIMENTAL. Shows what the shaders do with the block atlas, as the view modes of game engines: mipmaps colours each pixel by the mip level it is read from (as it is, green, yellow, orange, red), samples by how many samples anisotropicFiltering takes (red for 16). Needs the same as textureFiltering.");
         SHOW_EXTENDED_DEBUG_BREAKDOWN = FabricConfig.bool("debug.showExtendedDebugBreakdown", false,
                 "Displays the expanded breakdown by atlas and by bucket on the F3 Debug Screen.");
         FabricConfig.complete();
@@ -219,6 +231,15 @@ public final class Config {
                 .translation("tessera.configuration.trimAtlases")
                 .define("trimAtlases", false));
 
+        ASYNC_UPLOAD = wrap(builder
+                .comment(
+                        "Brings compressed atlases to the GPU through a buffer that a background thread writes (OpenGL 4.4),",
+                        "or a piece per frame, instead of copying all of one at once while the game waits. Takes the size of",
+                        "the atlas in memory once more for some frames."
+                )
+                .translation("tessera.configuration.asyncUpload")
+                .define("asyncUpload", true));
+
         builder.pop();
 
         builder.push("animations");
@@ -304,6 +325,15 @@ public final class Config {
                 .translation("tessera.configuration.maxTextureResolution")
                 .defineInRange("maxTextureResolution", 0, 0, 4096));
 
+        EVEN_TEXTURE_SIZES = wrap(builder
+                .comment(
+                        "The game gives an atlas no more mipmaps than its worst texture allows: a single one of 17x17, from",
+                        "any mod, leaves every block without any, and everything far away flickers. This enlarges such",
+                        "textures by a whole factor, which looks the same, and the atlas keeps its mipmaps."
+                )
+                .translation("tessera.configuration.evenTextureSizes")
+                .define("evenTextureSizes", true));
+
         builder.pop();
 
         builder.push("filtering");
@@ -349,7 +379,7 @@ public final class Config {
                         "warning: BC1/BC7 are fixed-rate formats, and leaving it vanilla RGBA would take more."
                 )
                 .translation("tessera.configuration.vramBudgetTargetMb")
-                .defineInRange("vramBudgetTargetMb", 2048, 256, 16384));
+                .defineInRange("vramBudgetTargetMb", 2048, 64, 16384));
 
         VRAM_BUDGET_AUTO = wrap(builder
                 .comment(
@@ -358,6 +388,16 @@ public final class Config {
                 )
                 .translation("tessera.configuration.vramBudgetAuto")
                 .define("vramBudgetAuto", false));
+
+
+        FIT_TO_BUDGET = wrap(builder
+                .comment(
+                        "Makes the largest textures of blocks and items smaller until their atlas fits the VRAM budget, with",
+                        "the filter of the mipmaps, as game engines do with their streaming pool. An atlas too large for the",
+                        "GPU, which would crash the game, is always made to fit."
+                )
+                .translation("tessera.configuration.fitToBudget")
+                .define("fitToBudget", false));
 
         builder.pop();
 
@@ -376,6 +416,16 @@ public final class Config {
                 .comment("Displays the expanded breakdown by atlas and by bucket on the F3 Debug Screen.")
                 .translation("tessera.configuration.showExtendedDebugBreakdown")
                 .define("showExtendedDebugBreakdown", false));
+
+        TEXTURE_VIEW = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Shows what the shaders do with the block atlas, as the view modes of game engines:",
+                        "mipmaps colours each pixel by the mip level it is read from (as it is, green, yellow, orange, red),",
+                        "samples by how many samples anisotropicFiltering takes (red for 16). Needs the same as",
+                        "textureFiltering."
+                )
+                .translation("tessera.configuration.textureView")
+                .defineEnum("textureView", TextureView.OFF));
 
         builder.pop();
 
@@ -399,7 +449,8 @@ public final class Config {
                                           boolean vramBudgetAuto, MipFilter mipmapFilter, int mipmapSharpness,
                                           boolean mipmapCoverage, int maxTextureResolution, TextureFilter textureFiltering,
                                           int anisotropicFiltering, int mipmapBias, boolean smoothAnimations,
-                                          boolean arrangeAtlases) {
+                                          boolean arrangeAtlases, boolean evenTextureSizes, boolean fitToBudget,
+                                          TextureView textureView) {
         public static ReloadSensitiveSnapshot capture() {
             return new ReloadSensitiveSnapshot(get(CACHE_DIRECTORY), get(COMPRESSION_QUALITY),
                     get(DISABLE_NATIVE_COMPRESSION), get(COMPRESS_ANIMATED_ATLASES), get(GPU_COMPRESSION),
@@ -409,7 +460,8 @@ public final class Config {
                     get(ANIMATION_FRAMES_IN_VRAM),
                     get(VRAM_BUDGET_TARGET_MB), get(VRAM_BUDGET_AUTO), get(MIPMAP_FILTER), get(MIPMAP_SHARPNESS),
                     get(MIPMAP_COVERAGE), get(MAX_TEXTURE_RESOLUTION), get(TEXTURE_FILTERING), get(ANISOTROPIC_FILTERING),
-                    get(MIPMAP_BIAS), get(SMOOTH_ANIMATIONS), get(ARRANGE_ATLASES));
+                    get(MIPMAP_BIAS), get(SMOOTH_ANIMATIONS), get(ARRANGE_ATLASES),
+                    get(EVEN_TEXTURE_SIZES), get(FIT_TO_BUDGET), get(TEXTURE_VIEW));
         }
     }
 

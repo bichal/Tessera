@@ -116,6 +116,21 @@ public class EnUsLanguageProvider extends LanguageProvider {
         addConfigOption("smoothAnimations", "Smooth Animations (Experimental)",
                 "EXPERIMENTAL: with Shader Animations, blends the frames of every animation into each other, not only of those that ask for it: water and lava flow instead of ticking. It costs one more sample per animated pixel, and no memory.");
 
+        addConfigOption("evenTextureSizes", "Keep Mipmaps With Odd Textures",
+                "The game gives an atlas no more mipmaps than its worst texture allows: a single one of 17x17, from any mod, leaves every block without any, and everything far away flickers. This enlarges such textures by a whole factor, which looks the same.");
+        addConfigOption("fitToBudget", "Fit Textures to the Budget",
+                "Makes the largest textures of blocks and items smaller until their atlas fits the VRAM budget, as game engines do. An atlas too large for the GPU, which would crash the game, is always made to fit.");
+        addConfigOption("asyncUpload", "Upload in the Background",
+                "Compressed atlases reach the GPU through a buffer that a background thread writes, instead of the game waiting while all of one is copied. Takes the size of the atlas in memory once more for some frames.");
+        addConfigOption("textureView", "Texture View (Experimental)",
+                "EXPERIMENTAL: what the shaders do with the textures of blocks, as the view modes of game engines.");
+        add("tessera.configuration.textureView.off", "Off");
+        add("tessera.configuration.textureView.off.tooltip", "Off: blocks look as they should.");
+        add("tessera.configuration.textureView.mipmaps", "Mipmaps");
+        add("tessera.configuration.textureView.mipmaps.tooltip", "Mipmaps: colours each pixel by the mipmap level it is read from. As it is for the full texture, then green, yellow, orange and red.");
+        add("tessera.configuration.textureView.samples", "Samples");
+        add("tessera.configuration.textureView.samples.tooltip", "Samples: colours each pixel by how many samples anisotropic filtering takes for it, from blue for 2 to red for 16.");
+
         // VRAM Budget Options
         addConfigOption("vramBudgetTargetMb", "VRAM Budget",
                 "VRAM Tessera may use for compressed atlases and the animation frame bank. The frame bank only grows within it; an atlas over it is still compressed (vanilla would take more), with a warning in the log. Ignored while Automatic Budget is on and the GPU reports its VRAM.");

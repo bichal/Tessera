@@ -41,6 +41,8 @@ public final class SpriteMips {
     /** kEncodeSteps in mip_kernel.h. */
     private static final int ENCODE_STEPS = 16384;
     private static final int MAX_LEVELS = 16;
+    /** Texels of an enlarged image, all frames together: 16 MB. */
+    static final long MAX_ENLARGED = 4L << 20;
     private static final float INVISIBLE = 1.0F / 512.0F;
 
     private static final AtomicInteger MADE = new AtomicInteger();
@@ -109,7 +111,7 @@ public final class SpriteMips {
     /** {@link #weights} for the settings; worked out once, not for every sprite. */
     private static float[] weights() {
         MipFilter filter = Config.get(Config.MIPMAP_FILTER);
-        // Only maxTextureResolution asks with the game's filter: Kaiser, as it is, is what it uses then.
+        // Only AtlasFit asks with the game's filter: Kaiser, as it is, is what it uses then.
         int sharpness = filter == MipFilter.GAME ? 0 : Config.get(Config.MIPMAP_SHARPNESS);
         Chosen now = chosen;
         if (now == null || now.filter() != filter || now.sharpness() != sharpness) {
@@ -231,22 +233,35 @@ public final class SpriteMips {
         return levels;
     }
 
-    // ---- maxTextureResolution ----
+    // ---- other sizes, for AtlasFit ----
 
-    /**
-     * {@code maxTextureResolution}: how many times to halve a sprite's image. Only those of blocks and items: the GUI's
-     * are cut up by their size.
-     */
-    public static int halvings(String sprite, int frameWidth, int frameHeight) {
-        int limit = Config.get(Config.MAX_TEXTURE_RESOLUTION);
-        if (limit <= 0 || !sprite.startsWith("block/") && !sprite.startsWith("item/")) {
-            return 0;
+    /** The image with every texel a square of {@code factor x factor}, or null when it cannot be. */
+    public static NativeImage enlarge(NativeImage image, int factor) {
+        long from = TesseraCompat.texels(image);
+        int width = image.getWidth(), height = image.getHeight();
+        if (from == 0L || (long) width * height * factor * factor > MAX_ENLARGED) {
+            return null;
         }
-        int most = Integer.highestOneBit(Math.max(16, limit)), size = Math.max(frameWidth, frameHeight), times = 0;
-        while (size >> times > most && ((frameWidth | frameHeight) >> times & 1) == 0) {
-            times++;
+        NativeImage large = new NativeImage(width * factor, height * factor, false);
+        long to = TesseraCompat.texels(large);
+        if (to == 0L) {
+            large.close();
+            return null;
         }
-        return times;
+        long line = 4L * width * factor;
+        for (int y = 0; y < height; y++) {
+            long first = to + y * factor * line;
+            for (int x = 0; x < width; x++) {
+                int texel = MemoryUtil.memGetInt(from + ((long) y * width + x) * 4);
+                for (int i = 0; i < factor; i++) {
+                    MemoryUtil.memPutInt(first + ((long) x * factor + i) * 4, texel);
+                }
+            }
+            for (int i = 1; i < factor; i++) {
+                MemoryUtil.memCopy(first, first + i * line, line);
+            }
+        }
+        return large;
     }
 
     /**

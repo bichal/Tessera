@@ -8,6 +8,7 @@ import net.bichal.mods.tessera.compress.InPlaceAtlasCompressor;
 import net.bichal.mods.tessera.compress.LooseTextures;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.TextureFiltering;
+import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
@@ -44,6 +45,7 @@ public abstract class TextureAtlasUploadMixin {
     @Inject(method = "<init>", at = @At("TAIL"))
     private void tessera$created(CallbackInfo ci) {
         AtlasShaders.prepare();
+        VramBudgetEngine.warmUp(); // it is asked for on other threads
     }
 
     /** The texture is about to be recreated as RGBA: until a new chain is uploaded, it is not compressed. */

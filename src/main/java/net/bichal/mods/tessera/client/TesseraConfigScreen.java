@@ -10,6 +10,7 @@ import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.MipFilter;
 import net.bichal.mods.tessera.config.Setting;
 import net.bichal.mods.tessera.config.TextureFilter;
+import net.bichal.mods.tessera.config.TextureView;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
@@ -109,12 +110,17 @@ public final class TesseraConfigScreen extends Screen {
     private final IntOption mipmapBias = new IntOption("mipmapBias", Config.MIPMAP_BIAS, -20, 20, 1, withOwnShaders,
             value -> value == 0 ? null : Component.literal(String.format("(%+.1f)", value / 10.0)));
 
+    private final BoolOption evenSizes = new BoolOption("evenTextureSizes", Config.EVEN_TEXTURE_SIZES, false, null);
+    private final EnumOption<TextureView> textureView = new EnumOption<>("textureView", Config.TEXTURE_VIEW, withOwnShaders);
+    private final BoolOption fitToBudget = new BoolOption("fitToBudget", Config.FIT_TO_BUDGET, false, null);
+    private final BoolOption asyncUpload = new BoolOption("asyncUpload", Config.ASYNC_UPLOAD, false, withCpu);
+
     private final BoolOption releaseImages = new BoolOption("releaseSpriteImages", Config.RELEASE_SPRITE_IMAGES, false, null);
     private final BoolOption releaseMipmaps = new BoolOption("releaseSpriteMipmaps", Config.RELEASE_SPRITE_MIPMAPS, false,
             () -> releaseImages.value ? Lock.on(note("includedInImages")) : null);
     private final BoolOption trimAtlases = new BoolOption("trimAtlases", Config.TRIM_ATLASES, false, null);
     private final BoolOption vramBudgetAuto = new BoolOption("vramBudgetAuto", Config.VRAM_BUDGET_AUTO, false, null);
-    private final IntOption vramBudget = new IntOption("vramBudgetTargetMb", Config.VRAM_BUDGET_TARGET_MB, 256, 16384, 64, null,
+    private final IntOption vramBudget = new IntOption("vramBudgetTargetMb", Config.VRAM_BUDGET_TARGET_MB, 64, 16384, 64, null,
             value -> Component.literal("MB"));
     private final TextOption cacheDirectory = new TextOption("cacheDirectory", Config.CACHE_DIRECTORY);
     private final BoolOption extendedDebug = new BoolOption("showExtendedDebugBreakdown", Config.SHOW_EXTENDED_DEBUG_BREAKDOWN, false, null);
@@ -122,10 +128,10 @@ public final class TesseraConfigScreen extends Screen {
     private final List<Section> sections = List.of(
             new Section("compression", List.of(compression, quality, highQualityOpaque, arrangeAtlases, looseTextures, compressGui)),
             new Section("animations", List.of(compressAnimated, animationsInShader, animationMemory, animationsInVram, smoothAnimations)),
-            new Section("quality", List.of(mipmapFilter, mipmapSharpness, mipmapCoverage, textureFiltering, anisotropy, mipmapBias)),
+            new Section("quality", List.of(mipmapFilter, mipmapSharpness, mipmapCoverage, evenSizes, textureFiltering, anisotropy, mipmapBias)),
             new Section("memory", List.of(maxResolution, releaseMipmaps, releaseImages, trimAtlases)),
-            new Section("gpu", List.of(everythingOnGpu, gpuCompression, vramBudgetAuto, vramBudget)),
-            new Section("cacheAndDebug", List.of(cacheDirectory, extendedDebug)));
+            new Section("gpu", List.of(everythingOnGpu, gpuCompression, asyncUpload, vramBudgetAuto, vramBudget, fitToBudget)),
+            new Section("cacheAndDebug", List.of(cacheDirectory, extendedDebug, textureView)));
 
     /** What each preset changes; everything else goes to its default. */
     private final Map<String, Map<Option<?>, Object>> presets = new LinkedHashMap<>();
@@ -217,7 +223,7 @@ public final class TesseraConfigScreen extends Screen {
 
     /** Where the cache is and what F3 shows are nobody's preset, and what another mod has locked stays as it is. */
     private boolean inPresets(Option<?> option) {
-        return option != cacheDirectory && option != extendedDebug && option != vramBudget && option != vramBudgetAuto
+        return option != cacheDirectory && option != extendedDebug && option != textureView && option != vramBudget && option != vramBudgetAuto
                 && (animationMod == null || !sections.get(1).options.contains(option));
     }
 
