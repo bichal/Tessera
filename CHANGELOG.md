@@ -11,6 +11,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   wherever the graphics card is not. On 1.21 to 1.21.4 its sections share one vertex array instead of having one each: 487 to
   717 frames per second on an RTX 4080 with 1.21.1. Later versions skip repeated binds, sections with nothing in them and
   lookups of what is not there. It looks the same, to the pixel. Sodium does this its own way, and the setting is locked with it.
+- `surfaceRelief` (off, experimental): the textures of blocks have depth, up to the outline of the block (silhouette
+  parallax occlusion mapping), texel by texel for pixel art and smooth for finer ones. It is guessed from how light each texel is and
+  can be very inaccurate. `variedTextures` (off, experimental) turns gravel, cobblestone and the like from block to block,
+  and `groundTransitions` (off, experimental) lets grass, dirt, sand and stone run into each other over the block's edge. They
+  work with Sodium as well. Resource packs and mods can say how their textures are to be taken, in `tessera_textures.json`.
 - `mipStreaming` looks ahead: the detail of what you are moving towards is loaded before it is needed.
 - `mipmapFilter` (`game` by default): mip levels made as game engines make them when they import a texture, with a box,
   Mitchell, Kaiser or Lanczos filter over up to 12x12 texels, in linear light, weighted by alpha, each sprite and frame by

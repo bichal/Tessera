@@ -30,6 +30,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.quality.tooltip", "Las versiones más pequeñas de las texturas que se dibujan de lejos.");
         add("tessera.configuration.cacheAndDebug", "Caché y F3");
         add("tessera.configuration.cacheAndDebug.tooltip", "Dónde se guardan en disco las texturas comprimidas y qué muestra la pantalla F3.");
+        addConfigCategory("surfaces", "Superficie de los Bloques", "Profundidad, variedad y bordes suaves para las texturas de los bloques.", "Ajustes de Superficie de los Bloques");
         addConfigCategory("world", "Dibujo del Mundo", "Cómo se dibujan las secciones del mundo.", "Ajustes del Dibujo del Mundo");
         addConfigCategory("vramBudget", "Límite de VRAM", "Cuánta VRAM puede usar Tessera para los atlas comprimidos y el banco de frames de animación.", "Ajustes de Límite de VRAM");
         add("tessera.configuration.gpu", "Rendimiento y VRAM");
@@ -123,6 +124,12 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "Reduce las texturas más grandes de bloques y objetos hasta que su atlas quepa en el límite de VRAM, como hacen los motores de juegos. Un atlas demasiado grande para la GPU, que cerraría el juego, se ajusta siempre.");
         addConfigOption("asyncUpload", "Subir en Segundo Plano",
                 "Los atlas comprimidos llegan a la GPU por un búfer que escribe un hilo en segundo plano, en vez de que el juego espere mientras se copia uno entero. Ocupa el tamaño del atlas en memoria una vez más durante unos frames.");
+        addConfigOption("surfaceRelief", "Relieve de Texturas (Experimental)",
+                "EXPERIMENTAL: da profundidad a las texturas de los bloques: lo oscuro queda más hondo que lo claro, hasta tantos treintaidosavos de bloque, píxel a píxel de la textura y también en el contorno del bloque. Con 0 son planas. PUEDE SER MUY INEXACTO: la profundidad se adivina por lo claro que es cada píxel, así que una mancha oscura se hunde y una clara sobresale, sea así o no. Un paquete de recursos puede indicar cómo tomar cada textura. De cerca gasta algo de tarjeta gráfica.");
+        addConfigOption("variedTextures", "Texturas Variadas (Experimental)",
+                "EXPERIMENTAL: gira y refleja la grava, la roca, la arena y otras parecidas de un bloque a otro, para que no se note que se repiten.");
+        addConfigOption("groundTransitions", "Transiciones del Suelo (Experimental)",
+                "EXPERIMENTAL: la hierba, la tierra, la arena, la piedra y otros suelos se meten unos en otros por el borde del bloque, en vez de cortarse en línea recta. Hasta 54 bloques de distancia.");
         addConfigOption("fasterWorld", "Dibujar el Mundo Más Rápido",
                 "Dibuja el mundo con menos trabajo para el procesador, que es lo que limita los FPS cuando no lo hace la tarjeta gráfica: sus secciones comparten lo que el juego prepara otra vez para cada una, y las que no tienen nada se saltan. El mundo se ve igual. Con un mod que dibuja el mundo por su cuenta, como Sodium, no tiene nada que hacer.");
         addConfigOption("textureView", "Vista de Texturas (Experimental)",

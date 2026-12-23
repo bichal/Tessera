@@ -37,11 +37,18 @@ public final class AnimationShaders {
      * @param atlasUnit   texture unit of the atlas's second binding
      * @param detailUnit  texture unit of the table of what is in the pool, for a streamed atlas
      * @param poolUnit    texture unit of the pool
+     * @param viewUnit    texture unit of the camera ({@link SceneView})
+     * @param groundUnit  texture unit of the blocks of the ground ({@link GroundMap})
      */
-    record Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit, int detailUnit, int poolUnit) {
+    record Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit, int detailUnit, int poolUnit,
+                 int viewUnit, int groundUnit) {
 
         Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit) {
-            this(mapUnit, framesUnit, filter, spritesUnit, atlasUnit, -1, -1);
+            this(mapUnit, framesUnit, filter, spritesUnit, atlasUnit, -1, -1, -1, -1);
+        }
+
+        Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit, int detailUnit, int poolUnit) {
+            this(mapUnit, framesUnit, filter, spritesUnit, atlasUnit, detailUnit, poolUnit, -1, -1);
         }
 
         boolean animations() {
@@ -280,8 +287,11 @@ public final class AnimationShaders {
 
     /** Puts in the lines that find the frame, and those that filter. */
     private static String assemble(String function, Setup setup) {
+        boolean surfaces = setup.filter() != null && setup.filter().surfaces();
         return function.replace("FIND", setup.animations() ? "tessera_find(atlas, uv, shift, next)" : "false")
-                .replace("    FILTER\n", setup.filter() == null || !setup.filter().blocks() ? "" : FILTER)
+                .replace("    FILTER\n", setup.filter() == null || !setup.filter().blocks() ? "" : FILTER
+                        .replace("        ENTER\n", surfaces ? SurfaceShaders.ENTER : "").replace("        LEAVE\n", surfaces ? SurfaceShaders.LEAVE : ""))
+                .replace("    LOOK\n", surfaces ? SurfaceShaders.LOOK : "")
                 .replace("    ENTITY\n", setup.filter() == null || !setup.filter().entities() ? "" : ENTITY);
     }
 
@@ -300,7 +310,9 @@ public final class AnimationShaders {
 
     private static final String FILTER = """
                 if (tessera_measure(atlas, uv, tessera_dx, tessera_dy, bias)) {
+                    ENTER
                     vec4 filtered = tessera_filtered(uv, shift.xy);
+                    LEAVE
                     return next > 0.0 ? tessera_mix(filtered, tessera_filtered(uv, shift.zw), next) : filtered;
                 }
             """;
@@ -316,6 +328,7 @@ public final class AnimationShaders {
             vec4 tessera_texture(sampler2D atlas, vec2 uv, float bias) {
                 tessera_dx = dFdx(uv);
                 tessera_dy = dFdy(uv);
+                LOOK
                 vec4 shift = vec4(0.0);
                 float next = 0.0;
                 bool moved = FIND;
@@ -341,6 +354,7 @@ public final class AnimationShaders {
                 const float bias = 0.0;
                 tessera_dx = dFdx(uv);
                 tessera_dy = dFdy(uv);
+                LOOK
                 vec4 shift = vec4(0.0);
                 float next = 0.0;
                 bool moved = FIND;

@@ -5,6 +5,7 @@
 	"compatibilityLevel": "${java}",
 	"refmap": "tessera.refmap.json",
 	"client": [
+		"ClientLevelMixin",
 		"DebugScreenEntriesFabricMixin",
 		"DebugScreenFabricMixin",
 		"DrawCallsMixin",
@@ -14,7 +15,9 @@
 		"LevelRendererMixin",
 		"PipelineShadersMixin",
 		"NativeImageAccessor",
+		"ProjectionMixin",
 		"RenderSectionMixin",
+		"SceneViewMixin",
 		"SpriteBlendMixin",
 		"SpriteContentsMipsMixin",
 		"SpriteContentsUploadMixin",

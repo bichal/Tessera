@@ -37,7 +37,9 @@ public final class AtlasShaders {
     /** Units of ours, the last ones there are: the game uses the first twelve at most. */
     private static final int UNITS = 4;
     /** With those of {@link AtlasStreaming}. */
-    private static final int STREAMING_UNITS = 6;
+    private static final int STREAMING_UNITS = 2;
+    /** With those of {@link SceneView} and {@link GroundMap}. */
+    private static final int PLACE_UNITS = 2;
     /** For the buffer its vertex shaders write to: OpenGL has eight at least, and the game uses none. */
     static final int IMAGE_UNIT = 7;
 
@@ -46,6 +48,9 @@ public final class AtlasShaders {
     private static boolean directAccess;
     private static boolean rewritten;
     private static volatile boolean streaming;
+    /** Whether there are units for where in the world a pixel is. */
+    private static volatile boolean places;
+    private static int ourUnits;
     private static boolean verticesRewritten;
 
     /** The atlas a thread is laying out, for {@link #stitchedAtlas}. */
@@ -197,7 +202,8 @@ public final class AtlasShaders {
     }
 
     private static AnimationShaders.Setup setup(boolean animations, FilterShaders.Mode filter) {
-        return new AnimationShaders.Setup(animations ? mapUnit() : -1, framesUnit(), filter, spritesUnit(), atlasUnit(), detailUnit(), poolUnit());
+        return new AnimationShaders.Setup(animations ? mapUnit() : -1, framesUnit(), filter, spritesUnit(), atlasUnit(), detailUnit(), poolUnit(),
+                viewUnit(), groundUnit());
     }
 
     /** With this filter, whatever the settings say; null for none (self-test). */
@@ -230,7 +236,7 @@ public final class AtlasShaders {
             return source;
         }
         if (filter != null) {
-            filter = filter.where(streaming, EntityMipmaps.supported());
+            filter = filter.where(streaming, EntityMipmaps.supported(), places);
         }
         if (!animations && filter == null) {
             return source;
@@ -280,11 +286,17 @@ public final class AtlasShaders {
             // By what the driver has, not by the version alone: the game asks for OpenGL 3.2, and on Windows that is what it gets.
             if ((caps.OpenGL42 || caps.GL_ARB_shading_language_420pack) && (caps.OpenGL33 || caps.GL_ARB_sampler_objects) && units >= 12 + UNITS) {
                 directAccess = caps.OpenGL45 || caps.GL_ARB_direct_state_access;
-                streaming = (caps.OpenGL42 || caps.GL_ARB_shader_image_load_store) && units >= 12 + STREAMING_UNITS
+                streaming = (caps.OpenGL42 || caps.GL_ARB_shader_image_load_store) && units >= 12 + UNITS + STREAMING_UNITS
                         && GL11.glGetInteger(GL42.GL_MAX_VERTEX_IMAGE_UNIFORMS) > 0 && TesseraCompat.canHideLevels();
-                firstUnit = Math.min(units, 32) - (streaming ? STREAMING_UNITS : UNITS);
+                places = units >= 12 + UNITS + STREAMING_UNITS + PLACE_UNITS;
+                ourUnits = UNITS + (streaming ? STREAMING_UNITS : 0) + (places ? PLACE_UNITS : 0);
+                firstUnit = Math.min(units, 32) - ourUnits;
                 ShaderAnimations.bindEmpty();
                 TextureFiltering.bindEmpty();
+                if (places) {
+                    SceneView.bindEmpty();
+                    GroundMap.bindEmpty();
+                }
             } else {
                 LOGGER.info("The shaders stay as they are: this driver cannot (GL_ARB_shading_language_420pack {}, GL_ARB_sampler_objects {}, {} texture units).",
                         caps.GL_ARB_shading_language_420pack, caps.GL_ARB_sampler_objects, units);
@@ -416,7 +428,7 @@ public final class AtlasShaders {
     }
 
     static int framesUnit() {
-        return firstUnit + (streaming ? STREAMING_UNITS : UNITS) - 1;
+        return firstUnit + ourUnits - 1;
     }
 
     /** These two only when it {@link #streams}. */
@@ -426,6 +438,20 @@ public final class AtlasShaders {
 
     static int poolUnit() {
         return firstUnit + 3;
+    }
+
+    /** These two only where there are {@link #places}. */
+    static int viewUnit() {
+        return firstUnit + 2 + (streaming ? STREAMING_UNITS : 0);
+    }
+
+    static int groundUnit() {
+        return viewUnit() + 1;
+    }
+
+    /** What the driver has said it cannot, once it was asked. Any thread. */
+    static boolean cannotPlace() {
+        return unitsKnown && !places;
     }
 
     static int spritesUnit() {
@@ -476,11 +502,31 @@ public final class AtlasShaders {
         GL33.glBindSampler(unit, 0);
     }
 
-    /** Binds a texture to a unit, does something with it there, and makes the game's unit the active one again. */
+    /** {@link #write} for a texture of three dimensions, which has to be given its size and filter there too. */
+    static void write3D(int texture, int unit, Runnable upload) {
+        TesseraCompat.resetUnpackState();
+        in(GL12.GL_TEXTURE_3D, unit, texture, upload);
+        GL33.glBindSampler(unit, 0);
+    }
+
+    static void bind3D(int unit, int texture) {
+        if (directAccess) {
+            GL45.glBindTextureUnit(unit, texture);
+        } else {
+            in(GL12.GL_TEXTURE_3D, unit, texture, null);
+        }
+        GL33.glBindSampler(unit, 0);
+    }
+
     private static void in(int unit, int texture, Runnable then) {
+        in(GL11.GL_TEXTURE_2D, unit, texture, then);
+    }
+
+    /** Binds a texture to a unit, does something with it there, and makes the game's unit the active one again. */
+    private static void in(int kind, int unit, int texture, Runnable then) {
         int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+        GL11.glBindTexture(kind, texture);
         if (then != null) {
             then.run();
         }

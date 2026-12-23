@@ -254,6 +254,9 @@ public final class TesseraCompat {
         org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_UNPACK_SKIP_ROWS, 0);
         org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_UNPACK_SKIP_PIXELS, 0);
         org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_UNPACK_ALIGNMENT, 4);
+        // For textures of three dimensions; 26.3 leaves the first one as its last upload had it.
+        org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL12.GL_UNPACK_IMAGE_HEIGHT, 0);
+        org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL12.GL_UNPACK_SKIP_IMAGES, 0);
     }
 
     /** Shows a screen, or with null what is behind it. */
@@ -526,11 +529,19 @@ public final class TesseraCompat {
     /** {@code tessera:<path>} (ResourceLocation up to 1.21.10, Identifier from 1.21.11). */
     //? >=1.21.11 {
     /*public static net.minecraft.resources.Identifier id(String path) {
-        return net.minecraft.resources.Identifier.fromNamespaceAndPath(net.bichal.mods.tessera.Tessera.MOD_ID, path);
+        return id(net.bichal.mods.tessera.Tessera.MOD_ID, path);
+    }
+
+    public static net.minecraft.resources.Identifier id(String namespace, String path) {
+        return net.minecraft.resources.Identifier.fromNamespaceAndPath(namespace, path);
     }
     *///?} else {
     public static net.minecraft.resources.ResourceLocation id(String path) {
-        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(net.bichal.mods.tessera.Tessera.MOD_ID, path);
+        return id(net.bichal.mods.tessera.Tessera.MOD_ID, path);
+    }
+
+    public static net.minecraft.resources.ResourceLocation id(String namespace, String path) {
+        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(namespace, path);
     }
     //?}
 

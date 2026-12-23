@@ -39,6 +39,9 @@ public final class Config {
     public static final Setting<Boolean> FIT_TO_BUDGET;
     public static final Setting<Boolean> ASYNC_UPLOAD;
     public static final Setting<Boolean> FASTER_WORLD;
+    public static final Setting<Integer> SURFACE_RELIEF;
+    public static final Setting<Boolean> VARIED_TEXTURES;
+    public static final Setting<Boolean> GROUND_TRANSITIONS;
     public static final Setting<TextureView> TEXTURE_VIEW;
     public static final Setting<Boolean> MIP_STREAMING;
     public static final Setting<Boolean> ENTITY_MIPMAPS;
@@ -105,6 +108,12 @@ public final class Config {
                 "Makes the largest textures of blocks and items smaller until their atlas fits the VRAM budget, with the filter of the mipmaps, as game engines do with their streaming pool. An atlas too large for the GPU, which would crash the game, is always made to fit.");
         ASYNC_UPLOAD = FabricConfig.bool("memory.asyncUpload", true,
                 "Brings compressed atlases to the GPU through a buffer that a background thread writes (OpenGL 4.4), or a piece per frame, instead of copying all of one at once while the game waits. Takes the size of the atlas in memory once more for some frames.");
+        SURFACE_RELIEF = FabricConfig.integer("surfaces.surfaceRelief", 0, 0, 4,
+                "EXPERIMENTAL. Gives the textures of blocks depth: their dark texels lie lower than the light ones, by up to this many 32nds of a block, as the parallax occlusion mapping of game engines, but texel by texel, and up to the outline of the block. 0 leaves them flat. CAN BE VERY INACCURATE: the depth is guessed from how light each texel is, so a dark spot becomes a hole and a pale one a bump, whether they are or not. A resource pack may say how each texture is to be taken. Costs the graphics card some up close. Needs the same as textureFiltering.");
+        VARIED_TEXTURES = FabricConfig.bool("surfaces.variedTextures", false,
+                "EXPERIMENTAL. Turns and mirrors the textures of gravel, cobblestone, sand and others alike from block to block, as game engines break up the pattern of what repeats. Needs the same as textureFiltering.");
+        GROUND_TRANSITIONS = FabricConfig.bool("surfaces.groundTransitions", false,
+                "EXPERIMENTAL. Grass, dirt, sand, stone and other ground run into each other over the edge of the block, the higher texels first, as the layers of an engine's terrain, instead of stopping at a straight line. Within 54 blocks. Needs the same as textureFiltering.");
         FASTER_WORLD = FabricConfig.bool("world.fasterWorld", true,
                 "Draws the world with less work for the processor, which is what limits the frame rate wherever the graphics card is not: its sections share what the game sets up again for each one, and those with nothing in them are skipped. The world looks the same. A mod that draws the world itself, such as Sodium, leaves it nothing to do.");
         TEXTURE_VIEW = FabricConfig.choice("debug.textureView", TextureView.OFF,
@@ -409,6 +418,39 @@ public final class Config {
 
         builder.pop();
 
+        builder.push("surfaces");
+
+        SURFACE_RELIEF = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Gives the textures of blocks depth: their dark texels lie lower than the light ones,",
+                        "by up to this many 32nds of a block, as the parallax occlusion mapping of game engines, but texel by",
+                        "texel, and up to the outline of the block. 0 leaves them flat. CAN BE VERY INACCURATE: the depth is",
+                        "guessed from how light each texel is, so a dark spot becomes a hole and a pale one a bump, whether",
+                        "they are or not. A resource pack may say how each texture is to be taken. Costs the graphics card",
+                        "some up close. Needs the same as textureFiltering.")
+                .translation("tessera.configuration.surfaceRelief")
+                .defineInRange("surfaceRelief", 0, 0, 4));
+
+        VARIED_TEXTURES = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Turns and mirrors the textures of gravel, cobblestone, sand and others alike from",
+                        "block to block, as game engines break up the pattern of what repeats. Needs the same as",
+                        "textureFiltering."
+                )
+                .translation("tessera.configuration.variedTextures")
+                .define("variedTextures", false));
+
+        GROUND_TRANSITIONS = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Grass, dirt, sand, stone and other ground run into each other over the edge of the",
+                        "block, the higher texels first, as the layers of an engine's terrain, instead of stopping at a",
+                        "straight line. Within 54 blocks. Needs the same as textureFiltering."
+                )
+                .translation("tessera.configuration.groundTransitions")
+                .define("groundTransitions", false));
+
+        builder.pop();
+
         builder.push("world");
 
         FASTER_WORLD = wrap(builder
@@ -504,7 +546,8 @@ public final class Config {
                                           boolean mipmapCoverage, int maxTextureResolution, TextureFilter textureFiltering,
                                           int anisotropicFiltering, int mipmapBias, boolean smoothAnimations,
                                           boolean arrangeAtlases, boolean evenTextureSizes, boolean fitToBudget,
-                                          TextureView textureView, boolean mipStreaming, int streamingPoolMb, boolean entityMipmaps) {
+                                          TextureView textureView, boolean mipStreaming, int streamingPoolMb, boolean entityMipmaps,
+                                          int surfaceRelief, boolean variedTextures, boolean groundTransitions) {
         public static ReloadSensitiveSnapshot capture() {
             return new ReloadSensitiveSnapshot(get(CACHE_DIRECTORY), get(COMPRESSION_QUALITY),
                     get(DISABLE_NATIVE_COMPRESSION), get(COMPRESS_ANIMATED_ATLASES), get(GPU_COMPRESSION),
@@ -516,7 +559,7 @@ public final class Config {
                     get(MIPMAP_COVERAGE), get(MAX_TEXTURE_RESOLUTION), get(TEXTURE_FILTERING), get(ANISOTROPIC_FILTERING),
                     get(MIPMAP_BIAS), get(SMOOTH_ANIMATIONS), get(ARRANGE_ATLASES),
                     get(EVEN_TEXTURE_SIZES), get(FIT_TO_BUDGET), get(TEXTURE_VIEW), get(MIP_STREAMING), get(STREAMING_POOL_MB),
-                    get(ENTITY_MIPMAPS));
+                    get(ENTITY_MIPMAPS), get(SURFACE_RELIEF), get(VARIED_TEXTURES), get(GROUND_TRANSITIONS));
         }
     }
 

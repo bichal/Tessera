@@ -26,8 +26,14 @@ final class FilterShaders {
      * @param blocks     whether to filter the block atlas
      * @param entities   whether to filter the textures of entities, those with mip levels of ours ({@link EntityMipmaps})
      * @param streamed   whether the block atlas may begin at a lower mip level ({@link AtlasStreaming})
+     * @param surface    what to do with the faces of blocks ({@link SurfaceShaders})
      */
-    record Mode(TextureFilter filter, int anisotropy, float bias, TextureView view, boolean blocks, boolean entities, boolean streamed) {
+    record Mode(TextureFilter filter, int anisotropy, float bias, TextureView view, boolean blocks, boolean entities, boolean streamed,
+                SurfaceShaders.Surface surface) {
+
+        Mode(TextureFilter filter, int anisotropy, float bias, TextureView view, boolean blocks, boolean entities, boolean streamed) {
+            this(filter, anisotropy, bias, view, blocks, entities, streamed, SurfaceShaders.Surface.NONE);
+        }
 
         /** For the block atlas alone. */
         Mode(TextureFilter filter, int anisotropy, float bias, TextureView view) {
@@ -35,13 +41,18 @@ final class FilterShaders {
         }
 
         Mode with(TextureFilter other) {
-            return new Mode(other, anisotropy, bias, view, blocks, entities, streamed);
+            return new Mode(other, anisotropy, bias, view, blocks, entities, streamed, surface);
         }
 
         /** What the driver can do of it; null for nothing. */
-        Mode where(boolean canStream, boolean canTellEntities) {
-            return blocks || entities && canTellEntities
-                    ? new Mode(filter, anisotropy, bias, view, blocks, entities && canTellEntities, streamed && canStream) : null;
+        Mode where(boolean canStream, boolean canTellEntities, boolean canPlace) {
+            return blocks || entities && canTellEntities ? new Mode(filter, anisotropy, bias, view, blocks, entities && canTellEntities,
+                    streamed && canStream, canPlace ? surface : SurfaceShaders.Surface.NONE) : null;
+        }
+
+        /** Whether its shaders look at where in the world a pixel is. */
+        boolean surfaces() {
+            return blocks && surface.any();
         }
     }
 
@@ -55,6 +66,7 @@ final class FilterShaders {
                         + "layout(binding = " + setup.atlasUnit() + ") uniform sampler2D tessera_Atlas;\n"
                         + (mode.streamed() ? "layout(binding = " + setup.detailUnit() + ") uniform usampler2D tessera_Detail;\n"
                         + "layout(binding = " + setup.poolUnit() + ") uniform sampler2D tessera_Pool;\n" : "") + SHARED + FUNCTIONS
+                        + (mode.surfaces() ? SurfaceShaders.declarations(mode.surface(), setup.viewUnit(), setup.groundUnit()) : "")
                         : SHARED)
                 + (mode.entities() ? ENTITIES : "");
     }
@@ -124,6 +136,8 @@ final class FilterShaders {
             float tessera_least;  // the finest one there is of this sprite: before the first, those are in the pool
             float tessera_unit;   // a texel of that one, or of the next coarser
             float tessera_asked;  // the one it would take
+            float tessera_last;   // the coarsest one
+            uvec4 tessera_sprite; // as it is in the map
             #if TESSERA_STREAMED
             vec2 tessera_tile;    // where in the pool
             #endif
@@ -142,8 +156,11 @@ final class FilterShaders {
                 }
                 vec2 extent = vec2(sprite.zw & 8191u);
                 float last = float(sprite.z >> 13u);
+                tessera_last = last;
+                tessera_sprite = sprite;
                 tessera_cutout = (sprite.w & 32768u) != 0u;
-                tessera_rect = vec4(vec2(sprite.xy), vec2(sprite.xy) + extent);
+                tessera_rect.xy = vec2(sprite.xy & 32767u);
+                tessera_rect.zw = tessera_rect.xy + extent;
                 tessera_first = 0.0;
                 tessera_least = 0.0;
             #if TESSERA_STREAMED

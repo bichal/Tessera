@@ -30,6 +30,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.quality.tooltip", "The smaller versions of textures that are drawn from afar.");
         add("tessera.configuration.cacheAndDebug", "Cache and F3");
         add("tessera.configuration.cacheAndDebug.tooltip", "Where compressed textures are kept on disk, and what the F3 screen shows.");
+        addConfigCategory("surfaces", "Block Surfaces", "Depth, variety and soft borders for the textures of blocks.", "Block Surface Settings");
         addConfigCategory("world", "World Drawing", "How the sections of the world are drawn.", "World Drawing Settings");
         addConfigCategory("vramBudget", "VRAM Budget", "How much VRAM Tessera may use for compressed atlases and the animation frame bank.", "VRAM Budget Settings");
         add("tessera.configuration.gpu", "Performance and VRAM");
@@ -123,6 +124,12 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "Makes the largest textures of blocks and items smaller until their atlas fits the VRAM budget, as game engines do. An atlas too large for the GPU, which would crash the game, is always made to fit.");
         addConfigOption("asyncUpload", "Upload in the Background",
                 "Compressed atlases reach the GPU through a buffer that a background thread writes, instead of the game waiting while all of one is copied. Takes the size of the atlas in memory once more for some frames.");
+        addConfigOption("surfaceRelief", "Texture Relief (Experimental)",
+                "EXPERIMENTAL: Gives the textures of blocks depth: their dark texels lie lower than the light ones, by up to this many 32nds of a block, as the parallax occlusion mapping of game engines, but texel by texel, and up to the outline of the block. 0 leaves them flat. CAN BE VERY INACCURATE: the depth is guessed from how light each texel is, so a dark spot becomes a hole and a pale one a bump, whether they are or not. A resource pack may say how each texture is to be taken. Costs the graphics card some up close.");
+        addConfigOption("variedTextures", "Varied Textures (Experimental)",
+                "EXPERIMENTAL: Turns and mirrors the textures of gravel, cobblestone, sand and others alike from block to block, as game engines break up the pattern of what repeats.");
+        addConfigOption("groundTransitions", "Ground Transitions (Experimental)",
+                "EXPERIMENTAL: Grass, dirt, sand, stone and other ground run into each other over the edge of the block, the higher texels first, as the layers of an engine's terrain, instead of stopping at a straight line. Within 54 blocks.");
         addConfigOption("fasterWorld", "Faster World Drawing",
                 "Draws the world with less work for the processor, which is what limits the frame rate wherever the graphics card is not: its sections share what the game sets up again for each one, and those with nothing in them are skipped. The world looks the same. A mod that draws the world itself, such as Sodium, leaves it nothing to do.");
         addConfigOption("textureView", "Texture View (Experimental)",

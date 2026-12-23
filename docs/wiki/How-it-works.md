@@ -137,6 +137,43 @@ there is one more of a single colour, by which the shaders tell such a texture f
 Skins, maps and other textures made while playing stay as they are. So do chests, beds, signs, banners and the like, which
 have atlases of their own.
 
+## Block surfaces
+
+The rewritten shaders of [Texture filtering](#texture-filtering) can do more with a block's face than read its texture. Each
+pixel works out where in the world it is, from the camera and its own depth, and with that which block and which face it belongs
+to. The game's vertices need not say so, and neither do Sodium's, so it is the same with both.
+
+- **`surfaceRelief`**, 1 to 4: the dark texels of a texture lie lower than the light ones, by up to that many 32nds of
+  a block. Engines call it silhouette parallax occlusion mapping: the line of sight is followed into the surface until
+  it meets something, or until it leaves the block for the air next to it, so the outline of a block has the relief
+  too. Up to 32 texels per block every texel is a column of its own, with walls, so pixel art stays pixel art; finer
+  textures are smooth. It is flat again where a texel is about a pixel wide, and only opaque textures that do not move
+  have it.
+
+  **It can be very inaccurate.** A texture only has colours, and the depth is guessed from them: a dark spot becomes a hole and
+  a pale one a bump, whether that is what was painted or not. `tessera_textures.json`, below, can put single textures right. The
+  edge between two faces that are both in view stays straight, and so does an outline next to anything but air or plants.
+- **`variedTextures`**: gravel, cobblestone and other textures without a direction are turned and mirrored from block to block,
+  one of eight ways that follows from the block's coordinates.
+- **`groundTransitions`**: grass, dirt, sand, stone and the like run into each other over the block's edge. Of the two, the texture
+  that lies higher at that texel is drawn, the less so the further it has come over. Both sides ask the same question, so
+  they meet at the edge. A map of 128x64x128 blocks around the camera tells the shaders what lies next to what, for the outlines of
+  `surfaceRelief` too; a few sections of it are written per tick.
+
+No resource pack has to be made for it. One can say more, though, in `assets/<namespace>/tessera_textures.json`, and so can a mod:
+
+```json
+{
+  "varied": ["minecraft:block/gravel"],
+  "inverted": ["minecraft:block/bricks"],
+  "flat": ["mod:block/machine_*"],
+  "ground": {"minecraft:grass_block": "minecraft:block/grass_block_top#grass"}
+}
+```
+
+`inverted` textures have their light texels at the bottom, such as the joints of bricks. `ground` has the texture of a block's
+top; `#grass` gives it the biome's colour, and `""` takes a block off the list.
+
 ## Mipmap streaming
 
 A block of a 512x pack shows all of its texels only from closer than two blocks, and few blocks are that close. With

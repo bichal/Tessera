@@ -36,6 +36,9 @@ after editing it):
 | `anisotropicFiltering` | `0` | **Experimental.** Up to this many samples along the direction a texture is seen at a slant in, `2` to `16`. Needs the same as `textureFiltering` |
 | `mipmapBias` | `0` | **Experimental.** Tenths of a mip level, `-20` to `20`. Negative is sharper from afar, and shimmers more. Needs the same as `textureFiltering` |
 | `textureView` | `off` | **Experimental.** Colours the blocks by the mip level each pixel is read from (`mipmaps`: as it is, green, yellow, orange, red), or by the samples `anisotropicFiltering` takes (`samples`: from blue for 2 to red for 16), or by whether `mipStreaming` has the detail a pixel asks for (`streaming`: green, or red until it arrives). Needs the same as `textureFiltering` |
+| `surfaceRelief` | `0` | **Experimental.** Gives the textures of blocks depth: dark texels lie up to this many 32nds of a block lower, `0` to `4`, up to the outline of the block. **Can be very inaccurate**: the depth is guessed from how light each texel is. See [Block surfaces](How-it-works.md#block-surfaces). Needs the same as `textureFiltering`, and 20 texture units |
+| `variedTextures` | `false` | **Experimental.** Turns and mirrors gravel, cobblestone and the like from block to block. Needs the same as `surfaceRelief` |
+| `groundTransitions` | `false` | **Experimental.** Grass, dirt, sand, stone and other ground run into each other over the edge of the block, within 54 blocks. Needs the same as `surfaceRelief` |
 | `asyncUpload` | `true` | Brings atlases to the GPU through a buffer that a background thread writes, instead of the game waiting for the copy. Takes the size of the atlas in memory once more for some frames |
 | `fasterWorld` | `true` | Draws the world with less work for the processor, which is what limits the frame rate wherever the graphics card is not: its sections share what the game sets up again for each one, and those with nothing in them are skipped. The world looks the same. A mod that draws the world itself, such as Sodium, leaves it nothing to do. See [Drawing the world](How-it-works.md#drawing-the-world) |
 | `vramBudgetTargetMb` | `2048` | VRAM Tessera may use. Going over it logs a warning and stops the frames kept in VRAM from growing; atlases are compressed all the same, as that always takes less than vanilla |
@@ -64,7 +67,8 @@ The settings screen has a red button then. It lists what failed and why, with tw
 From 26.2 on Minecraft can draw with Vulkan, if you choose it in its video settings. Tessera compresses atlases there as well,
 animated ones included, with the same formats and the same disk cache. What works through OpenGL itself does not:
 `compressLooseTextures`, `everythingOnGpu`, `gpuCompression`, `animationFramesInVram`, `asyncUpload`, `vramBudgetAuto`,
-`animationsInShader`, `smoothAnimations`, `textureFiltering`, `anisotropicFiltering`, `mipmapBias`, `textureView`, `entityMipmaps`
+`animationsInShader`, `smoothAnimations`, `textureFiltering`, `anisotropicFiltering`, `mipmapBias`, `surfaceRelief`, `variedTextures`,
+`groundTransitions`, `textureView`, `entityMipmaps`
 and `mipStreaming`.
 
 ### Better looks for a slower first launch, more RAM or more VRAM
