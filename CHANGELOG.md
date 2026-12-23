@@ -66,6 +66,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- Compressed textures had texels of the wrong hue: grey pebbles in dirt were purple, and the specks of iron ore and the stone
+  around them green and violet. The encoders only looked at the size of the error; blocks whose colours are visibly off are now
+  encoded again by a search that keeps the hue. The textures are encoded anew once, on the next start.
 - `animationsInShader`, `textureFiltering` and the rest of what rewrites shaders never worked on Windows up to Minecraft
   1.21.11: the game gets OpenGL 3.2 there, and Tessera asked for the 3.3 that has sampler objects instead of for them.
 - On Minecraft 26.3 Tessera bound textures behind the back of the game, which could then draw with another one.

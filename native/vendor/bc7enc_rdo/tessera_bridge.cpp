@@ -2,6 +2,7 @@
 
 #include "astc_bridge.h"
 #include "atlas_kernel.h"
+#include "bc7_colour.h"
 #include "bc7f_bridge.h"
 #include "bc1_encoder.h"
 #include "bc1_punch_through.h"
@@ -11,6 +12,7 @@
 #include "mip_kernel.h"
 #include "parallel.h"
 
+#include <cfloat>
 #include <cstring>
 #include <cstdint>
 #include <algorithm>
@@ -27,23 +29,30 @@
 /// Preset 8 is for those who prefer a slower first launch: bc7enc also looks at the partitions it normally
 /// skips, the closest is chosen by what can be seen (tessera_bc7f::VisibleError), and it is refined bit by
 /// bit. 0.1-0.2 dB above preset 7 on the vanilla atlases, for more than twice its time.
+/// Both go by squared error, which lets a grey texel among brown ones come out purple. Blocks whose colours are
+/// further off than colour_limit are therefore searched again (tessera_bc7::ImproveColours): about a quarter of
+/// the blocks of 16x textures and one in fifty of those of 128x ones, which makes these take a third longer.
 struct Bc7encPreset {
     int uber_level;      ///< -1: bc7f alone
     int max_partitions;
     bool exhaustive;     ///< every partition, then tessera_bc7f::RefineBlock
+    float colour_limit;  ///< tessera_bc7::ColourError a block may have
+    int colour_partitions;
 };
 constexpr int kMaxPreset = 8;
 constexpr Bc7encPreset kBc7encBestOf[kMaxPreset + 1] = {
-    {-1, 0, false},  // 0: bc7f, partially analytical
-    {-1, 0, false},  // 1: bc7f, every candidate measured
-    {0, 0, false},   // 2
-    {0, 8, false},   // 3
-    {1, 16, false},  // 4 (default)
-    {2, 24, false},  // 5
-    {3, 40, false},  // 6
-    {6, 64, false},  // 7
-    {6, 64, true},   // 8
+    {-1, 0, false, FLT_MAX, 0},  // 0: bc7f, partially analytical
+    {-1, 0, false, FLT_MAX, 0},  // 1: bc7f, every candidate measured
+    {0, 0, false, 32, 2},        // 2
+    {0, 8, false, 24, 3},        // 3
+    {1, 16, false, 12, 4},       // 4 (default)
+    {2, 24, false, 8, 6},        // 5
+    {3, 40, false, 6, 8},        // 6
+    {6, 64, false, 4, 16},       // 7
+    {6, 64, true, 1, 64},        // 8
 };
+/// Blocks still this far off once searched get four times the partitions.
+constexpr float kColourLost = 64;
 
 /// Images below this many blocks (a 128x128 texture) are encoded on the calling thread: animation
 /// frames and the small mip levels would spend more on starting threads than on encoding.
@@ -232,6 +241,13 @@ static int64_t EncodeInto(
                     if (second.exhaustive) {
                         keep_closer(every_partition);
                         tessera_bc7f::RefineBlock(dst, block);
+                    }
+                    float colour = error == 0 ? 0 : tessera_bc7::ColourError(dst, block);
+                    if (colour > second.colour_limit) {
+                        colour = tessera_bc7::ImproveColours(dst, block, colour, second.colour_partitions);
+                        if (colour > kColourLost && second.colour_partitions < 64) {
+                            tessera_bc7::ImproveColours(dst, block, colour, second.colour_partitions * 4);
+                        }
                     }
                 });
             }

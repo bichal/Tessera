@@ -45,7 +45,7 @@ final class AnimationPrecoder {
     /** Limits tried by {@link #maxSteps}, the last one whatever it takes: fewer steps would show. */
     private static final int[] STEP_LIMITS = {Integer.MAX_VALUE, 256, 192, 128, 96, 64, 48, 32, 24, 16, 12, 8};
     /** Bump whenever the same sprites would give other frames: goes into the cache key. */
-    private static final int CACHE_VERSION = 1;
+    private static final int CACHE_VERSION = 2;
 
     /**
      * One animated sprite, copied on the render thread.

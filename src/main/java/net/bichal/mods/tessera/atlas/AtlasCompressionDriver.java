@@ -863,9 +863,10 @@ public final class AtlasCompressionDriver {
 
     /**
      * Bump when the encoders' output for identical input changes. v2: alpha bleeding before the encode; v3: bc7f and
-     * bc7enc, whichever is closer, for BC7; v4: icbc for BC1; v5: blocks without a visible texel keep their colour.
+     * bc7enc, whichever is closer, for BC7; v4: icbc for BC1; v5: blocks without a visible texel keep their colour;
+     * v6: BC7 blocks with the wrong hue are searched again.
      */
-    private static final String CACHE_VERSION = "v5";
+    private static final String CACHE_VERSION = "v6";
 
     private static ByteBuffer readCached(AtlasCache cache, String cacheKey, AtlasCache.CompressedFormat format,
                                          int width, int height, int quality) {

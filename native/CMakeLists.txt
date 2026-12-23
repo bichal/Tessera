@@ -73,7 +73,7 @@ if(NOT EXISTS ${BASISU_DIR}/basisu_transcoder.cpp)
     message(FATAL_ERROR
         "basis_universal sources missing in ${BASISU_DIR}. Run:\n    bichal vendor .\nand re-run the build.")
 endif()
-add_library(basisu_bc7f STATIC ${CMAKE_CURRENT_SOURCE_DIR}/bc7f_bridge.cpp ${BASISU_DIR}/basisu_transcoder.cpp)
+add_library(basisu_bc7f STATIC ${CMAKE_CURRENT_SOURCE_DIR}/bc7f_bridge.cpp ${CMAKE_CURRENT_SOURCE_DIR}/bc7_colour.cpp ${BASISU_DIR}/basisu_transcoder.cpp)
 target_include_directories(basisu_bc7f PRIVATE ${BASISU_DIR})
 set_target_properties(basisu_bc7f PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_definitions(basisu_bc7f PRIVATE

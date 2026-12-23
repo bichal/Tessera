@@ -8,7 +8,7 @@ after editing it):
 
 | Option | Default | Effect |
 |---|---|---|
-| `compressionQuality` | `4` | BC7 quality preset, `0` (fastest) to `8` (best). `0`-`1`: bc7f alone; `2`-`7`: bc7f and an increasingly thorough bc7enc, best per block; `8`: every partition too, and each block refined bit by bit |
+| `compressionQuality` | `4` | BC7 quality preset, `0` (fastest) to `8` (best). `0`-`1`: bc7f alone; `2`-`7`: bc7f and an increasingly thorough bc7enc, best per block, and blocks with visibly wrong colours searched again; `8`: every partition too, and each block refined bit by bit |
 | `disableNativeCompression` | `false` | Turns compression off; atlases stay vanilla |
 | `compressAnimatedAtlases` | `true` | Also compresses atlases with animated textures (the block atlas), with every frame encoded once; off keeps them RGBA8888. Ignored while Kerria is installed. Stays off on Intel integrated GPUs (driver stalls) unless `-Dtessera.compressAnimated=true` |
 | `everythingOnGpu` | `false` | **Very experimental.** The GPU does all of the work: see [How it works](How-it-works.md). It encodes every texture where the game has put it, checks the result, and encodes and blends the frames of animated ones; the CPU encodes nothing. The disk cache keeps the atlases it encodes. Needs only what the game itself does (OpenGL 3.2, no compute shaders). If anything goes wrong the CPU takes over until the game is restarted, and F3 and the log say why |

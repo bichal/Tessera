@@ -67,6 +67,13 @@
   they fail to load (Android launchers use bionic libc), pure-Java encoders take over. The Java ASTC encoder is simpler
   (one colour line per block): it checks its own result and leaves an atlas as vanilla rather than store one that would
   look worse than about 27 dB PSNR.
+- Those encoders go by how far each channel is off, which is not what one sees. BC7 draws the 16 texels of a block on
+  one, two or three straight lines through the colours, and a grey pebble in brown dirt lies on none: it came out
+  purple, and the brown specks of iron ore green, with an error that looked small. From `compressionQuality` 2 up,
+  Tessera therefore measures every BC7 block the way the eye does, in OKLab with its colour axes counting double, and
+  those too far off are encoded again by a search of its own over all of BC7's modes: about a quarter of the blocks of
+  16x textures, one in fifty of those of 128x ones. Dirt goes from 38.5 to 44.9 dB with it, and what is left of the
+  error is brightness rather than hue. The GPU's encoder (`gpuCompression`, `everythingOnGpu`) does not do this yet.
 
 ## Mipmaps
 

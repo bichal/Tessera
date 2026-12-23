@@ -737,7 +737,7 @@ public final class LooseTextures {
     }
 
     /** Bump whenever the same pixels would give other blocks. */
-    private static final String CACHE_VERSION = "v1";
+    private static final String CACHE_VERSION = "v2";
 
     private static List<ByteBuffer> read(AtlasCache cache, String key, int width, int height, int faces, int levels, Target target,
                                          int quality) {

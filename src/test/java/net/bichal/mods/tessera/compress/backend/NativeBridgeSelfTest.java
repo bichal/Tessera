@@ -100,6 +100,36 @@ class NativeBridgeSelfTest {
         assertEquals(((width + 3) / 4) * ((height + 3) / 4) * 8, bc1.remaining(), "BC1 is 8 bytes per block");
     }
 
+    /** Grey pebbles in brown dirt came out purple: a small error as numbers go, but not one to look at. */
+    @Test
+    void greyTexelsAmongBrownOnesStayGrey() {
+        assumeNativeStaged();
+        int[] browns = {0x79553A, 0x79553A, 0x79553A, 0x966C4A, 0x966C4A, 0xB9855C, 0x593D29}, greys = {0x878787, 0x6C6C6C};
+        int size = 128;
+        java.util.Random random = new java.util.Random(7);
+        ByteBuffer source = ByteBuffer.allocateDirect(size * size * 4).order(ByteOrder.nativeOrder());
+        for (int i = 0; i < size * size; i++) {
+            int rgb = random.nextInt(24) == 0 ? greys[random.nextInt(2)] : browns[random.nextInt(browns.length)];
+            source.put(i * 4, (byte) (rgb >> 16)).put(i * 4 + 1, (byte) (rgb >> 8)).put(i * 4 + 2, (byte) rgb).put(i * 4 + 3, (byte) 255);
+        }
+        double[] purple = new double[9];
+        for (int preset : new int[]{1, 4, 7}) {
+            ByteBuffer decoded = JniCompressionBackend.decompressBc7(new JniCompressionBackend().compressBc7(source, size, size, preset), size, size);
+            int count = 0;
+            for (int i = 0; i < size * size; i++) {
+                int r = source.get(i * 4) & 0xFF, g = source.get(i * 4 + 1) & 0xFF;
+                if (r == g) {
+                    count++;
+                    purple[preset] += ((decoded.get(i * 4) & 0xFF) + (decoded.get(i * 4 + 2) & 0xFF)) / 2.0 - (decoded.get(i * 4 + 1) & 0xFF) > 8 ? 1 : 0;
+                }
+            }
+            purple[preset] /= count;
+            System.out.printf("[bc7] preset %d: PSNR %.2f dB, %.1f%% of the grey texels are purple%n", preset, psnr(source, decoded), purple[preset] * 100);
+        }
+        assertTrue(purple[1] > 0.1, "without the search there is something to find");
+        assertTrue(purple[4] < 0.03 && purple[7] < 0.03, "grey texels turned purple: " + purple[4] + " and " + purple[7]);
+    }
+
     @Test
     void astcRoundTripsAtBothBlockSizes() {
         assumeNativeStaged();
