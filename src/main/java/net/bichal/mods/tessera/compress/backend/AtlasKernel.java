@@ -20,7 +20,7 @@ import java.util.List;
 public final class AtlasKernel {
 
     /** Ints per sprite in {@link Sprites#places}: kPlaceInts in tessera_bridge.cpp. */
-    private static final int PLACE_INTS = 6;
+    public static final int PLACE_INTS = 6;
 
     private AtlasKernel() {
     }
@@ -57,6 +57,11 @@ public final class AtlasKernel {
             places[at + 3] = height;
             places[at + 4] = padding;
             places[at + 5] = stride;
+        }
+
+        /** Of each sprite, {@link #PLACE_INTS} numbers: its corner, its size without padding, the padding, and the stride. */
+        public int[] places() {
+            return places.clone();
         }
     }
 

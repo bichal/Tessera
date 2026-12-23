@@ -7,6 +7,7 @@ import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
+import net.bichal.mods.tessera.atlas.ReusedBlocks;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compat.Vulkan;
@@ -238,6 +239,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             if (atlasPixels == null) {
                 return;
             }
+            ReusedBlocks reuse = ReusedBlocks.of(TesseraCompat.nativeSprites(sprites.toArray(new TextureAtlasSprite[0]), frames));
             // Encoding (and mip generation) runs off the render thread; only the GL
             // upload hops back.
             job = CompletableFuture.supplyAsync(() -> {
@@ -245,16 +247,17 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 boolean refused;
                 try (atlasPixels) {
                     encoded = AtlasCompressionDriver.compress(
-                            name, plan.target(), atlasPixels, width, height, mipLevel, retainFrom);
+                            name, plan.target(), atlasPixels, width, height, mipLevel, retainFrom, reuse);
                     refused = encoded.levels().isEmpty() && plan.fallback() != null;
                     if (refused) {
-                        encoded = AtlasCompressionDriver.compress(name, plan.fallback(), atlasPixels, width, height, mipLevel);
+                        encoded = AtlasCompressionDriver.compress(name, plan.fallback(), atlasPixels, width, height, mipLevel,
+                                Integer.MAX_VALUE, reuse);
                     }
                 }
                 // Written to the disk cache on its own task: the upload does not wait for zstd.
                 CompressedAtlas chain = encoded;
                 boolean inFallback = refused;
-                CompletableFuture.runAsync(() -> AtlasCompressionDriver.storeChain(fingerprint, chain, inFallback),
+                CompletableFuture.runAsync(() -> AtlasCompressionDriver.storeChain(fingerprint, chain, inFallback, reuse),
                         TesseraCompat.backgroundExecutor());
                 return encoded;
             }, TesseraCompat.backgroundExecutor());

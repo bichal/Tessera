@@ -56,6 +56,10 @@
   unchanged atlases. Entries are stored compressed with Celeris (zstd), typically at about a tenth of their size.
   An atlas is keyed by a digest of its layout and sprite pixels: the whole encoded mip chain is one file, so a launch
   with nothing changed skips pixel assembly, mip generation and encoding.
+- When something did change (a new mod, another resource pack), only that is encoded. After each atlas the cache lists its
+  sprites, with a digest of their texels, as the derived data cache of an engine keeps every asset by itself. A block is
+  encoded without looking at the others, so those of a sprite that an earlier atlas had are copied from there, wherever it
+  was, to the same bytes. Another version of two textures in a 128x pack takes under a second instead of four.
 - The native encoders (bc7f from [Basis Universal](https://github.com/BinomialLLC/basis_universal) together with
   bc7enc from [bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo) for BC7, [icbc](https://github.com/castano/icbc) for BC1, ARM's
   [astc-encoder](https://github.com/ARM-software/astc-encoder) for ASTC) use every core and are loaded over JNI (no launch flags), bundled

@@ -18,6 +18,8 @@ public final class AtlasCache {
     private static final byte[] MAGIC = {'T', 'S', 'R', '3'};
     // A whole mip chain in one entry, keyed by the atlas fingerprint instead of per-level pixels.
     private static final byte[] CHAIN_MAGIC = {'T', 'S', 'C', '1'};
+    private static final byte[] NOTES_MAGIC = {'T', 'S', 'N', '1'};
+    private static final int ANY_QUALITY = -1;
     private static final int HEADER_BYTES = MAGIC.length + Integer.BYTES * 7;
     private static final int PAYLOAD_RAW = 0;
     private static final int PAYLOAD_CELERIS = 1;
@@ -230,7 +232,15 @@ public final class AtlasCache {
      * a damaged or truncated file) is a miss.
      */
     public Optional<java.util.List<ChainLevel>> readChain(String key, CompressedFormat format, int qualityPreset) throws IOException {
-        Path file = fileFor(key, format);
+        return readChain(fileFor(key, format), format, qualityPreset);
+    }
+
+    /** One of {@link #chains}, whose names say what they were encoded with. */
+    public Optional<java.util.List<ChainLevel>> readChain(Path file, CompressedFormat format) throws IOException {
+        return readChain(file, format, ANY_QUALITY);
+    }
+
+    private Optional<java.util.List<ChainLevel>> readChain(Path file, CompressedFormat format, int qualityPreset) throws IOException {
         if (!on || !Files.isRegularFile(file)) {
             return Optional.empty();
         }
@@ -241,7 +251,7 @@ public final class AtlasCache {
         byte[] magic = new byte[CHAIN_MAGIC.length];
         all.get(magic);
         if (!java.util.Arrays.equals(magic, CHAIN_MAGIC)
-                || all.getInt() != format.ordinal() || all.getInt() != qualityPreset) {
+                || all.getInt() != format.ordinal() || all.getInt() != qualityPreset && qualityPreset != ANY_QUALITY) {
             return Optional.empty();
         }
         int levelCount = all.getInt();
@@ -290,6 +300,57 @@ public final class AtlasCache {
         return Optional.of(levels);
     }
 
+    /**
+     * The entries of whole chains with {@code like} in their name, the last used first.
+     *
+     * @param most how many
+     */
+    public java.util.List<Path> chains(CompressedFormat format, String like, int most) throws IOException {
+        if (!on || !Files.isDirectory(cacheDirectory)) {
+            return java.util.List.of();
+        }
+        java.util.Map<Path, Long> used = new java.util.HashMap<>();
+        try (java.util.stream.Stream<Path> files = Files.list(cacheDirectory)) {
+            for (Path file : (Iterable<Path>) files::iterator) {
+                String name = file.getFileName().toString();
+                if (name.contains(like) && name.endsWith(format.fileExtension())) {
+                    used.put(file, Files.getLastModifiedTime(file).toMillis());
+                }
+            }
+        }
+        return used.entrySet().stream().sorted(java.util.Map.Entry.<Path, Long>comparingByValue().reversed()).limit(most)
+                .map(java.util.Map.Entry::getKey).toList();
+    }
+
+    /** What was stored after a chain with it, or null. The chain itself is not read. */
+    public ByteBuffer readNotes(Path file) throws IOException {
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            ByteBuffer end = ByteBuffer.allocate(Integer.BYTES + NOTES_MAGIC.length).order(ByteOrder.LITTLE_ENDIAN);
+            long at = channel.size() - end.capacity();
+            if (at < 0 || !fill(channel, end, at)) {
+                return null;
+            }
+            int length = end.getInt();
+            byte[] magic = new byte[NOTES_MAGIC.length];
+            end.get(magic);
+            if (!java.util.Arrays.equals(magic, NOTES_MAGIC) || length <= 0 || length > at) {
+                return null;
+            }
+            ByteBuffer notes = ByteBuffer.allocate(length).order(ByteOrder.LITTLE_ENDIAN);
+            return fill(channel, notes, at - length) ? notes : null;
+        }
+    }
+
+    private static boolean fill(FileChannel channel, ByteBuffer buffer, long at) throws IOException {
+        while (buffer.hasRemaining()) {
+            if (channel.read(buffer, at + buffer.position()) < 0) {
+                return false;
+            }
+        }
+        buffer.flip();
+        return true;
+    }
+
     /** A whole file in a direct buffer; cut short if the file shrinks meanwhile. */
     private static ByteBuffer readDirect(Path file) throws IOException {
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
@@ -307,12 +368,23 @@ public final class AtlasCache {
 
     /** Stores a whole mip chain under an atlas fingerprint (all levels in one file). */
     public void writeChain(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainLevel> levels) throws IOException {
+        writeChain(key, format, qualityPreset, levels, null);
+    }
+
+    /** @param notes to go after it, for {@link #readNotes}; null for none */
+    public void writeChain(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainLevel> levels, ByteBuffer notes)
+            throws IOException {
         writeParts(key, format, qualityPreset, levels.stream()
-                .map(level -> new ChainPart(level.width(), level.height(), java.util.List.of(level.blocks()))).toList());
+                .map(level -> new ChainPart(level.width(), level.height(), java.util.List.of(level.blocks()))).toList(), notes);
     }
 
     /** {@link #writeChain} of levels in pieces; {@link #readChain} gives each level back whole. */
     public void writeParts(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainPart> levels) throws IOException {
+        writeParts(key, format, qualityPreset, levels, null);
+    }
+
+    private void writeParts(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainPart> levels, ByteBuffer notes)
+            throws IOException {
         if (!on) {
             return;
         }
@@ -346,6 +418,12 @@ public final class AtlasCache {
             header.putInt(lengths[i]);
         }
         parts.add(0, header.flip());
+        if (notes != null) {
+            // After everything else, where versions that do not know them do not look.
+            parts.add(notes.duplicate());
+            parts.add(ByteBuffer.allocate(Integer.BYTES + NOTES_MAGIC.length).order(ByteOrder.LITTLE_ENDIAN)
+                    .putInt(notes.remaining()).put(NOTES_MAGIC).flip());
+        }
 
         Path tempFile = Files.createTempFile(cacheDirectory, key, ".tmp");
         try {

@@ -358,8 +358,12 @@ public final class AtlasCompressionDriver {
      *                (kept apart, so it is never served for an atlas that format would take)
      */
     private static String chainKey(Fingerprint fingerprint, CompressionPipeline.Target target, Encoding encoding, boolean refused) {
-        return fingerprint.digest() + AtlasCache.CHAIN_KEY + "q" + encoding.quality() + encoding.encoder() + CACHE_VERSION
-                + (refused ? "-r" : "");
+        return fingerprint.digest() + encodedLike(encoding) + (refused ? "-r" : "");
+    }
+
+    /** What the names of all chains encoded the same way have in them. */
+    private static String encodedLike(Encoding encoding) {
+        return AtlasCache.CHAIN_KEY + "q" + encoding.quality() + encoding.encoder() + CACHE_VERSION;
     }
 
     /**
@@ -412,6 +416,11 @@ public final class AtlasCompressionDriver {
      * @param refused {@code compressed} is in the fallback format, after the preferred one refused the atlas
      */
     public static void storeChain(Fingerprint fingerprint, CompressedAtlas compressed, boolean refused) {
+        storeChain(fingerprint, compressed, refused, null);
+    }
+
+    /** @param reuse what {@code compressed} was made with, so that other atlases find its sprites; or null */
+    public static void storeChain(Fingerprint fingerprint, CompressedAtlas compressed, boolean refused, ReusedBlocks reuse) {
         if (compressed == null || compressed.encoding() == null || !isFullChain(compressed) || compressed.levels().get(0).level() != 0) {
             return;
         }
@@ -423,7 +432,7 @@ public final class AtlasCompressionDriver {
         }
         try {
             cache().writeChain(chainKey(fingerprint, compressed.target(), encoding, refused), compressed.target().cacheFormat(),
-                    encoding.quality(), levels);
+                    encoding.quality(), levels, reuse == null ? null : reuse.list());
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("Failed writing chain entry for atlas {}", compressed.atlasLocation(), e);
         }
@@ -470,18 +479,19 @@ public final class AtlasCompressionDriver {
             String atlasLocation, CompressionPipeline.Target target,
             AssembledAtlas atlas, int baseWidth, int baseHeight, int requestedMaxLevel
     ) {
-        return compress(atlasLocation, target, atlas, baseWidth, baseHeight, requestedMaxLevel, Integer.MAX_VALUE);
+        return compress(atlasLocation, target, atlas, baseWidth, baseHeight, requestedMaxLevel, Integer.MAX_VALUE, null);
     }
 
     /**
      * @param retainRgbaFromLevel mip levels at or above this index also keep their RGBA pixels in the
      *                            result (see {@link CompressedAtlas#retainedRgba}); {@link Integer#MAX_VALUE}
      *                            retains nothing
+     * @param reuse               finds the sprites that other atlases have, or null
      */
     @SuppressWarnings("LoggingSimilarMessage")
     public static CompressedAtlas compress(
             String atlasLocation, CompressionPipeline.Target target,
-            AssembledAtlas atlas, int baseWidth, int baseHeight, int requestedMaxLevel, int retainRgbaFromLevel
+            AssembledAtlas atlas, int baseWidth, int baseHeight, int requestedMaxLevel, int retainRgbaFromLevel, ReusedBlocks reuse
     ) {
         if (!target.gpuSupported()) {
             LOGGER.info("[Tessera coverage] Atlas {} SKIPPED ({} unsupported on this GPU).", atlasLocation, target);
@@ -511,6 +521,11 @@ public final class AtlasCompressionDriver {
         int cacheHits = 0;
         // Only versions before the whole-chain entries wrote one entry per level.
         boolean levelEntries = cache.hasLevelEntries();
+        // The GUI's encoder does more than encode, and the GPU's looks beyond a block.
+        ReusedBlocks known = reuse != null && !AtlasPolicy.isGuiAtlas(key) && encoding.encoder().equals("n") ? reuse : null;
+        if (known != null) {
+            known.find(cache, target, encodedLike(encoding), mipLevels);
+        }
 
         for (int level = 0; level < mipLevels.size(); level++) {
             MipChainBuilder.MipLevel mipLevel = mipLevels.get(level);
@@ -524,7 +539,12 @@ public final class AtlasCompressionDriver {
             if (blocks != null) {
                 cacheHits++;
             } else {
-                blocks = CompressionPipeline.compressBlocking(key, mipLevel.rgba8(), width, height, target, quality, level, allowGpu);
+                int at = level;
+                blocks = known == null ? null : known.level(level, mipLevel, rest ->
+                        CompressionPipeline.compressBlocking(key, rest.rgba8(), rest.width(), rest.height(), target, quality, at, false));
+                if (blocks == null) {
+                    blocks = CompressionPipeline.compressBlocking(key, mipLevel.rgba8(), width, height, target, quality, level, allowGpu);
+                }
                 if (blocks == null) {
                     // Keep the levels already produced; upload() caps MAX_LEVEL accordingly.
                     break;
@@ -537,6 +557,10 @@ public final class AtlasCompressionDriver {
         }
         if (cacheHits > 0) {
             LOGGER.info("Atlas {}: {} of {} mip level(s) served from disk cache.", atlasLocation, cacheHits, compressedLevels.size());
+        }
+
+        if (known != null) {
+            known.report(key);
         }
 
         // The GPU encoder may have turned itself off halfway.

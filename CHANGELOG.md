@@ -54,6 +54,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - NeoForge's mods screen (26.2 and later) shows the logo in its list, and the banner over the description.
 - `asyncUpload` (on by default): a compressed atlas reaches the GPU through a buffer that a background thread writes, or a
   piece per frame before OpenGL 4.4. The render thread no longer copies all of it at once.
+- The disk cache works by the sprite: with a new mod or another resource pack, only the textures that changed are encoded,
+  and the blocks of all others come from the atlases encoded before. It used to be all or nothing.
 - `everythingOnGpu` uses the disk cache: the blocks are read back in small pieces once they are in use, and the next start
   with the same textures encodes no atlas again. Blocks the CPU encoded earlier serve too.
 - `compressLooseTextures` compresses the mip levels of a texture that has some.
