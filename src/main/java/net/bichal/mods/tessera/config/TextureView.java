@@ -6,5 +6,7 @@ public enum TextureView {
     /** The mip level a pixel is read from. */
     MIPMAPS,
     /** How many samples anisotropic filtering takes for it. */
-    SAMPLES
+    SAMPLES,
+    /** Whether the detail it asks for is there, where the atlas is streamed. */
+    STREAMING
 }

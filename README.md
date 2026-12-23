@@ -26,7 +26,7 @@
 - Frees RAM too: the game keeps copies of the textures it has already sent to the graphics card, and Tessera drops the ones nothing reads again.
 - Works in the background, so loading textures does not freeze the game.
 - Leaves shaders and other visual mods working.
-- Can draw textures better, if you want: sharper mipmaps, and smooth, bilinear, bicubic and anisotropic filtering made for texture atlases, as game engines have them. Textures larger than you need can be made smaller as they load.
+- Can draw textures better, if you want: sharper mipmaps, and smooth, bilinear, bicubic and anisotropic filtering made for texture atlases, as game engines have them. Textures larger than you need can be made smaller as they load. The detail of high-resolution packs can be kept in VRAM only for what is near.
 - Shows the savings: press F3 to see how much video memory it saves.
 - Has its own settings screen, with presets. The default one, Balanced, is stable. The others go further, and say so when they are experimental: compress mobs and the GUI as well, let the shaders play the animations, or leave all of the work to your graphics card.
 

@@ -18,6 +18,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   The game's shaders and Sodium's are rewritten, as for `animationsInShader`, and the two work together or apart. The
   self-test compiles every filter and draws sprites up close, from afar, squeezed and turned: no pixel may leave the
   colours of its sprite.
+- `mipStreaming` (off, experimental): the block atlas starts at a lower mip level, and a pool of a fixed size
+  (`streamingPoolMb`) has the detail of the textures that are near, as the texture streaming of game engines. The vertex
+  shaders say which ones those are. A 16384x16384 atlas of a 512x pack takes 5 MB and the pool instead of 341 MB.
+- `entityMipmaps` (off, experimental): the textures of mobs, armor and other entities get mipmaps, and `textureFiltering`
+  and `anisotropicFiltering` filter them too.
 - `arrangeAtlases` (on by default): sprites of one size and similar colours are placed next to each other in their atlas.
   See Fixed.
 - `maxTextureResolution` (off): textures of blocks and items larger than this are made smaller as they load, with the filter of
@@ -25,11 +30,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - `fitToBudget` (off): the largest textures of blocks and items are made smaller until their atlas fits the VRAM budget, as
   the streaming pool of an engine does. Where an atlas would be larger than the GPU allows, that is done anyway: the game
   would have crashed.
-- `textureView` (off, experimental): colours the blocks by the mip level each pixel is read from, or by the samples that
-  anisotropic filtering takes, as the view modes of game engines. F3 says how textures are filtered.
+- `textureView` (off, experimental): colours the blocks by the mip level each pixel is read from, by the samples that
+  anisotropic filtering takes, or by what is still being streamed, as the view modes of game engines. F3 says how textures are filtered.
 - `smoothAnimations` (off, experimental): with `animationsInShader`, blends the frames of every animation, not only of
   those whose texture asks for it.
-- The settings screen has a section for mipmaps and filtering, and Best Looks uses them.
+- The settings screen has sections for mipmaps and for filtering, and Best Looks uses them.
 - `-PselftestSettings` runs the self-test with any settings, and `-PselftestPack` with a resource pack.
 
 ### Changed
@@ -38,6 +43,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   piece per frame before OpenGL 4.4. The render thread no longer copies all of it at once.
 - `everythingOnGpu` uses the disk cache: the blocks are read back in small pieces once they are in use, and the next start
   with the same textures encodes no atlas again. Blocks the CPU encoded earlier serve too.
+- `compressLooseTextures` compresses the mip levels of a texture that has some.
 - The tables the rewritten shaders read are updated without touching the game's texture units where the driver has direct
   state access.
 - A 4x4 block without a visible texel keeps its mean colour instead of turning black, so that a filter that reaches into it

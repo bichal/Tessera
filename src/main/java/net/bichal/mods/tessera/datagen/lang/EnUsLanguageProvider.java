@@ -26,8 +26,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
         addConfigCategory("animations", "Animations", "How animated textures move once they are compressed, and the memory it takes.", "Animation Settings");
         addConfigCategory("mipmaps", "Mipmaps", "The smaller versions of textures that are drawn from afar.", "Mipmap Settings");
         addConfigCategory("filtering", "Texture Filtering", "How the shaders read the textures of blocks.", "Texture Filtering Settings");
-        add("tessera.configuration.quality", "Mipmaps and Filtering");
-        add("tessera.configuration.quality.tooltip", "How textures look from afar, at a slant and up close.");
+        add("tessera.configuration.quality", "Mipmaps");
+        add("tessera.configuration.quality.tooltip", "The smaller versions of textures that are drawn from afar.");
         add("tessera.configuration.cacheAndDebug", "Cache and F3");
         add("tessera.configuration.cacheAndDebug.tooltip", "Where compressed textures are kept on disk, and what the F3 screen shows.");
         addConfigCategory("vramBudget", "VRAM Budget", "How much VRAM Tessera may use for compressed atlases and the animation frame bank.", "VRAM Budget Settings");
@@ -131,6 +131,19 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.textureView.samples", "Samples");
         add("tessera.configuration.textureView.samples.tooltip", "Samples: colours each pixel by how many samples anisotropic filtering takes for it, from blue for 2 to red for 16.");
 
+        addConfigOption("entityMipmaps", "Mipmaps for Mobs (Experimental)",
+                "EXPERIMENTAL: gives the textures of mobs, armor and other entities mipmaps, which the game does not, and filters them as Texture Filtering and Anisotropic Filtering say. They no longer flicker from afar. Off while a shader pack is in use.");
+        addConfigOption("mipStreaming", "Mipmap Streaming (Experimental)",
+                "EXPERIMENTAL: keeps the full detail of block textures in video memory only while they are near, as game engines do, and reads it from a file as you come closer. For packs of 256x and up; smaller ones are left alone. Animated textures keep less detail. Needs mipmaps. Off while a shader pack is in use.");
+        addConfigOption("streamingPoolMb", "Streaming Pool",
+                "Video memory for the detail of what is near. If the detail of everything around you does not fit, some of it stays blurred.");
+        add("tessera.configuration.textureView.streaming", "Streaming");
+        add("tessera.configuration.textureView.streaming.tooltip", "Streaming: where a pixel needs more detail than the atlas has, green when Mipmap Streaming has it, red until it arrives.");
+        add("tessera.configuration.filtering", "Texture Filtering");
+        add("tessera.configuration.filtering.tooltip", "How the shaders read the textures of blocks, and of mobs with their mipmaps.");
+        add("tessera.configuration.note.notOnGpu", "Not with Everything on the GPU: the detail is written to a file.");
+        add("tessera.configuration.note.needsStreaming", "Mipmap Streaming is off.");
+
         // VRAM Budget Options
         addConfigOption("vramBudgetTargetMb", "VRAM Budget",
                 "VRAM Tessera may use for compressed atlases and the animation frame bank. The frame bank only grows within it; an atlas over it is still compressed (vanilla would take more), with a warning in the log. Ignored while Automatic Budget is on and the GPU reports its VRAM.");
@@ -164,7 +177,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.preset.gpu", "All GPU (Very Experimental)");
         add("tessera.configuration.preset.gpu.tooltip", "The GPU encodes everything, entity textures too, and the shaders play the animations: the least work for the CPU there is. Needs a restart.");
         add("tessera.configuration.preset.memory", "Least Memory (Experimental)");
-        add("tessera.configuration.preset.memory.tooltip", "Also compresses entity textures and the GUI, and trims atlases. Another mod may not expect it. It leaves out Free Sprite Images, which is more likely to upset one.");
+        add("tessera.configuration.preset.memory.tooltip", "Also compresses entity textures and the GUI, trims atlases, and keeps the detail of high-resolution packs only for what is near. Another mod may not expect it. It leaves out Free Sprite Images, which is more likely to upset one.");
         add("tessera.configuration.preset.custom", "Custom");
         add("tessera.configuration.preset.custom.tooltip", "Your own mix. Click to go to Balanced.");
         add("tessera.configuration.compression.on", "Compression");

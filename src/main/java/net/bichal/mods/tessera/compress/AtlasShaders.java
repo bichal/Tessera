@@ -10,6 +10,7 @@ import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL33;
+import org.lwjgl.opengl.GL42;
 import org.lwjgl.opengl.GL45;
 import org.lwjgl.opengl.GLCapabilities;
 import org.slf4j.Logger;
@@ -26,11 +27,17 @@ public final class AtlasShaders {
 
     /** Units of ours, the last ones there are: the game uses the first twelve at most. */
     private static final int UNITS = 4;
+    /** With those of {@link AtlasStreaming}. */
+    private static final int STREAMING_UNITS = 6;
+    /** For the buffer its vertex shaders write to: OpenGL has eight at least, and the game uses none. */
+    static final int IMAGE_UNIT = 7;
 
     private static volatile int firstUnit;
     private static volatile boolean unitsKnown;
     private static boolean directAccess;
     private static boolean rewritten;
+    private static volatile boolean streaming;
+    private static boolean verticesRewritten;
 
     /** The atlas a thread is laying out, for {@link #stitchedAtlas}. */
     private static final ThreadLocal<String> STITCHING = new ThreadLocal<>();
@@ -40,13 +47,42 @@ public final class AtlasShaders {
 
     // ---- the shaders ----
 
-    /** A fragment shader about to be compiled; returns the source to compile. Render thread. */
+    /** A shader about to be compiled; returns the source to compile. Render thread. */
     public static String rewrite(String source) {
+        if (source.contains("gl_Position")) {
+            Config.inUse();
+            FilterShaders.Mode mode = TextureFiltering.mode();
+            return mode == null || !mode.streamed() ? source : rewriteVertices(source);
+        }
         if (!source.contains("sampler2D")) {
             return source;
         }
         Config.inUse();
         return rewrite(source, TextureFiltering.mode());
+    }
+
+    /** A vertex shader, for a streamed atlas. */
+    public static String rewriteVertices(String source) {
+        if (!supported() || !streaming) {
+            return source;
+        }
+        String patched = AnimationShaders.patchVertices(source, setup(false, null), IMAGE_UNIT);
+        verticesRewritten |= patched != null;
+        return patched == null ? source : patched;
+    }
+
+    /** Whether the shaders can draw an atlas that begins at a lower mip level, and say what is near. */
+    static boolean streams() {
+        return streaming && rewritten && verticesRewritten;
+    }
+
+    /** What the driver has said it cannot, once it was asked. Any thread. */
+    static boolean cannotStream() {
+        return unitsKnown && !streaming;
+    }
+
+    private static AnimationShaders.Setup setup(boolean animations, FilterShaders.Mode filter) {
+        return new AnimationShaders.Setup(animations ? mapUnit() : -1, framesUnit(), filter, spritesUnit(), atlasUnit(), detailUnit(), poolUnit());
     }
 
     /** With this filter, whatever the settings say; null for none (self-test). */
@@ -59,13 +95,28 @@ public final class AtlasShaders {
         return rewrite(source, new FilterShaders.Mode(filter, anisotropy, bias, view));
     }
 
+    /** For a streamed atlas (self-test). */
+    public static String rewriteStreamed(String source, net.bichal.mods.tessera.config.TextureFilter filter, int anisotropy, TextureView view) {
+        return rewrite(source, new FilterShaders.Mode(filter, anisotropy, 0.0F, view, true, false, true));
+    }
+
+    /** For the textures of entities alone (self-test). */
+    public static String rewriteForEntities(String source, net.bichal.mods.tessera.config.TextureFilter filter, int anisotropy) {
+        return rewrite(source, new FilterShaders.Mode(filter, anisotropy, 0.0F, TextureView.OFF, false, true, false));
+    }
+
     private static String rewrite(String source, FilterShaders.Mode filter) {
         boolean animations = ShaderAnimations.enabled();
         if (!animations && filter == null || !supported()) {
             return source;
         }
-        String patched = AnimationShaders.patch(source,
-                new AnimationShaders.Setup(animations ? mapUnit() : -1, framesUnit(), filter, spritesUnit(), atlasUnit()));
+        if (filter != null) {
+            filter = filter.where(streaming, EntityMipmaps.supported());
+        }
+        if (!animations && filter == null) {
+            return source;
+        }
+        String patched = AnimationShaders.patch(source, setup(animations, filter));
         if (patched == null) {
             return source;
         }
@@ -109,7 +160,9 @@ public final class AtlasShaders {
             int units = GL11.glGetInteger(GL20.GL_MAX_TEXTURE_IMAGE_UNITS);
             if ((caps.OpenGL42 || caps.GL_ARB_shading_language_420pack) && caps.OpenGL33 && units >= 12 + UNITS) {
                 directAccess = caps.OpenGL45 || caps.GL_ARB_direct_state_access;
-                firstUnit = Math.min(units, 32) - UNITS;
+                streaming = (caps.OpenGL42 || caps.GL_ARB_shader_image_load_store) && units >= 12 + STREAMING_UNITS
+                        && GL11.glGetInteger(GL42.GL_MAX_VERTEX_IMAGE_UNIFORMS) > 0 && TesseraCompat.canHideLevels();
+                firstUnit = Math.min(units, 32) - (streaming ? STREAMING_UNITS : UNITS);
                 ShaderAnimations.bindEmpty();
                 TextureFiltering.bindEmpty();
             } else {
@@ -157,7 +210,7 @@ public final class AtlasShaders {
 
     // ---- the atlas ----
 
-    static boolean isBlocks(String atlas) {
+    public static boolean isBlocks(String atlas) {
         return atlas.endsWith("textures/atlas/blocks.png");
     }
 
@@ -191,6 +244,7 @@ public final class AtlasShaders {
     /** Once per client tick: with a shader pack turned on or off, the atlas has to be laid out again. */
     public static void tick() {
         TextureFiltering.tick();
+        AtlasStreaming.tick();
         if (++ticks % 20 != 0 || !ShaderAnimations.enabled() && TextureFiltering.mode() == null) {
             return;
         }
@@ -239,10 +293,19 @@ public final class AtlasShaders {
     // ---- texture units ----
 
     static int mapUnit() {
-        return firstUnit + 2;
+        return framesUnit() - 1;
     }
 
     static int framesUnit() {
+        return firstUnit + (streaming ? STREAMING_UNITS : UNITS) - 1;
+    }
+
+    /** These two only when it {@link #streams}. */
+    static int detailUnit() {
+        return firstUnit + 2;
+    }
+
+    static int poolUnit() {
         return firstUnit + 3;
     }
 
@@ -274,6 +337,12 @@ public final class AtlasShaders {
             upload.run();
         });
         GL33.glBindSampler(unit, 0);
+    }
+
+    /** Does something with a texture of ours in its unit, with the game's unpack state out of the way. */
+    static void write(int texture, int unit, Runnable upload) {
+        TesseraCompat.resetUnpackState();
+        in(unit, texture, upload);
     }
 
     /** Overwrites a whole table of floats, four to a texel, and leaves it in the unit it is for. */

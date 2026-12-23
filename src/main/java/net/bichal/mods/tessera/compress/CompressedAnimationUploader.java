@@ -541,6 +541,9 @@ public final class CompressedAnimationUploader {
      */
     private static void uploadBlocks(AtlasState state, int level, int x, int y, int w, int h, int glFormat,
                                      ByteBuffer blocks) {
+        if (level < AtlasStreaming.firstLevel(state.glId())) {
+            return; // not there: streaming is for what does not move
+        }
         if (TesseraSelfTest.ENABLED) {
             EncodeStats.uploads++;
         }
@@ -1000,6 +1003,9 @@ public final class CompressedAnimationUploader {
             resetUnpackOnce();
             int glFormat = state.target().glFormat();
             for (DeepUpload upload : uploads) {
+                if (upload.level() < AtlasStreaming.firstLevel(state.glId())) {
+                    continue;
+                }
                 // Not through the frame bank: these bands change with every send.
                 if (TesseraSelfTest.ENABLED) {
                     EncodeStats.uploads++;

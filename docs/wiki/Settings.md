@@ -16,6 +16,8 @@ after editing it):
 | `arrangeAtlases` | `true` | Places textures of similar colours next to each other in their atlas, so that far away ones keep their colour. See [How it works](How-it-works.md). Off leaves the game's order, by name |
 | `compressGuiAtlas` | `false` | **Experimental.** Also compresses the GUI's atlas. Its transparent texels stay exactly empty, as the crosshair needs. Not with ASTC |
 | `compressLooseTextures` | `false` | **Experimental.** Also compresses the textures of entities and the title screen's panorama, from 128x128 up, some seconds after they load, to a quarter of their VRAM. Textures a mod writes to are left alone, and so is any that would not look the same (see [How it works](How-it-works.md)) |
+| `mipStreaming` | `false` | **Experimental.** Keeps the full detail of block textures in VRAM only while they are near. See [Mipmap streaming](How-it-works.md#mipmap-streaming). For packs of 256x and up: it does nothing when all of the detail would fit in the pool. Needs the native library, mipmaps, and the same as `textureFiltering`; not with `everythingOnGpu`, nor on Minecraft 1.21.5 |
+| `streamingPoolMb` | `64` | VRAM for the detail of what is near, `8` to `4096` |
 | `releaseSpriteMipmaps` | `true` | Frees the mip levels the game keeps in RAM for every sprite after uploading its atlas. Animated sprites keep theirs, unless the shaders play them |
 | `releaseSpriteImages` | `false` | Frees the sprites' full-size images too, but for those of items, which item models are made from. Some mods read them after loading, and crash or misbehave without them |
 | `trimAtlases` | `false` | **Experimental.** Cuts the empty part off atlases, whose size is then no power of two |
@@ -28,10 +30,11 @@ after editing it):
 | `preserveCutoutCoverage` | `true` | With a `mipmapFilter` other than `game`: draws as much of leaves, grass and other cutout textures from afar as from close by |
 | `maxTextureResolution` | `0` | Halves the textures of blocks and items larger than this as they load, as long as that costs no mipmaps; `0` leaves them. A power of two, `16` at least |
 | `evenTextureSizes` | `true` | Enlarges textures of an odd size, such as 17x17, by a whole factor, so that the atlas keeps its mipmaps: the game gives it no more than its worst texture allows |
+| `entityMipmaps` | `false` | **Experimental.** Gives the textures of mobs, armor and other entities mipmaps, which the game does not, and filters them as `textureFiltering` and `anisotropicFiltering` say. See [Entities](How-it-works.md#entities). Needs the same as `textureFiltering`, and OpenGL 4.3 or `ARB_texture_query_levels`. Not on Minecraft 1.21.4 with Fabric |
 | `textureFiltering` | `game` | **Experimental.** How the shaders read the block atlas: `game`, `smooth`, `rgss`, `bilinear` or `bicubic`. See [Texture filtering](How-it-works.md#texture-filtering). Needs OpenGL 4.2 or its extension; not on macOS, nor from Minecraft 26.3 on. Off while a shader pack is in use, and with Nvidium or Embeddium installed |
 | `anisotropicFiltering` | `0` | **Experimental.** Up to this many samples along the direction a texture is seen at a slant in, `2` to `16`. Needs the same as `textureFiltering` |
 | `mipmapBias` | `0` | **Experimental.** Tenths of a mip level, `-20` to `20`. Negative is sharper from afar, and shimmers more. Needs the same as `textureFiltering` |
-| `textureView` | `off` | **Experimental.** Colours the blocks by the mip level each pixel is read from (`mipmaps`: as it is, green, yellow, orange, red), or by the samples `anisotropicFiltering` takes (`samples`: from blue for 2 to red for 16). Needs the same as `textureFiltering` |
+| `textureView` | `off` | **Experimental.** Colours the blocks by the mip level each pixel is read from (`mipmaps`: as it is, green, yellow, orange, red), or by the samples `anisotropicFiltering` takes (`samples`: from blue for 2 to red for 16), or by whether `mipStreaming` has the detail a pixel asks for (`streaming`: green, or red until it arrives). Needs the same as `textureFiltering` |
 | `asyncUpload` | `true` | Brings atlases to the GPU through a buffer that a background thread writes, instead of the game waiting for the copy. Takes the size of the atlas in memory once more for some frames |
 | `vramBudgetTargetMb` | `2048` | VRAM Tessera may use. Going over it logs a warning and stops the frames kept in VRAM from growing; atlases are compressed all the same, as that always takes less than vanilla |
 | `vramBudgetAuto` | `false` | Takes the budget from the GPU instead: three quarters of its VRAM (NVIDIA) or of the free VRAM at startup (AMD). Where the driver does not say, `vramBudgetTargetMb` counts |
@@ -59,10 +62,11 @@ The defaults are the balanced choice. These trade something for more:
 | `textureFiltering = rgss` | The least shimmer of all | Four samples per pixel |
 | `textureFiltering = bilinear` or `bicubic` | Texels blend into each other: for packs of 64x and up | One sample per pixel; `bicubic` takes 16 up close |
 | `anisotropicFiltering = 8` | Floors and walls that lead away stay sharp instead of blurring | Up to 8 samples, only for the pixels that need them |
+| `entityMipmaps = true` | Mobs, armor and other entities no longer flicker from afar | A third more VRAM for their textures at most, and some lookups per pixel |
 | `smoothAnimations = true` | Water, lava, fire and the like move without steps | One sample more per animated pixel |
 
-All of them go together with everything else, animations in the shader included. The preset Best Looks has the first two
-and the fifth.
+All of them go together with everything else, animations in the shader included. The preset Best Looks has the first two,
+`anisotropicFiltering` and `entityMipmaps`.
 
 ### Less memory still
 
@@ -72,6 +76,7 @@ changes.
 | Change | What it saves | What can go wrong |
 |---|---|---|
 | `maxTextureResolution = 128` (or what you like) | Everything a high-resolution pack takes, VRAM, RAM and loading time: a 512x pack at 128 is a sixteenth | Nothing but the detail. Textures are made smaller with the filter of `mipmapFilter`, Kaiser by default |
+| `mipStreaming = true` | VRAM, with a pack of 256x or more: the 341 MB of a 16384x16384 block atlas become 5 for a 512x pack, and those of `streamingPoolMb` | Detail takes some frames to arrive after a quick turn, and animated textures keep less of it. A mod that draws blocks with shaders of its own only shows the lower levels |
 | `compressLooseTextures = true` | VRAM: 18 MB of the panorama's 24 in vanilla, and three quarters of what large entity textures take: hundreds of MB with a high-resolution pack | A mod that writes into an entity texture it did not create would fail to |
 | `trimAtlases = true` | VRAM: up to half of an atlas. A 128x pack's block atlas goes from 8192x4096 to 4544x4096 | A mod or shader pack that takes the atlas's size for a power of two would misplace its textures |
 | `everythingOnGpu = true` | CPU time and RAM while textures load and while animations play: nothing is assembled or encoded by the CPU | A weak GPU may drop frames while new textures load |

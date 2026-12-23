@@ -90,6 +90,61 @@ public final class TesseraCompat {
         return result;
     }
 
+    //? <1.21.10 {
+    /** What a texture was read from, as text; empty when it does not say. Its field moved to a class above in 1.21.4. */
+    public static String locationOf(net.minecraft.client.renderer.texture.SimpleTexture texture) {
+        for (Class<?> type = texture.getClass(); type != AbstractTexture.class && type != Object.class; type = type.getSuperclass()) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (field.getType() == net.minecraft.resources.ResourceLocation.class && !java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                    try {
+                        field.setAccessible(true);
+                        return String.valueOf(field.get(texture));
+                    } catch (IllegalAccessException | RuntimeException e) {
+                        return "";
+                    }
+                }
+            }
+        }
+        return "";
+    }
+    //?}
+
+    /** Whether a texture's first mip levels can be left out: from 1.21.6 on the game sets the first level again and again. */
+    public static boolean canHideLevels() {
+        //? >=1.21.10 {
+        /*try {
+            Class.forName("com.mojang.blaze3d.textures.GpuTextureView", false, TesseraCompat.class.getClassLoader()).getDeclaredField("tessera$HIDES");
+            return true;
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return false;
+        }
+        *///?} else
+        return true;
+    }
+
+    /** The game's object for a texture's storage (1.21.5+), the one its OpenGL code sees; null before. */
+    public static Object gpuTexture(AbstractTexture texture) {
+        //? >=1.21.10 {
+        /*try {
+            Object gpu = method(AbstractTexture.class, "getTexture", "method_68004").invoke(texture);
+            for (int depth = 0; depth < 4 && method(gpu.getClass(), "glId", "method_68427") == null; depth++) {
+                gpu = method(gpu.getClass(), "getRealTexture").invoke(gpu);
+            }
+            return gpu;
+        } catch (ReflectiveOperationException | NullPointerException e) {
+            throw new IllegalStateException("Tessera: no GL texture for " + texture, e);
+        }
+        *///?} else
+        return null;
+    }
+
+    /** An atlas's width and height: worked out from its sprites' coordinates, the same on every version. */
+    public static int[] size(TextureAtlas atlas) {
+        TextureAtlasSprite sprite = textures(atlas).stream().max(java.util.Comparator.comparingInt(one -> one.contents().width())).orElseThrow();
+        return new int[]{Math.round(sprite.contents().width() / (sprite.getU1() - sprite.getU0())),
+                Math.round(sprite.contents().height() / (sprite.getV1() - sprite.getV0()))};
+    }
+
     /** OpenGL name of a texture. */
     public static int glId(AbstractTexture texture) {
         //? >=1.21.10 {

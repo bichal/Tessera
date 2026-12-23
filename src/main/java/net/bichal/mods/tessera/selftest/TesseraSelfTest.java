@@ -8,9 +8,11 @@ import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader.EncodeStats;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
 import net.bichal.mods.tessera.compress.AtlasShaders;
+import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.TextureFiltering;
 import net.bichal.mods.tessera.compress.SpriteImages;
+import net.bichal.mods.tessera.compress.EntityMipmaps;
 import net.bichal.mods.tessera.compress.LooseTextures;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
@@ -168,7 +170,9 @@ public final class TesseraSelfTest {
      * directory when each one can be photographed, then picks a preset, closes it and checks that it was saved.
      */
     private static final boolean SCREEN_PREVIEW = Boolean.getBoolean("tessera.selftest.screen");
-    private static final int SECTIONS = 6;
+    /** -Dtessera.selftest.streaming=true: the resource pack is large enough for the block atlas to be streamed. */
+    private static final boolean EXPECT_STREAMING = Boolean.getBoolean("tessera.selftest.streaming");
+    private static final int SECTIONS = 7;
     private static net.bichal.mods.tessera.client.TesseraConfigScreen settingsScreen;
 
     private static void screenPreviewTick() {
@@ -239,7 +243,7 @@ public final class TesseraSelfTest {
             lastCompressedTick = ticks;
             EncodeStats.reset();
         }
-        if (!overlayShown(mc) && Config.get(Config.COMPRESS_LOOSE_TEXTURES) && looseSources.isEmpty()) {
+        if (!overlayShown(mc) && (Config.get(Config.COMPRESS_LOOSE_TEXTURES) || Config.get(Config.ENTITY_MIPMAPS)) && looseSources.isEmpty()) {
             loadLooseTextures(mc);
         }
         boolean looseDone = !Config.get(Config.COMPRESS_LOOSE_TEXTURES) || LooseTextures.idle();
@@ -386,6 +390,14 @@ public final class TesseraSelfTest {
         }
         if (Config.get(Config.COMPRESS_LOOSE_TEXTURES)) {
             ok &= checkLooseTextures(out);
+        }
+        if (EntityMipmaps.wanted()) {
+            ok &= EntityCheck.run(out);
+        }
+        if (Config.get(Config.MIP_STREAMING) && EXPECT_STREAMING && Minecraft.getInstance().options.mipmapLevels().get() > 0
+                && !AtlasStreaming.active()) {
+            out.add("the block atlas should be streamed, and is NOT");
+            ok = false;
         }
         if (Config.get(Config.ANIMATIONS_IN_SHADER) && AtlasShaders.possibleHere() && !ModCompat.isKerriaLoaded()
                 && !AtlasShaders.shaderPackInUse() && !shaderAnimationsChecked) {
@@ -584,6 +596,13 @@ public final class TesseraSelfTest {
     private static boolean checkAtlas(String name, TextureAtlas atlas, CompressionPipeline.Target expectedFormat,
                                       List<String> out) {
         int glId = TesseraCompat.glId(atlas);
+        if (isBlocks(name) && AtlasStreaming.active()) {
+            // Not all of it is in its texture: what the other checks read.
+            animatedChanged++;
+            shaderAnimationsChecked = ShaderAnimations.plays(atlas);
+            int[] size = TesseraCompat.size(atlas);
+            return StreamingCheck.run(name, atlas, glId, size[0], size[1], out);
+        }
         TesseraCompat.bindTexture(glId);
         int width = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
         int height = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
@@ -637,7 +656,7 @@ public final class TesseraSelfTest {
                 ok &= checkHiddenTexels(name, atlas, pixels, width, out);
             }
             ok &= checkMipLevels(name, atlas, out);
-            if (isBlocks(name) && TextureFiltering.blends(name)) {
+            if (isBlocks(name) && TextureFiltering.blends(name) && !TextureFiltering.tooFine()) {
                 boolean active = TextureFiltering.active();
                 if (!active) {
                     out.add("  the block atlas should be filtered, but the shaders have no map of it");

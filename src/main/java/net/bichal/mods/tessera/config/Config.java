@@ -39,6 +39,9 @@ public final class Config {
     public static final Setting<Boolean> FIT_TO_BUDGET;
     public static final Setting<Boolean> ASYNC_UPLOAD;
     public static final Setting<TextureView> TEXTURE_VIEW;
+    public static final Setting<Boolean> MIP_STREAMING;
+    public static final Setting<Boolean> ENTITY_MIPMAPS;
+    public static final Setting<Integer> STREAMING_POOL_MB;
     public static final Setting<Boolean> SHOW_EXTENDED_DEBUG_BREAKDOWN;
 
     //? if fabric {
@@ -102,7 +105,13 @@ public final class Config {
         ASYNC_UPLOAD = FabricConfig.bool("memory.asyncUpload", true,
                 "Brings compressed atlases to the GPU through a buffer that a background thread writes (OpenGL 4.4), or a piece per frame, instead of copying all of one at once while the game waits. Takes the size of the atlas in memory once more for some frames.");
         TEXTURE_VIEW = FabricConfig.choice("debug.textureView", TextureView.OFF,
-                "EXPERIMENTAL. Shows what the shaders do with the block atlas, as the view modes of game engines: mipmaps colours each pixel by the mip level it is read from (as it is, green, yellow, orange, red), samples by how many samples anisotropicFiltering takes (red for 16). Needs the same as textureFiltering.");
+                "EXPERIMENTAL. Shows what the shaders do with the block atlas, as the view modes of game engines: mipmaps colours each pixel by the mip level it is read from (as it is, green, yellow, orange, red), samples by how many samples anisotropicFiltering takes (red for 16), streaming by whether mipStreaming has the detail that is asked for (green, or red until it arrives). Needs the same as textureFiltering.");
+        MIP_STREAMING = FabricConfig.bool("memory.mipStreaming", false,
+                "EXPERIMENTAL. Keeps the full detail of block textures in VRAM only while they are near, as the texture streaming of game engines: the block atlas starts at a lower mip level, and a pool of a fixed size has the rest of what can be seen up close, read from a file as it is needed. For packs of 256x and up; smaller ones are left alone. Animated textures keep the lower level. Needs mipmaps, OpenGL 4.2, and what textureFiltering needs. Not with everythingOnGpu.");
+        ENTITY_MIPMAPS = FabricConfig.bool("mipmaps.entityMipmaps", false,
+                "EXPERIMENTAL. Gives the textures of mobs, armor and other entities mipmaps, which the game does not, and filters them as textureFiltering and anisotropicFiltering say: they no longer flicker from afar. Needs what textureFiltering needs.");
+        STREAMING_POOL_MB = FabricConfig.integer("memory.streamingPoolMb", 64, 8, 4096,
+                "VRAM in megabytes for the detail of what is near, with mipStreaming.");
         SHOW_EXTENDED_DEBUG_BREAKDOWN = FabricConfig.bool("debug.showExtendedDebugBreakdown", false,
                 "Displays the expanded breakdown by atlas and by bucket on the F3 Debug Screen.");
         FabricConfig.complete();
@@ -240,6 +249,24 @@ public final class Config {
                 .translation("tessera.configuration.asyncUpload")
                 .define("asyncUpload", true));
 
+        MIP_STREAMING = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Keeps the full detail of block textures in VRAM only while they are near, as the",
+                        "texture streaming of game engines: the block atlas starts at a lower mip level, and a pool of a",
+                        "fixed size has the rest of what can be seen up close, read from a file as it is needed. For packs of",
+                        "256x and up; smaller ones are left alone. Animated textures keep the lower level. Needs mipmaps,",
+                        "OpenGL 4.2, and what textureFiltering needs. Not with everythingOnGpu."
+                )
+                .translation("tessera.configuration.mipStreaming")
+                .define("mipStreaming", false));
+
+        STREAMING_POOL_MB = wrap(builder
+                .comment(
+                        "VRAM in megabytes for the detail of what is near, with mipStreaming."
+                )
+                .translation("tessera.configuration.streamingPoolMb")
+                .defineInRange("streamingPoolMb", 64, 8, 4096));
+
         builder.pop();
 
         builder.push("animations");
@@ -334,6 +361,15 @@ public final class Config {
                 .translation("tessera.configuration.evenTextureSizes")
                 .define("evenTextureSizes", true));
 
+        ENTITY_MIPMAPS = wrap(builder
+                .comment(
+                        "EXPERIMENTAL. Gives the textures of mobs, armor and other entities mipmaps, which the game does not,",
+                        "and filters them as textureFiltering and anisotropicFiltering say: they no longer flicker from afar.",
+                        "Needs what textureFiltering needs."
+                )
+                .translation("tessera.configuration.entityMipmaps")
+                .define("entityMipmaps", false));
+
         builder.pop();
 
         builder.push("filtering");
@@ -421,7 +457,8 @@ public final class Config {
                 .comment(
                         "EXPERIMENTAL. Shows what the shaders do with the block atlas, as the view modes of game engines:",
                         "mipmaps colours each pixel by the mip level it is read from (as it is, green, yellow, orange, red),",
-                        "samples by how many samples anisotropicFiltering takes (red for 16). Needs the same as",
+                        "samples by how many samples anisotropicFiltering takes (red for 16), streaming by whether",
+                        "mipStreaming has the detail that is asked for (green, or red until it arrives). Needs the same as",
                         "textureFiltering."
                 )
                 .translation("tessera.configuration.textureView")
@@ -450,7 +487,7 @@ public final class Config {
                                           boolean mipmapCoverage, int maxTextureResolution, TextureFilter textureFiltering,
                                           int anisotropicFiltering, int mipmapBias, boolean smoothAnimations,
                                           boolean arrangeAtlases, boolean evenTextureSizes, boolean fitToBudget,
-                                          TextureView textureView) {
+                                          TextureView textureView, boolean mipStreaming, int streamingPoolMb, boolean entityMipmaps) {
         public static ReloadSensitiveSnapshot capture() {
             return new ReloadSensitiveSnapshot(get(CACHE_DIRECTORY), get(COMPRESSION_QUALITY),
                     get(DISABLE_NATIVE_COMPRESSION), get(COMPRESS_ANIMATED_ATLASES), get(GPU_COMPRESSION),
@@ -461,7 +498,8 @@ public final class Config {
                     get(VRAM_BUDGET_TARGET_MB), get(VRAM_BUDGET_AUTO), get(MIPMAP_FILTER), get(MIPMAP_SHARPNESS),
                     get(MIPMAP_COVERAGE), get(MAX_TEXTURE_RESOLUTION), get(TEXTURE_FILTERING), get(ANISOTROPIC_FILTERING),
                     get(MIPMAP_BIAS), get(SMOOTH_ANIMATIONS), get(ARRANGE_ATLASES),
-                    get(EVEN_TEXTURE_SIZES), get(FIT_TO_BUDGET), get(TEXTURE_VIEW));
+                    get(EVEN_TEXTURE_SIZES), get(FIT_TO_BUDGET), get(TEXTURE_VIEW), get(MIP_STREAMING), get(STREAMING_POOL_MB),
+                    get(ENTITY_MIPMAPS));
         }
     }
 

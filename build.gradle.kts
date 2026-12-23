@@ -33,6 +33,8 @@ val selftestWorldCommands = findProperty("selftestWorld") as String?
 val selftestSettings = findProperty("selftestSettings") as String?
 // -PselftestPack=<zip> turns that resource pack on in the run.
 val selftestPack = findProperty("selftestPack") as String?
+// -PselftestStreaming=true: with that pack the block atlas has to be streamed (mipStreaming).
+val selftestStreaming = (findProperty("selftestStreaming") as String?) == "true"
 val selftestDir = rootProject.file("versions/${modProps.currentVersion}/run-selftest")
 
 pluginManager.withPlugin("net.neoforged.moddev") { configure<NeoForgeExtension> {
@@ -61,6 +63,7 @@ pluginManager.withPlugin("net.neoforged.moddev") { configure<NeoForgeExtension> 
             if ((findProperty("selftestScreen") as String?) == "true") systemProperty("tessera.selftest.screen", "true")
             systemProperty("tessera.selftest.version", modProps.currentVersion)
             if (selftestFormats != null) systemProperty("tessera.formats", selftestFormats)
+            if (selftestStreaming) systemProperty("tessera.selftest.streaming", "true")
             if (selftestCompat) systemProperty("tessera.compatMode", "true")
             if (selftestDump != null) systemProperty("tessera.selftest.dump", selftestDump)
             jvmArgument("-Xmx2G")
@@ -114,6 +117,7 @@ if (modProps.isFabric) {
                 if (selftestWorldCommands != null) jvmArguments.add("-Dtessera.selftest.world=$selftestWorldCommands")
                 if ((findProperty("selftestScreen") as String?) == "true") jvmArguments.add("-Dtessera.selftest.screen=true")
                 if (selftestFormats != null) jvmArguments.add("-Dtessera.formats=$selftestFormats")
+                if (selftestStreaming) jvmArguments.add("-Dtessera.selftest.streaming=true")
                 if (selftestCompat) jvmArguments.add("-Dtessera.compatMode=true")
                 if (selftestDump != null) jvmArguments.add("-Dtessera.selftest.dump=$selftestDump")
                 if (selftestMods != null) jvmArguments.add("-Dfabric.addMods=$selftestMods")
@@ -136,6 +140,7 @@ if (modProps.isFabric) {
         runDir.set(rootProject.file("versions/${modProps.currentVersion}/run-selftest-prod"))
         jvmArgs.addAll("-Dtessera.selftest=true", "-Dtessera.selftest.version=${modProps.currentVersion}", "-Xmx2G")
         if (selftestFormats != null) jvmArgs.add("-Dtessera.formats=$selftestFormats")
+        if (selftestStreaming) jvmArgs.add("-Dtessera.selftest.streaming=true")
         if (selftestCompat) jvmArgs.add("-Dtessera.compatMode=true")
         if (selftestWorldCommands != null) jvmArgs.add("-Dtessera.selftest.world=$selftestWorldCommands")
     }

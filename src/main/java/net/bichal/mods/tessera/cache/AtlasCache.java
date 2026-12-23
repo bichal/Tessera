@@ -44,7 +44,7 @@ public final class AtlasCache {
             return false;
         }
         try (java.util.stream.Stream<Path> files = Files.list(cacheDirectory)) {
-            return files.map(file -> file.getFileName().toString())
+            return files.filter(Files::isRegularFile).map(file -> file.getFileName().toString())
                     .anyMatch(name -> !name.contains(CHAIN_KEY) && !name.endsWith(".tmp"));
         } catch (IOException | java.io.UncheckedIOException e) {
             return false;

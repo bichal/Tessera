@@ -7,6 +7,8 @@
 	"client": [
 		"DebugScreenEntriesFabricMixin",
 		"DebugScreenFabricMixin",
+		"EntityTextureMixin",
+		"HiddenLevelsMixin",
 		"KeyboardHandlerAccessor",
 		"NativeImageAccessor",
 		"SpriteBlendMixin",

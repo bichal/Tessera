@@ -248,7 +248,7 @@ public final class ShaderAnimations {
         int current;
         boolean changed = true;
 
-        Playing(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int map, int[] frames) {
+        Playing(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int map, int[] frames, int firstLevel) {
             super(atlas, layout.strips().stream().map(strip -> strip.sprite().contents()).toList(), spritesByState);
             this.layout = layout;
             this.map = map;
@@ -260,7 +260,7 @@ public final class ShaderAnimations {
                 Timeline timeline = Config.get(Config.SMOOTH_ANIMATIONS) ? timeline(layout.strips().get(i).sprite().contents()) : null;
                 clocks[i] = timeline == null || timeline.interpolated() ? null : new Clock(timeline);
                 indices.put(layout.strips().get(i).sprite().contents(), i);
-                table.put((animations + i) * 4 + 1, layout.width()).put((animations + i) * 4 + 2, layout.height());
+                table.put((animations + i) * 4 + 1, layout.width() >> firstLevel).put((animations + i) * 4 + 2, layout.height() >> firstLevel);
             }
         }
 
@@ -342,7 +342,8 @@ public final class ShaderAnimations {
      *
      * @param spritesByState 1.21.11+: {@link TesseraCompat#animatedSprites}
      */
-    public static void register(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState) {
+    /** @param firstLevel the mip level the atlas's texture begins with: what the shaders see as its size */
+    public static void register(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int firstLevel) {
         int cell = 0;
         for (Strip strip : layout.strips()) {
             cell = AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(cell, strip.sprite().x()), strip.sprite().y()),
@@ -363,7 +364,7 @@ public final class ShaderAnimations {
             }
             int[] frames = new int[TABLES];
             GL11.glGenTextures(frames);
-            now = new Playing(atlas, layout, spritesByState, GL11.glGenTextures(), frames);
+            now = new Playing(atlas, layout, spritesByState, GL11.glGenTextures(), frames, firstLevel);
             AtlasShaders.fill(now.map, AtlasShaders.mapUnit(), () -> {
                 GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 2); // a row of an odd number of cells is not padded
                 GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R16UI, columns, rows, 0, GL30.GL_RED_INTEGER,

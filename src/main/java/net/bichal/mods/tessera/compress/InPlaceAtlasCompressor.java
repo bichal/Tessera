@@ -257,15 +257,32 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             }, TesseraCompat.backgroundExecutor());
         }
 
-        job.whenComplete((compressed, failure) -> {
-            if (failure != null) {
-                LOGGER.error("Background compression failed for {} -- keeping vanilla RGBA atlas", name, failure);
-            } else if (compressed != null && !compressed.levels().isEmpty()) {
-                // A stale chain never overwrites a newer atlas.
-                Minecraft.getInstance().execute(() -> StreamedUpload.start(compressed, Config.get(Config.ASYNC_UPLOAD), this::current,
-                        ready -> compressed(ready, plan, null)));
-            }
-        });
+        if (AtlasShaders.isBlocks(name) && AtlasStreaming.wanted() && AtlasStreaming.ready()) {
+            job.thenApplyAsync(whole -> {
+                AtlasStreaming.Prepared prepared = whole.levels().isEmpty() || !current() ? null : AtlasStreaming.prepare(whole, sprites, this::current);
+                return prepared != null ? prepared : whole;
+            }, TesseraCompat.backgroundExecutor()).whenComplete((result, failure) -> {
+                AtlasStreaming.Prepared prepared = result instanceof AtlasStreaming.Prepared split ? split : null;
+                arrived(prepared != null ? prepared.rest : (CompressedAtlas) result, prepared, failure, plan);
+            });
+            return;
+        }
+        job.whenComplete((compressed, failure) -> arrived(compressed, null, failure, plan));
+    }
+
+    /**
+     * It is encoded, and on its way to the GPU. Any thread.
+     *
+     * @param prepared what is streamed of it, or null
+     */
+    private void arrived(CompressedAtlas compressed, AtlasStreaming.Prepared prepared, Throwable failure, Plan plan) {
+        if (failure != null) {
+            LOGGER.error("Background compression failed for {} -- keeping vanilla RGBA atlas", name, failure);
+        } else if (compressed != null && !compressed.levels().isEmpty()) {
+            // A stale chain never overwrites a newer atlas.
+            Minecraft.getInstance().execute(() -> StreamedUpload.start(compressed, Config.get(Config.ASYNC_UPLOAD), this::current,
+                    ready -> compressed(ready, plan, null, prepared)));
+        }
     }
 
     // ---- once it is encoded ----
@@ -277,25 +294,36 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
 
     @Override
     public void compressed(CompressedAtlas compressed, Plan plan, GpuAnimations animations) {
+        compressed(compressed, plan, animations, null);
+    }
+
+    /** @param prepared what is streamed of it, or null */
+    private void compressed(CompressedAtlas ready, Plan plan, GpuAnimations animations, AtlasStreaming.Prepared prepared) {
+        AtlasStreaming.Prepared streamed = null;
         try {
             int glId = TesseraCompat.glId(atlas);
+            streamed = prepared != null && AtlasStreaming.start(prepared, glId, TesseraCompat.gpuTexture(atlas)) ? prepared : null;
+            CompressedAtlas compressed = prepared != null && streamed == null ? prepared.whole : ready;
             long resident = AtlasCompressionDriver.upload(glId, compressed);
             if (resident < 0) {
                 if (animations != null) {
                     animations.release();
                 }
+                if (streamed != null) {
+                    AtlasStreaming.release();
+                }
                 return;
             }
             CompressedAtlases.register(atlas, compressed.target());
             if (frames != null) {
-                ShaderAnimations.register(atlas, frames, TesseraCompat.animatedSprites(atlas));
+                ShaderAnimations.register(atlas, frames, TesseraCompat.animatedSprites(atlas), streamed == null ? 0 : streamed.first);
                 SpriteImages.uploaded(atlas); // the animated ones' are not needed any more either
             } else if (animations != null) {
                 AtlasPlayer.start(animations);
                 SpriteImages.uploaded(atlas);
             } else if (plan.animations() != null) {
                 // From now on animation frames are written as compressed blocks.
-                int uploadedLevels = Math.min(mipLevel, compressed.levels().size() - 1);
+                int uploadedLevels = Math.min(mipLevel, compressed.levels().get(compressed.levels().size() - 1).level());
                 CompressedAnimationUploader.register(atlas, glId, compressed.target(), uploadedLevels,
                         plan.alignedLevel(), compressed.retainedRgba(), plan.animations());
             }
@@ -307,6 +335,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                     atlas.location(), compressed.target().cacheFormat(), uncompressed - resident, resident));
         } catch (Throwable t) {
             LOGGER.error("Compressed upload failed for {} -- keeping vanilla RGBA atlas", name, t);
+            if (streamed != null) {
+                AtlasStreaming.release();
+            }
             if (animations != null && AtlasPlayer.of(atlas) != animations) {
                 animations.release();
             }

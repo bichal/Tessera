@@ -32,8 +32,15 @@ public final class AnimationShaders {
      * @param filter      null without filtering
      * @param spritesUnit texture unit of the map of the sprites' edges
      * @param atlasUnit   texture unit of the atlas's second binding
+     * @param detailUnit  texture unit of the table of what is in the pool, for a streamed atlas
+     * @param poolUnit    texture unit of the pool
      */
-    record Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit) {
+    record Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit, int detailUnit, int poolUnit) {
+
+        Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit) {
+            this(mapUnit, framesUnit, filter, spritesUnit, atlasUnit, -1, -1);
+        }
+
         boolean animations() {
             return mapUnit >= 0;
         }
@@ -98,18 +105,99 @@ public final class AnimationShaders {
         FilterShaders.Mode filter = setup.filter();
         if (filter != null && filter.filter() == TextureFilter.GAME && !used.isEmpty()) {
             // The game's functions smooth the edges between texels themselves.
-            filter = new FilterShaders.Mode(TextureFilter.SMOOTH, filter.anisotropy(), filter.bias(), filter.view());
+            filter = filter.with(TextureFilter.SMOOTH);
         }
         String declarations = MIX
                 + (!setup.animations() ? "" : ANIMATIONS.replace("MAP_UNIT", Integer.toString(setup.mapUnit()))
                         .replace("FRAMES_UNIT", Integer.toString(setup.framesUnit())))
-                + (filter == null ? "" : FilterShaders.declarations(filter, setup.spritesUnit(), setup.atlasUnit()))
+                + (filter == null ? "" : FilterShaders.declarations(filter, setup))
                 + assemble(TEXTURE, setup);
         int afterVersion = version.end();
         return patched.substring(0, afterVersion) + "#extension GL_ARB_shading_language_420pack : enable\n"
+                + (filter != null && filter.entities() ? "#extension GL_ARB_texture_query_levels : enable\n" : "")
                 + patched.substring(afterVersion, declared.end()) + declarations
                 + patched.substring(declared.end(), main.start()) + "\n" + wrappers + patched.substring(main.start());
     }
+
+    // ---- vertex shaders ----
+
+    /** The coordinate handed to the fragment shader: the game's, and Sodium's for blocks. */
+    private static final Pattern COORDINATE = Pattern.compile("(?m)^\\s*out\\s+vec2\\s+(texCoord0|v_TexCoord)\\s*;");
+    private static final Pattern MAIN_START = Pattern.compile("(?m)^\\s*void\\s+main\\s*\\(\\s*(void)?\\s*\\)");
+    private static final Pattern PROJECTION = Pattern.compile("\\b(ProjMat|u_ProjectionMatrix)\\b");
+
+    /**
+     * Has a vertex shader note which sprites of the atlas are near, for {@link AtlasStreaming}.
+     *
+     * @param setup     for a streamed atlas
+     * @param imageUnit image unit of the buffer it writes to
+     * @return null when it hands on no coordinate that is known
+     */
+    static String patchVertices(String source, Setup setup, int imageUnit) {
+        Matcher coordinate = COORDINATE.matcher(source);
+        Matcher version = VERSION.matcher(source);
+        Matcher main = MAIN_START.matcher(source);
+        if (!coordinate.find() || !version.find() || !main.find() || !source.contains("gl_Position") || source.contains("tessera_")) {
+            return null;
+        }
+        String name = coordinate.group(1), sampler = name.equals("texCoord0") ? "Sampler0" : "u_BlockTex";
+        boolean declared = SAMPLER.matcher(source).results().anyMatch(found -> found.group(1).equals(sampler));
+        Matcher projection = PROJECTION.matcher(source);
+        // 1.43 is a field of view of 70 degrees.
+        String focal = projection.find() ? projection.group(1) + "[1][1]" : "1.43";
+        // Sodium keeps coordinates in 15 bits, rounded: at an edge they may be of the sprite next to it. It has which way is out.
+        String inside = source.contains("_vert_tex_diffuse_coord_bias") ? name + " - _vert_tex_diffuse_coord_bias * 4.0e-5" : name;
+        return source.substring(0, version.end()) + "#extension GL_ARB_shading_language_420pack : enable\n"
+                + "#extension GL_ARB_shader_image_load_store : enable\n"
+                + source.substring(version.end(), main.start()) + (declared ? "\n" : "\nuniform sampler2D " + sampler + ";\n")
+                + VERTICES.replace("SPRITES_UNIT", Integer.toString(setup.spritesUnit())).replace("ATLAS_UNIT", Integer.toString(setup.atlasUnit()))
+                        .replace("DETAIL_UNIT", Integer.toString(setup.detailUnit())).replace("IMAGE_UNIT", Integer.toString(imageUnit))
+                + "void tessera_main()" + source.substring(main.end())
+                + "\nvoid main() {\n    tessera_main();\n    tessera_want(" + sampler + ", " + inside + ", abs(" + focal + "));\n}\n";
+    }
+
+    private static final String VERTICES = """
+            layout(binding = SPRITES_UNIT) uniform usampler2D tessera_Sprites;
+            layout(binding = ATLAS_UNIT) uniform sampler2D tessera_Atlas;
+            layout(binding = DETAIL_UNIT) uniform usampler2D tessera_Detail;
+            layout(r32ui, binding = IMAGE_UNIT) uniform uimageBuffer tessera_Wanted;
+
+            // How near a sprite is, from 1 to 256, where it needs more than the atlas has.
+            void tessera_note(ivec2 cell, uint sprite, float reach) {
+                uvec2 extent = texelFetch(tessera_Sprites, cell, 0).zw & 8191u;
+                float part = max(abs(gl_Position.w) - 1.5, 0.0) * float(max(extent.x, extent.y)) / reach;
+                if (part < 1.0) {
+                    imageAtomicMax(tessera_Wanted, int(sprite), uint(255.0 * (1.0 - part)) + 1u);
+                }
+            }
+
+            // Notes the sprite at uv when a texel of the level the atlas begins with would cover more than a pixel here. The first
+            // number says how far to look: 0 most of the time. A block may be as much closer than its corners as it is long.
+            void tessera_want(sampler2D atlas, vec2 uv, float focal) {
+                uint reach = imageLoad(tessera_Wanted, 0).r;
+                if (reach == 0u || gl_Position.w == 1.0) {
+                    return; // the GUI is flat, and small
+                }
+                ivec2 size = textureSize(atlas, 0);
+                ivec2 cells = textureSize(tessera_Detail, 0);
+                if (cells.x < 2 || size != textureSize(tessera_Atlas, 0) || cells != textureSize(tessera_Sprites, 0)) {
+                    return;
+                }
+                // Where the game leaves coordinates right on the edge of a sprite, the one it belongs to is on either side.
+                vec2 edge = 0.01 / vec2(size);
+                uint before = 0u;
+                for (int i = 0; i < 4; i++) {
+                    vec2 at = uv + edge * vec2((i & 1) == 0 ? 1.0 : -1.0, i < 2 ? 1.0 : -1.0);
+                    ivec2 cell = clamp(ivec2(at * vec2(cells)), ivec2(0), cells - 1);
+                    uint sprite = texelFetch(tessera_Detail, cell, 0).a;
+                    if (sprite != 0u && sprite != before) {
+                        before = sprite;
+                        tessera_note(cell, sprite, float(reach) * focal);
+                    }
+                }
+            }
+
+            """;
 
     /** Where the parenthesis opened at {@code open} closes, or -1. */
     private static int closing(String source, int open) {
@@ -160,7 +248,8 @@ public final class AnimationShaders {
     /** Puts in the lines that find the frame, and those that filter. */
     private static String assemble(String function, Setup setup) {
         return function.replace("FIND", setup.animations() ? "tessera_find(atlas, uv, shift, next)" : "false")
-                .replace("    FILTER\n", setup.filter() == null ? "" : FILTER);
+                .replace("    FILTER\n", setup.filter() == null || !setup.filter().blocks() ? "" : FILTER)
+                .replace("    ENTITY\n", setup.filter() == null || !setup.filter().entities() ? "" : ENTITY);
     }
 
     private static final String MIX = """
@@ -183,6 +272,13 @@ public final class AnimationShaders {
                 }
             """;
 
+    private static final String ENTITY = """
+                vec4 entity;
+                if (tessera_entity(atlas, uv, bias, entity)) {
+                    return entity;
+                }
+            """;
+
     private static final String TEXTURE = """
             vec4 tessera_texture(sampler2D atlas, vec2 uv, float bias) {
                 tessera_dx = dFdx(uv);
@@ -191,6 +287,7 @@ public final class AnimationShaders {
                 float next = 0.0;
                 bool moved = FIND;
                 FILTER
+                ENTITY
                 if (!moved) {
                     return texture(atlas, uv, bias);
                 }

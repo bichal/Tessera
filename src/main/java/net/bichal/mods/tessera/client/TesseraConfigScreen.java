@@ -115,6 +115,14 @@ public final class TesseraConfigScreen extends Screen {
     private final BoolOption fitToBudget = new BoolOption("fitToBudget", Config.FIT_TO_BUDGET, false, null);
     private final BoolOption asyncUpload = new BoolOption("asyncUpload", Config.ASYNC_UPLOAD, false, withCpu);
 
+    private final BoolOption entityMipmaps = new BoolOption("entityMipmaps", Config.ENTITY_MIPMAPS, false, withOwnShaders);
+    private final BoolOption mipStreaming = new BoolOption("mipStreaming", Config.MIP_STREAMING, false,
+            () -> withOwnShaders.get() != null ? withOwnShaders.get() : whileCompressing.get() != null ? whileCompressing.get()
+                    : everythingOnGpu.value && everythingOnGpu.locked() == null ? Lock.off(note("notOnGpu")) : null);
+    private final IntOption streamingPool = new IntOption("streamingPoolMb", Config.STREAMING_POOL_MB, List.of(8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096),
+            () -> mipStreaming.locked() != null ? mipStreaming.locked() : !mipStreaming.value ? Lock.off(note("needsStreaming")) : null,
+            value -> Component.literal("MB"));
+
     private final BoolOption releaseImages = new BoolOption("releaseSpriteImages", Config.RELEASE_SPRITE_IMAGES, false, null);
     private final BoolOption releaseMipmaps = new BoolOption("releaseSpriteMipmaps", Config.RELEASE_SPRITE_MIPMAPS, false,
             () -> releaseImages.value ? Lock.on(note("includedInImages")) : null);
@@ -128,10 +136,11 @@ public final class TesseraConfigScreen extends Screen {
     private final List<Section> sections = List.of(
             new Section("compression", List.of(compression, quality, highQualityOpaque, arrangeAtlases, looseTextures, compressGui)),
             new Section("animations", List.of(compressAnimated, animationsInShader, animationMemory, animationsInVram, smoothAnimations)),
-            new Section("quality", List.of(mipmapFilter, mipmapSharpness, mipmapCoverage, evenSizes, textureFiltering, anisotropy, mipmapBias)),
-            new Section("memory", List.of(maxResolution, releaseMipmaps, releaseImages, trimAtlases)),
+            new Section("quality", List.of(mipmapFilter, mipmapSharpness, mipmapCoverage, evenSizes, entityMipmaps)),
+            new Section("filtering", List.of(textureFiltering, anisotropy, mipmapBias, textureView)),
+            new Section("memory", List.of(maxResolution, mipStreaming, streamingPool, releaseMipmaps, releaseImages, trimAtlases)),
             new Section("gpu", List.of(everythingOnGpu, gpuCompression, asyncUpload, vramBudgetAuto, vramBudget, fitToBudget)),
-            new Section("cacheAndDebug", List.of(cacheDirectory, extendedDebug, textureView)));
+            new Section("cacheAndDebug", List.of(cacheDirectory, extendedDebug)));
 
     /** What each preset changes; everything else goes to its default. */
     private final Map<String, Map<Option<?>, Object>> presets = new LinkedHashMap<>();
@@ -139,9 +148,9 @@ public final class TesseraConfigScreen extends Screen {
     {
         presets.put("default", Map.of());
         presets.put("quality", Map.of(quality, 8, highQualityOpaque, true, animationMemory, 128,
-                mipmapFilter, MipFilter.KAISER, textureFiltering, TextureFilter.SMOOTH, anisotropy, 8));
+                mipmapFilter, MipFilter.KAISER, entityMipmaps, true, textureFiltering, TextureFilter.SMOOTH, anisotropy, 8));
         presets.put("gpu", Map.of(everythingOnGpu, true, animationsInShader, true, looseTextures, true));
-        presets.put("memory", Map.of(looseTextures, true, compressGui, true, trimAtlases, true, animationMemory, 8));
+        presets.put("memory", Map.of(mipStreaming, true, looseTextures, true, compressGui, true, trimAtlases, true, animationMemory, 8));
     }
 
     public TesseraConfigScreen(Screen parent) {

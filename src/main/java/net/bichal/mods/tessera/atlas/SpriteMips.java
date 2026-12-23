@@ -11,6 +11,7 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -109,7 +110,7 @@ public final class SpriteMips {
     private static volatile Chosen chosen;
 
     /** {@link #weights} for the settings; worked out once, not for every sprite. */
-    private static float[] weights() {
+    public static float[] weights() {
         MipFilter filter = Config.get(Config.MIPMAP_FILTER);
         // Only AtlasFit asks with the game's filter: Kaiser, as it is, is what it uses then.
         int sharpness = filter == MipFilter.GAME ? 0 : Config.get(Config.MIPMAP_SHARPNESS);
@@ -494,5 +495,21 @@ public final class SpriteMips {
                 }
             }
         }
+    }
+
+    /** Whether every texel is opaque or invisible. */
+    public static boolean noneBetween(IntBuffer texels) {
+        int[] row = new int[Math.min(1024, texels.remaining())];
+        while (texels.hasRemaining()) {
+            int count = Math.min(row.length, texels.remaining()), between = 0;
+            texels.get(row, 0, count);
+            for (int i = 0; i < count; i++) {
+                between |= (row[i] >>> 24) + 1 & 0xFE; // 0 only for alpha 0 and 255
+            }
+            if (between != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 }

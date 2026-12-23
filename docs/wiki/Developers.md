@@ -75,7 +75,8 @@ Any setting can be tried, as `section.key=value` with `;` between them:
 ./gradlew :1.21.1-fabric:selftest "-PselftestSettings=mipmaps.mipmapFilter=kaiser;filtering.textureFiltering=smooth"
 ```
 
-`-PselftestPack=<zip>` turns a resource pack on in the run.
+`-PselftestPack=<zip>` turns a resource pack on in the run. With a pack of 128x or more, `mipStreaming` and a small pool,
+`-PselftestStreaming=true` has the run fail if the block atlas is not streamed.
 
 ### Releases and descriptions
 

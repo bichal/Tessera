@@ -2,18 +2,21 @@ package net.bichal.mods.tessera.mixin;
 
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
+import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compress.AtlasShaders;
+import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
 import net.bichal.mods.tessera.compress.InPlaceAtlasCompressor;
 import net.bichal.mods.tessera.compress.LooseTextures;
-import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.TextureFiltering;
-import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.minecraft.client.renderer.texture.SpriteLoader;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
@@ -55,6 +58,14 @@ public abstract class TextureAtlasUploadMixin {
         CompressedAtlases.unregister(atlas);
         CompressedAnimationUploader.unregister(atlas);
         TextureFiltering.unregister(atlas);
+        if (AtlasShaders.isBlocks(atlas.location().toString())) {
+            AtlasStreaming.reloading();
+            //? <1.21.10 {
+            // The game makes the new one in the same texture, and leaves the level a streamed one began with.
+            TesseraCompat.bindTexture(TesseraCompat.glId(atlas));
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
+            //?}
+        }
         DebugOverlay.resetAtlas(atlas.location().toString());
         VramBudgetEngine.recordResident(atlas.location().toString(), -1);
         // Atlases are uploaded when resources are (re)loaded, and so is every other texture.
@@ -102,7 +113,7 @@ public abstract class TextureAtlasUploadMixin {
     }
     //?}
 
-    /** Bumped on every upload; written and compared on the render thread only. */
+    /** Bumped on every upload, on the render thread; compared there, and in the background to spare work. */
     @Unique
-    private int tessera$generation;
+    private volatile int tessera$generation;
 }

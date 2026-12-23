@@ -410,7 +410,7 @@ public final class AtlasCompressionDriver {
      * @param refused {@code compressed} is in the fallback format, after the preferred one refused the atlas
      */
     public static void storeChain(Fingerprint fingerprint, CompressedAtlas compressed, boolean refused) {
-        if (compressed == null || compressed.encoding() == null || !isFullChain(compressed)) {
+        if (compressed == null || compressed.encoding() == null || !isFullChain(compressed) || compressed.levels().get(0).level() != 0) {
             return;
         }
         Encoding encoding = compressed.encoding();
@@ -634,11 +634,11 @@ public final class AtlasCompressionDriver {
     }
 
     /**
-     * Whether the bound texture's level 0 is now block-compressed. Asked as "compressed at all"
+     * Whether that level of the bound texture is now block-compressed. Asked as "compressed at all"
      * rather than "this exact format": some drivers report BC1 without alpha as its RGBA variant.
      */
-    private static boolean levelZeroCompressed() {
-        return GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL13.GL_TEXTURE_COMPRESSED) != GL11.GL_FALSE;
+    private static boolean levelCompressed(int level) {
+        return GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, level, GL13.GL_TEXTURE_COMPRESSED) != GL11.GL_FALSE;
     }
 
     private static boolean hasDebugGroups() {
@@ -680,7 +680,7 @@ public final class AtlasCompressionDriver {
         // figure consistent with what vanilla's own uncompressed upload
         // would actually have resident for the same level count.
         long totalUncompressedBytes = 0L;
-        int lastUploadedLevel = -1;
+        int lastUploadedLevel = -1, firstLevel = compressed.levels().get(0).level();
 
         for (CompressedLevel level : compressed.levels()) {
             if (level.level() > maxAllocatedLevel) {
@@ -695,7 +695,7 @@ public final class AtlasCompressionDriver {
             // One query, on level 0 only: if the driver did not take the base level, nothing changed
             // (the texture is still vanilla's RGBA) and uploading the other levels would leave it
             // incomplete, which samples as black.
-            if (level.level() == 0 && !levelZeroCompressed()) {
+            if (level.level() == firstLevel && !levelCompressed(firstLevel)) {
                 LOGGER.warn("Atlas {}: the driver did not take {} for the base level; keeping it uncompressed.",
                         compressed.atlasLocation(), compressed.target());
                 return -1;
@@ -709,7 +709,13 @@ public final class AtlasCompressionDriver {
             return -1;
         }
 
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
+        // Those of a streamed atlas before its first one: gone, and counted as saved.
+        for (int level = 0, scale = 1 << firstLevel; level < firstLevel; level++, scale >>= 1) {
+            CompressedLevel first = compressed.levels().get(0);
+            totalUncompressedBytes += (long) first.width() * scale * first.height() * scale * 4;
+            GL11.nglTexImage2D(GL11.GL_TEXTURE_2D, level, GL11.GL_RGBA8, 0, 0, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L);
+        }
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, firstLevel);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, lastUploadedLevel);
         applyTextureFilteringState(lastUploadedLevel);
 
@@ -727,14 +733,15 @@ public final class AtlasCompressionDriver {
         return totalResidentBytes;
     }
 
-    /** Levels 0..requestedMaxLevel, in order, each with exactly the block bytes its size needs. */
+    /** Levels 0 (or, for a streamed atlas, the first it keeps) to requestedMaxLevel, in order, each with exactly the block bytes its size needs. */
     private static boolean isFullChain(CompressedAtlas compressed) {
-        if (compressed.levels().size() != compressed.requestedMaxLevel() + 1) {
+        int first = compressed.levels().isEmpty() ? 0 : compressed.levels().get(0).level();
+        if (compressed.levels().size() != compressed.requestedMaxLevel() + 1 - first) {
             return false;
         }
         for (int i = 0; i < compressed.levels().size(); i++) {
             CompressedLevel level = compressed.levels().get(i);
-            if (level.level() != i || level.bytes() != compressed.target().levelBytes(level.width(), level.height())) {
+            if (level.level() != first + i || level.bytes() != compressed.target().levelBytes(level.width(), level.height())) {
                 return false;
             }
         }

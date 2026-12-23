@@ -116,6 +116,32 @@ edge of each sprite with whatever lies next to it. `textureFiltering` and `aniso
 From 1.21.11 on the game has a Texture Filtering option of its own. Where a sprite is filtered by Tessera, that one is not
 used.
 
+### Entities
+
+The game gives the textures of mobs, armor and other entities no mipmaps, so what is far away flickers. With
+`entityMipmaps` they get some as they are loaded, made like those of blocks, down to where the head of a mob is two texels
+wide. The rewritten shaders do the filtering texel by texel, whatever the game says about the texture. After the last level
+there is one more of a single colour, by which the shaders tell such a texture from others.
+
+Skins, maps and other textures made while playing stay as they are. So do chests, beds, signs, banners and the like, which
+have atlases of their own.
+
+## Mipmap streaming
+
+A block of a 512x pack shows all of its texels only from closer than two blocks, and few blocks are that close. With
+`mipStreaming` the texture of the block atlas starts at the mip level where most sprites are 64 texels wide. The levels
+before that wait in a file, and a pool of `streamingPoolMb` has those of the sprites that are near:
+
+- Every few ticks the vertex shaders note the sprites of the vertices that are close enough to need more detail, in a
+  buffer that is read back once the GPU is through. Nothing has to know about models or other mods, and the fragment
+  shaders stay free of it: writing there would keep the GPU from skipping what is hidden.
+- What is missing is read from the file in the background, the nearest first, and at most 8 MB of it per tick go to the
+  GPU. New detail fades in. What was seen longest ago makes room.
+- The shaders of [Texture filtering](#texture-filtering) read a sprite's first levels from the pool and the others from the
+  atlas.
+
+Animated textures have no more detail than the atlas has. An atlas is left whole when all of its detail would fit in the pool.
+
 ## Animations in the shader
 
 Normally the game writes the current frame of every animated texture into the atlas, and Tessera does the same with

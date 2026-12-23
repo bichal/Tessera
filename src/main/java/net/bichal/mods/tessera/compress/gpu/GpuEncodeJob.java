@@ -43,7 +43,11 @@ public final class GpuEncodeJob {
     private final int texture;
     private final Target target;
     private final int hidden, effort;
-    private final double minPsnr;
+    private final double minPsnr, minMipPsnr;
+    /** Whether the levels after the first are judged by themselves, as they are seen. */
+    private final boolean mipsAsSeen;
+    /** How many of the results are of the first level. */
+    private int firstBands;
     private final Level[] levels;
     private final int blocks;
     private int buffer, results, bands;
@@ -61,6 +65,17 @@ public final class GpuEncodeJob {
      * @param minPsnr what the result must reach not to be {@link Verdict#POOR}
      */
     public GpuEncodeJob(int texture, int width, int height, int levels, Target target, boolean exact, int effort, double minPsnr) {
+        this(texture, width, height, levels, target, exact, effort, minPsnr, Double.NaN);
+    }
+
+    /**
+     * @param minMipPsnr what the levels after the first must reach, alpha and colours weighed by it, with nothing exact about
+     *                   them; not a number when they are like the first
+     */
+    public GpuEncodeJob(int texture, int width, int height, int levels, Target target, boolean exact, int effort, double minPsnr,
+                        double minMipPsnr) {
+        this.minMipPsnr = minMipPsnr;
+        this.mipsAsSeen = !Double.isNaN(minMipPsnr);
         this.texture = texture;
         this.target = target;
         this.hidden = exact ? GpuBlocks.HIDDEN_EXACT : GpuBlocks.HIDDEN_BLED;
@@ -132,7 +147,7 @@ public final class GpuEncodeJob {
         encode.set("uLevel", mip);
         encode.set("uSize", at.width(), at.height());
         encode.set("uFirstRow", first);
-        encode.set("uHidden", hidden);
+        encode.set("uHidden", mip > 0 && mipsAsSeen ? GpuBlocks.HIDDEN_BLED : hidden);
         encode.set("uEffort", effort);
         GpuBlocks.bindSource(0, texture, levels.length);
         GpuBlocks.drawTo(blockTarget, 0, at.across(), rows);
@@ -156,7 +171,7 @@ public final class GpuEncodeJob {
         check.set("uLevel", mip);
         check.set("uSize", at.width(), at.height());
         check.set("uFirstRow", first);
-        check.set("uExact", hidden == GpuBlocks.HIDDEN_EXACT ? 1 : 0);
+        check.set("uExact", mip > 0 && mipsAsSeen ? 2 : hidden == GpuBlocks.HIDDEN_EXACT ? 1 : 0);
         check.set("uOpaque", target == Target.BC1 ? 1 : 0);
         GpuBlocks.drawTo(errors, 0, at.across(), rows);
         GpuBlocks.drawScreen();
@@ -179,6 +194,7 @@ public final class GpuEncodeJob {
         }
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, results);
         GL11.glReadPixels(0, 0, 1, 1, GL11.GL_RGBA, GL11.GL_FLOAT, bands++ * 16L);
+        firstBands += mip == 0 ? 1 : 0;
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
     }
 
@@ -199,8 +215,14 @@ public final class GpuEncodeJob {
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, results);
         GL15.glGetBufferSubData(GL21.GL_PIXEL_PACK_BUFFER, 0L, values.array());
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
-        double error = 0, seen = 0, broken = 0, unlike = 0;
+        double error = 0, seen = 0, broken = 0, unlike = 0, mipError = 0, mipSeen = 0;
         for (int i = 0; i < bands; i++) {
+            if (mipsAsSeen && i >= firstBands) {
+                mipError += values.get(i * 4);
+                mipSeen += values.get(i * 4 + 1);
+                unlike += values.get(i * 4 + 3);
+                continue;
+            }
             error += values.get(i * 4);
             seen += values.get(i * 4 + 1);
             broken += values.get(i * 4 + 2);
@@ -208,12 +230,16 @@ public final class GpuEncodeJob {
         }
         boolean exact = hidden == GpuBlocks.HIDDEN_EXACT;
         psnr = error == 0 ? Double.POSITIVE_INFINITY : 10 * Math.log10(255.0 * 255.0 * seen * (exact ? 4 : 3) / error);
+        double mipPsnr = mipError == 0 ? Double.POSITIVE_INFINITY : 10 * Math.log10(255.0 * 255.0 * mipSeen * 4 / mipError);
         detail = String.format(java.util.Locale.ROOT, "%.1f dB over %.0f texels, %.0f changed for good, %.0f blocks wrong",
                 psnr, seen, broken, unlike);
         // Written so that anything that is no number counts as broken.
         boolean changed = broken > (exact ? 0 : seen / 2000.0);
         if (seen > 0 && !(psnr >= BROKEN_PSNR && unlike <= 2 + blocks / 1000.0 && (!changed || target == Target.BC1_ALPHA))) {
             return Verdict.BROKEN;
+        }
+        if (mipsAsSeen && mipPsnr < minMipPsnr) {
+            return mipPsnr < BROKEN_PSNR ? Verdict.BROKEN : Verdict.POOR;
         }
         // One bit of alpha is too little for a texture with more, whoever asked for it.
         return seen == 0 || psnr >= minPsnr && !changed ? Verdict.GOOD : Verdict.POOR;

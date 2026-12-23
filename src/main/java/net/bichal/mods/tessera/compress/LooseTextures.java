@@ -52,7 +52,7 @@ import java.util.function.Supplier;
  *
  * <p>These textures are drawn in every way there is, some adding their colour whatever the alpha. So every
  * channel of every texel counts here: nothing is bled, texels that are exactly 0 stay exactly 0, and a texture
- * that would come out worse than {@link #MIN_PSNR} stays as it is.
+ * that would come out worse than {@link #MIN_PSNR} stays as it is. Those with mip levels ({@link EntityMipmaps}) keep them.
  *
  * <p>Render thread only, but for the encodes.
  */
@@ -73,6 +73,8 @@ public final class LooseTextures {
     private static final int MAX_JOBS = 2;
     /** Over every channel of every texel that is not empty. */
     private static final double MIN_PSNR = 38.0;
+    /** For the mip levels after the first, which have more detail per block and are seen from afar; see {@link #closeAsSeen}. */
+    private static final double MIN_MIP_PSNR = 28.0;
 
     /** A texture {@link #sweep} found: its GL name, since when it has that one, and what became of it. */
     private static final class Seen {
@@ -314,22 +316,31 @@ public final class LooseTextures {
             if (width <= 0 || height <= 0 || (long) width * height < MIN_TEXELS) {
                 return;
             }
+            int levels = binding.levels();
+            if (levels > 1 && !EntityMipmaps.has(candidate.texture(), glId)) {
+                return; // of another mod, which may use them in any way
+            }
             if (binding.level(0, GL11.GL_TEXTURE_INTERNAL_FORMAT) == target.glFormat()) {
-                recordCompressed(candidate.seen(), target, width, height, cube ? 6 : 1); // before an atlas changed alone
+                recordCompressed(candidate.seen(), target, width, height, cube ? 6 : 1, levels); // before an atlas changed alone
             } else if (binding.isPlainRgba() && GpuPipeline.enabled()) {
                 onGpu++;
-                GpuPipeline.submit(new GpuTask(candidate, glId, cube, width, height, target));
+                GpuPipeline.submit(new GpuTask(candidate, glId, cube, width, height, levels, target));
             } else if (binding.isPlainRgba()) {
-                JOBS.add(new Job(candidate, glId, cube, width, height, target));
+                JOBS.add(new Job(candidate, glId, cube, width, height, levels, target));
             }
         } finally {
             binding.restore();
         }
     }
 
-    private static void recordCompressed(Seen seen, Target target, int width, int height, int faces) {
-        seen.residentBytes = target.levelBytes(width, height) * faces;
-        seen.savedBytes = 4L * width * height * faces - seen.residentBytes;
+    private static void recordCompressed(Seen seen, Target target, int width, int height, int faces, int levels) {
+        long plain = 0;
+        seen.residentBytes = 0;
+        for (int level = 0; level < levels; level++) {
+            seen.residentBytes += target.levelBytes(size(width, level), size(height, level)) * faces;
+            plain += 4L * size(width, level) * size(height, level) * faces;
+        }
+        seen.savedBytes = plain - seen.residentBytes;
         updateStats();
     }
 
@@ -358,14 +369,26 @@ public final class LooseTextures {
             return GL11.glGetTexLevelParameteri(face(0), level, what);
         }
 
-        /** 8 bits per channel, no mip levels, and storage that can be specified again. */
+        /** How many mip levels it has, the first included; 0 when they are not each half of the one before, or a cube map's. */
+        int levels() {
+            int levels = 1;
+            for (int width; (width = level(levels, GL11.GL_TEXTURE_WIDTH)) != 0; levels++) {
+                if (cube || width != size(level(0, GL11.GL_TEXTURE_WIDTH), levels)
+                        || level(levels, GL11.GL_TEXTURE_HEIGHT) != size(level(0, GL11.GL_TEXTURE_HEIGHT), levels)) {
+                    return 0;
+                }
+            }
+            return levels;
+        }
+
+        /** 8 bits per channel, mip levels that can be compressed as well, and storage that can be specified again. */
         boolean isPlainRgba() {
             int format = level(0, GL11.GL_TEXTURE_INTERNAL_FORMAT);
             var caps = GL.getCapabilities();
             boolean immutable = (caps.OpenGL42 || caps.GL_ARB_texture_storage) && GL11.glGetTexParameteri(
                     cube ? GL13.GL_TEXTURE_CUBE_MAP : GL11.GL_TEXTURE_2D, GL42.GL_TEXTURE_IMMUTABLE_FORMAT) != 0;
             return (format == GL11.GL_RGBA8 || format == GL11.GL_RGBA) && !immutable
-                    && level(1, GL11.GL_TEXTURE_WIDTH) == 0;
+                    && levels() > 0;
         }
 
         void restore() {
@@ -379,7 +402,7 @@ public final class LooseTextures {
     private static final class Job {
         final String name;
         private final Candidate candidate;
-        private final int glId, faces, width, height;
+        private final int glId, faces, width, height, levels;
         private final boolean cube;
         private final Target target;
         private final int startedIn = generation;
@@ -388,7 +411,7 @@ public final class LooseTextures {
         private CompletableFuture<List<ByteBuffer>> encoded;
 
         /** Asks for the pixels; the texture is bound. */
-        Job(Candidate candidate, int glId, boolean cube, int width, int height, Target target) {
+        Job(Candidate candidate, int glId, boolean cube, int width, int height, int levels, Target target) {
             this.name = String.valueOf(candidate.key());
             this.candidate = candidate;
             this.glId = glId;
@@ -396,6 +419,7 @@ public final class LooseTextures {
             this.faces = cube ? 6 : 1;
             this.width = width;
             this.height = height;
+            this.levels = levels;
             this.target = target;
 
             int[] pack = {GL11.GL_PACK_ROW_LENGTH, GL11.GL_PACK_SKIP_ROWS, GL11.GL_PACK_SKIP_PIXELS, GL11.GL_PACK_ALIGNMENT};
@@ -407,7 +431,10 @@ public final class LooseTextures {
             int previous = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
             buffer = GL15.glGenBuffers();
             GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, buffer);
-            GL15.glBufferData(GL21.GL_PIXEL_PACK_BUFFER, (long) faceBytes() * faces, GL15.GL_STREAM_READ);
+            GL15.glBufferData(GL21.GL_PIXEL_PACK_BUFFER, texels(width, height, levels) * 4 * faces, GL15.GL_STREAM_READ);
+            for (int level = 1; level < levels; level++) { // of the one face there is then
+                GL11.glGetTexImage(GL11.GL_TEXTURE_2D, level, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, texels(width, height, level) * 4);
+            }
             for (int face = 0; face < faces; face++) {
                 GL11.glGetTexImage(cube ? GL13.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face : GL11.GL_TEXTURE_2D, 0,
                         GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (long) faceBytes() * face);
@@ -439,7 +466,7 @@ public final class LooseTextures {
                     return true;
                 }
                 release();
-                encoded = CompletableFuture.supplyAsync(() -> encode(name, pixels, width, height, faces, target),
+                encoded = CompletableFuture.supplyAsync(() -> encode(name, pixels, width, height, faces, levels, target),
                         TesseraCompat.backgroundExecutor());
                 return false;
             }
@@ -468,7 +495,7 @@ public final class LooseTextures {
         private ByteBuffer read() {
             int previous = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
             GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, buffer);
-            ByteBuffer mapped = GL30.glMapBufferRange(GL21.GL_PIXEL_PACK_BUFFER, 0, (long) faceBytes() * faces,
+            ByteBuffer mapped = GL30.glMapBufferRange(GL21.GL_PIXEL_PACK_BUFFER, 0, texels(width, height, levels) * 4 * faces,
                     GL30.GL_MAP_READ_BIT);
             ByteBuffer pixels = null;
             if (mapped != null) {
@@ -483,8 +510,9 @@ public final class LooseTextures {
         }
 
         private void upload(List<ByteBuffer> blocks) {
-            LooseTextures.replace(candidate, glId, cube, width, height, target, name, face ->
-                    GL13.glCompressedTexImage2D(face(cube, face), 0, target.glFormat(), width, height, 0, blocks.get(face)));
+            LooseTextures.replace(candidate, glId, cube, width, height, levels, target, name, (face, level) ->
+                    GL13.glCompressedTexImage2D(face(cube, face), level, target.glFormat(), size(width, level), size(height, level), 0,
+                            blocks.get(face + level)));
         }
 
         /** Deletes the buffer and the fence, if it still has them. */
@@ -504,21 +532,40 @@ public final class LooseTextures {
         return cube ? GL13.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face : GL11.GL_TEXTURE_2D;
     }
 
-    /** Makes the texture a compressed one, if it is still the one that was read. {@code specify} gives each face its blocks. */
-    private static void replace(Candidate candidate, int glId, boolean cube, int width, int height, Target target, String name,
-                                java.util.function.IntConsumer specify) {
+    private static int size(int size, int level) {
+        return Math.max(1, size >> level);
+    }
+
+    /** Texels in the first {@code levels} levels. */
+    private static long texels(int width, int height, int levels) {
+        long texels = 0;
+        for (int level = 0; level < levels; level++) {
+            texels += (long) size(width, level) * size(height, level);
+        }
+        return texels;
+    }
+
+    private interface Specify {
+        void accept(int face, int level);
+    }
+
+    /** Makes the texture a compressed one, if it is still the one that was read. {@code specify} gives each image its blocks. */
+    private static void replace(Candidate candidate, int glId, boolean cube, int width, int height, int levels, Target target, String name,
+                                Specify specify) {
         if (candidate.glId() != glId) {
             return; // released or loaded again meanwhile
         }
         Binding binding = new Binding(glId, cube);
         try {
             if (binding.level(0, GL11.GL_TEXTURE_WIDTH) != width || binding.level(0, GL11.GL_TEXTURE_HEIGHT) != height
-                    || !binding.isPlainRgba()) {
+                    || !binding.isPlainRgba() || binding.levels() != levels) {
                 return;
             }
             TesseraCompat.resetUnpackState();
             for (int face = 0; face < (cube ? 6 : 1); face++) {
-                specify.accept(face);
+                for (int level = 0; level < levels; level++) {
+                    specify.accept(face, level);
+                }
             }
             if (binding.level(0, GL13.GL_TEXTURE_COMPRESSED) == GL11.GL_FALSE) {
                 LOGGER.warn("The driver did not take {} for {}", target, name);
@@ -527,7 +574,7 @@ public final class LooseTextures {
         } finally {
             binding.restore();
         }
-        recordCompressed(candidate.seen(), target, width, height, cube ? 6 : 1);
+        recordCompressed(candidate.seen(), target, width, height, cube ? 6 : 1, levels);
         LOGGER.debug("Compressed {} ({}x{}{}) to {}", name, width, height, cube ? ", 6 faces" : "", target);
     }
 
@@ -535,7 +582,7 @@ public final class LooseTextures {
     private static final class GpuTask implements GpuPipeline.Task {
         private final Candidate candidate;
         private final String name;
-        private final int glId, faces, width, height;
+        private final int glId, faces, width, height, levels;
         private final boolean cube;
         private final Target target;
         private final int startedIn = generation;
@@ -545,7 +592,7 @@ public final class LooseTextures {
         private boolean good;
         private boolean counted = true;
 
-        GpuTask(Candidate candidate, int glId, boolean cube, int width, int height, Target target) {
+        GpuTask(Candidate candidate, int glId, boolean cube, int width, int height, int levels, Target target) {
             this.candidate = candidate;
             this.name = String.valueOf(candidate.key());
             this.glId = glId;
@@ -553,6 +600,7 @@ public final class LooseTextures {
             this.faces = cube ? 6 : 1;
             this.width = width;
             this.height = height;
+            this.levels = levels;
             this.target = target;
             this.jobs = new GpuEncodeJob[faces];
         }
@@ -573,8 +621,8 @@ public final class LooseTextures {
             for (int face = 0; face < faces; face++) {
                 if (jobs[face] == null) {
                     int source = cube ? copies[face] = GpuBlocks.copyOfFace(glId, face, width, height) : glId;
-                    jobs[face] = new GpuEncodeJob(source, width, height, 1, target, true,
-                            GpuBlocks.effort(target, Config.get(Config.COMPRESSION_QUALITY)), MIN_PSNR);
+                    jobs[face] = new GpuEncodeJob(source, width, height, levels, target, true,
+                            GpuBlocks.effort(target, Config.get(Config.COMPRESSION_QUALITY)), MIN_PSNR, MIN_MIP_PSNR);
                 }
                 if (!jobs[face].drawn()) {
                     jobs[face].draw(budget);
@@ -603,10 +651,10 @@ public final class LooseTextures {
         @Override
         public void finished() {
             if (good && current()) {
-                LooseTextures.replace(candidate, glId, cube, width, height, target, name, face -> {
+                LooseTextures.replace(candidate, glId, cube, width, height, levels, target, name, (face, level) -> {
                     GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffers[face]);
-                    GL13.glCompressedTexImage2D(face(cube, face), 0, target.glFormat(), width, height, 0,
-                            (int) target.levelBytes(width, height), 0L);
+                    GL13.glCompressedTexImage2D(face(cube, face), level, target.glFormat(), size(width, level), size(height, level), 0,
+                            jobs[face].bytes(level), jobs[face].offset(level));
                     GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
                 });
                 GpuPipeline.countEncoded();
@@ -649,33 +697,36 @@ public final class LooseTextures {
 
     // ---- encoding (any thread) ----
 
-    /** Every face's blocks, or {@code null} when one of them would not look right. */
-    private static List<ByteBuffer> encode(String name, ByteBuffer pixels, int width, int height, int faces, Target target) {
+    /** The blocks of every face, or of every level of a texture that has some, or {@code null} when one of them would not look right. */
+    private static List<ByteBuffer> encode(String name, ByteBuffer pixels, int width, int height, int faces, int levels, Target target) {
         int quality = Config.get(Config.COMPRESSION_QUALITY);
-        String key = AtlasKernel.digest(List.of(pixels)) + "-" + width + "x" + height + "-loose" + AtlasCache.CHAIN_KEY
+        String key = AtlasKernel.digest(List.of(pixels)) + "-" + width + "x" + height + (levels > 1 ? "x" + levels : "") + "-loose" + AtlasCache.CHAIN_KEY
                 + "q" + quality + CACHE_VERSION;
         AtlasCache cache = AtlasCompressionDriver.cache();
-        List<ByteBuffer> blocks = read(cache, key, width, height, faces, target, quality);
+        List<ByteBuffer> blocks = read(cache, key, width, height, faces, levels, target, quality);
         if (blocks != null) {
             return blocks;
         }
-        blocks = new ArrayList<>(faces);
-        int bytes = width * height * 4;
-        for (int face = 0; face < faces; face++) {
-            ByteBuffer rgba = pixels.slice(face * bytes, bytes).order(ByteOrder.LITTLE_ENDIAN);
-            ByteBuffer encoded = encodeFace(rgba, width, height, target, quality);
+        int images = faces + levels - 1; // one or the other is 1
+        blocks = new ArrayList<>(images);
+        for (int image = 0, at = 0; image < images; image++) {
+            int level = levels > 1 ? image : 0, w = size(width, level), h = size(height, level), bytes = w * h * 4;
+            ByteBuffer rgba = pixels.slice(at, bytes).order(ByteOrder.LITTLE_ENDIAN);
+            at += bytes;
+            ByteBuffer encoded = level == 0 ? encodeFace(rgba, w, h, target, quality) : encodeMip(rgba, w, h, target, quality);
             if (encoded == null) {
-                LOGGER.debug("{} stays as it is: {} would not keep it close enough", name, target);
+                LOGGER.debug("{} stays as it is: {} would not keep it close enough (mip level {})", name, target, level);
                 return null;
             }
             blocks.add(encoded);
         }
         try {
-            List<AtlasCache.ChainLevel> levels = new ArrayList<>(faces);
-            for (ByteBuffer face : blocks) {
-                levels.add(new AtlasCache.ChainLevel(width, height, face.duplicate()));
+            List<AtlasCache.ChainLevel> chain = new ArrayList<>(images);
+            for (int image = 0; image < images; image++) {
+                int level = levels > 1 ? image : 0;
+                chain.add(new AtlasCache.ChainLevel(size(width, level), size(height, level), blocks.get(image).duplicate()));
             }
-            cache.writeChain(key, target.cacheFormat(), quality, levels);
+            cache.writeChain(key, target.cacheFormat(), quality, chain);
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("{} not kept in the disk cache", name, e);
         }
@@ -685,20 +736,20 @@ public final class LooseTextures {
     /** Bump whenever the same pixels would give other blocks. */
     private static final String CACHE_VERSION = "v1";
 
-    private static List<ByteBuffer> read(AtlasCache cache, String key, int width, int height, int faces, Target target,
+    private static List<ByteBuffer> read(AtlasCache cache, String key, int width, int height, int faces, int levels, Target target,
                                          int quality) {
         try {
-            List<AtlasCache.ChainLevel> levels = cache.readChain(key, target.cacheFormat(), quality).orElse(null);
-            if (levels == null || levels.size() != faces) {
+            List<AtlasCache.ChainLevel> chain = cache.readChain(key, target.cacheFormat(), quality).orElse(null);
+            if (chain == null || chain.size() != faces + levels - 1) {
                 return null;
             }
-            List<ByteBuffer> blocks = new ArrayList<>(faces);
-            for (AtlasCache.ChainLevel level : levels) {
-                if (level.width() != width || level.height() != height
-                        || level.blocks().remaining() != target.levelBytes(width, height)) {
+            List<ByteBuffer> blocks = new ArrayList<>(chain.size());
+            for (AtlasCache.ChainLevel image : chain) {
+                int level = levels > 1 ? blocks.size() : 0, w = size(width, level), h = size(height, level);
+                if (image.width() != w || image.height() != h || image.blocks().remaining() != target.levelBytes(w, h)) {
                     return null;
                 }
-                blocks.add(level.blocks());
+                blocks.add(image.blocks());
             }
             return blocks;
         } catch (IOException | RuntimeException e) {
@@ -708,18 +759,52 @@ public final class LooseTextures {
 
     /** One image encoded as it is, or {@code null} when it does not decode close enough (see the class). */
     static ByteBuffer encodeFace(ByteBuffer rgba, int width, int height, Target target, int quality) {
-        ByteBuffer blocks = target == Target.BC7
-                ? TesseraRuntime.backend().compressBc7(rgba, width, height, quality)
-                : TesseraRuntime.backend().compressAstc(rgba, width, height, target.blockWidth(), target.blockHeight(), quality, true);
+        ByteBuffer blocks = blocks(rgba, width, height, target, quality);
         if (blocks == null) {
             return null;
         }
         if (target == Target.BC7) {
             ExactTransparency.fixBc7(blocks, rgba, width, height);
         }
-        ByteBuffer decoded = target == Target.BC7 ? TesseraRuntime.decodeBc7(blocks, width, height)
-                : TesseraRuntime.decodeAstc(blocks, width, height, target.blockWidth(), target.blockHeight());
+        ByteBuffer decoded = decode(blocks, width, height, target);
         return decoded != null && closeEnough(rgba, decoded, width * height) ? blocks : null;
+    }
+
+    /** A mip level after the first: only the shaders of {@link EntityMipmaps} read those, and they weigh a colour by its alpha. */
+    static ByteBuffer encodeMip(ByteBuffer rgba, int width, int height, Target target, int quality) {
+        ByteBuffer blocks = blocks(rgba, width, height, target, quality);
+        ByteBuffer decoded = blocks == null ? null : decode(blocks, width, height, target);
+        return decoded != null && closeAsSeen(rgba, decoded, width * height) ? blocks : null;
+    }
+
+    private static ByteBuffer blocks(ByteBuffer rgba, int width, int height, Target target, int quality) {
+        return target == Target.BC7
+                ? TesseraRuntime.backend().compressBc7(rgba, width, height, quality)
+                : TesseraRuntime.backend().compressAstc(rgba, width, height, target.blockWidth(), target.blockHeight(), quality, true);
+    }
+
+    private static ByteBuffer decode(ByteBuffer blocks, int width, int height, Target target) {
+        return target == Target.BC7 ? TesseraRuntime.decodeBc7(blocks, width, height)
+                : TesseraRuntime.decodeAstc(blocks, width, height, target.blockWidth(), target.blockHeight());
+    }
+
+    /** Whether alpha, and colours as far as they can be seen, reach {@link #MIN_MIP_PSNR}. */
+    static boolean closeAsSeen(ByteBuffer rgba, ByteBuffer decoded, int texels) {
+        double squared = 0;
+        int seen = 0;
+        for (int i = 0; i < texels; i++) {
+            int a = rgba.getInt(i * 4), b = decoded.getInt(i * 4), alpha = a >>> 24, off = alpha - (b >>> 24);
+            if (alpha == 0 && off == 0) {
+                continue;
+            }
+            seen++;
+            squared += off * off;
+            for (int shift = 0; shift < 24; shift += 8) {
+                double d = ((a >>> shift & 0xFF) - (b >>> shift & 0xFF)) * alpha / 255.0;
+                squared += d * d;
+            }
+        }
+        return squared == 0 || 10 * Math.log10(255.0 * 255.0 * seen * 4 / squared) >= MIN_MIP_PSNR;
     }
 
     /**

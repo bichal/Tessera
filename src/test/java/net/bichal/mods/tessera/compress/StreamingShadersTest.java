@@ -1,0 +1,102 @@
+package net.bichal.mods.tessera.compress;
+
+import net.bichal.mods.tessera.config.TextureFilter;
+import net.bichal.mods.tessera.config.TextureView;
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class StreamingShadersTest {
+
+    private static final String BLOCKS = """
+            #version 330
+            in vec2 UV0;
+            uniform sampler2D Sampler2;
+            uniform mat4 ProjMat;
+            out vec2 texCoord0;
+            void main() {
+                gl_Position = ProjMat * vec4(1.0);
+                texCoord0 = UV0;
+            }
+            """;
+    private static final String FRAGMENT = """
+            #version 150
+            uniform sampler2D Sampler0;
+            in vec2 texCoord0;
+            out vec4 fragColor;
+            void main() {
+                fragColor = texture(Sampler0, texCoord0);
+            }
+            """;
+
+    private static AnimationShaders.Setup setup(boolean blocks, boolean entities, boolean streamed) {
+        return new AnimationShaders.Setup(-1, 31, new FilterShaders.Mode(TextureFilter.SMOOTH, 1, 0, TextureView.OFF, blocks, entities, streamed),
+                26, 27, 28, 29);
+    }
+
+    @Test
+    void verticesSayWhatIsNear() {
+        String patched = AnimationShaders.patchVertices(BLOCKS, setup(true, false, true), 7);
+        assertNotNull(patched);
+        assertTrue(patched.contains("void tessera_main() {"), patched);
+        assertTrue(patched.contains("uniform sampler2D Sampler0;"));
+        assertTrue(patched.contains("tessera_want(Sampler0, texCoord0, abs(ProjMat[1][1]));"));
+        assertTrue(patched.contains("layout(r32ui, binding = 7) uniform uimageBuffer tessera_Wanted;"));
+        assertTrue(patched.startsWith("#version 330\n#extension"));
+        assertNull(AnimationShaders.patchVertices(patched, setup(true, false, true), 7), "patched twice");
+        String sodium = BLOCKS.replace("texCoord0", "v_TexCoord").replace("ProjMat", "u_ProjectionMatrix");
+        assertTrue(AnimationShaders.patchVertices(sodium, setup(true, false, true), 7)
+                .contains("tessera_want(u_BlockTex, v_TexCoord, abs(u_ProjectionMatrix[1][1]));"));
+        assertTrue(AnimationShaders.patchVertices(sodium.replace("in vec2 UV0;", "in vec2 UV0;\nvec2 _vert_tex_diffuse_coord_bias;"), setup(true, false, true), 7)
+                .contains("tessera_want(u_BlockTex, v_TexCoord - _vert_tex_diffuse_coord_bias * 4.0e-5,"), "Sodium's rounding undone");
+        assertNull(AnimationShaders.patchVertices(BLOCKS.replace("out vec2 texCoord0;", ""), setup(true, false, true), 7));
+    }
+
+    @Test
+    void eachPartIsOnlyThereWhenAskedFor() {
+        String streamed = AnimationShaders.patch(FRAGMENT, setup(true, false, true));
+        assertTrue(streamed.contains("tessera_Pool") && streamed.contains("binding = 29"), streamed);
+        assertFalse(streamed.contains("tessera_entity("));
+        assertFalse(streamed.contains("STREAM_UNIT"));
+        String entities = AnimationShaders.patch(FRAGMENT, setup(false, true, false));
+        assertTrue(entities.contains("if (tessera_entity(atlas, uv, bias, entity))"));
+        assertTrue(entities.contains("#extension GL_ARB_texture_query_levels : enable"));
+        assertFalse(entities.contains("tessera_measure") || entities.contains("tessera_Sprites") || entities.contains("MARK_"));
+        assertFalse(AnimationShaders.patch(FRAGMENT, setup(true, false, false)).contains("uniform sampler2D tessera_Pool"));
+    }
+
+    @Test
+    void theAtlasBeginsWhereMostOfItHas64Texels() {
+        assertEquals(0, AtlasStreaming.firstLevel(sizes(1000, 16), 4));
+        assertEquals(1, AtlasStreaming.firstLevel(sizes(1000, 128), 4));
+        assertEquals(3, AtlasStreaming.firstLevel(sizes(1000, 512), 4));
+        assertEquals(2, AtlasStreaming.firstLevel(sizes(1000, 512), 2), "no further than there are levels");
+        int[] mixed = Arrays.copyOf(sizes(2000, 16), 2010);
+        Arrays.fill(mixed, 2000, 2010, 256);
+        assertEquals(2, AtlasStreaming.firstLevel(mixed, 4), "a few large ones are most of the area");
+    }
+
+    @Test
+    void entityLevelsStopWhereAFaceIsTwoTexels() {
+        assertEquals(3, EntityMipmaps.levels(64, 64)); // 32, 16, and the mark
+        assertEquals(3, EntityMipmaps.levels(64, 32));
+        assertEquals(6, EntityMipmaps.levels(512, 512));
+        assertEquals(0, EntityMipmaps.levels(16, 16));
+        assertEquals(0, EntityMipmaps.levels(63, 64));
+        assertTrue(EntityMipmaps.isEntity("minecraft:textures/entity/cow/cow.png"));
+        assertFalse(EntityMipmaps.isEntity("minecraft:textures/entity/cow/cow_n.png"));
+        assertFalse(EntityMipmaps.isEntity("minecraft:textures/gui/icons.png"));
+    }
+
+    private static int[] sizes(int count, int size) {
+        int[] all = new int[count];
+        Arrays.fill(all, size);
+        return all;
+    }
+}

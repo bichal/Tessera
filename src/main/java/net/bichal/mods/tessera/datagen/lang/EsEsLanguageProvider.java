@@ -26,8 +26,8 @@ public class EsEsLanguageProvider extends LanguageProvider {
         addConfigCategory("animations", "Animaciones", "Cómo se mueven las texturas animadas una vez comprimidas y la memoria que cuesta.", "Ajustes de Animaciones");
         addConfigCategory("mipmaps", "Mipmaps", "Las versiones pequeñas de las texturas que se dibujan de lejos.", "Ajustes de Mipmaps");
         addConfigCategory("filtering", "Filtrado de Texturas", "Cómo leen los shaders las texturas de los bloques.", "Ajustes de Filtrado de Texturas");
-        add("tessera.configuration.quality", "Mipmaps y Filtrado");
-        add("tessera.configuration.quality.tooltip", "Cómo se ven las texturas de lejos, en ángulo y de cerca.");
+        add("tessera.configuration.quality", "Mipmaps");
+        add("tessera.configuration.quality.tooltip", "Las versiones más pequeñas de las texturas que se dibujan de lejos.");
         add("tessera.configuration.cacheAndDebug", "Caché y F3");
         add("tessera.configuration.cacheAndDebug.tooltip", "Dónde se guardan en disco las texturas comprimidas y qué muestra la pantalla F3.");
         addConfigCategory("vramBudget", "Límite de VRAM", "Cuánta VRAM puede usar Tessera para los atlas comprimidos y el banco de frames de animación.", "Ajustes de Límite de VRAM");
@@ -131,6 +131,19 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.textureView.samples", "Muestras");
         add("tessera.configuration.textureView.samples.tooltip", "Muestras: colorea cada píxel según las muestras que toma el filtrado anisotrópico, de azul para 2 a rojo para 16.");
 
+        addConfigOption("entityMipmaps", "Mipmaps para Criaturas (Experimental)",
+                "EXPERIMENTAL: da mipmaps a las texturas de criaturas, armaduras y demás entidades, que el juego no les da, y las filtra según Filtrado de Texturas y Filtrado Anisotrópico. Dejan de parpadear de lejos. Desactivado mientras se usa un paquete de shaders.");
+        addConfigOption("mipStreaming", "Streaming de Mipmaps (Experimental)",
+                "EXPERIMENTAL: guarda en la memoria de vídeo todo el detalle de las texturas de los bloques solo mientras están cerca, como hacen los motores de juegos, y lo lee de un archivo al acercarte. Para packs de 256x o más; los menores se dejan como están. Las texturas animadas tienen menos detalle. Necesita mipmaps. Desactivado mientras se usa un paquete de shaders.");
+        addConfigOption("streamingPoolMb", "Memoria para Streaming",
+                "Memoria de vídeo para el detalle de lo que está cerca. Si no cabe el de todo lo que te rodea, parte se queda borroso.");
+        add("tessera.configuration.textureView.streaming", "Streaming");
+        add("tessera.configuration.textureView.streaming.tooltip", "Streaming: donde un píxel necesita más detalle del que tiene el atlas, verde si el Streaming de Mipmaps lo tiene y rojo hasta que llega.");
+        add("tessera.configuration.filtering", "Filtrado de Texturas");
+        add("tessera.configuration.filtering.tooltip", "Cómo leen los shaders las texturas de los bloques, y las de las criaturas con sus mipmaps.");
+        add("tessera.configuration.note.notOnGpu", "No con Todo en la GPU: el detalle se escribe en un archivo.");
+        add("tessera.configuration.note.needsStreaming", "El Streaming de Mipmaps está desactivado.");
+
         // Opciones de Límite de VRAM
         addConfigOption("vramBudgetTargetMb", "Límite de VRAM",
                 "VRAM que puede usar Tessera para los atlas comprimidos y el banco de frames de animación. El banco de frames solo crece dentro de él; un atlas que lo supere se comprime igualmente (sin comprimir ocuparía más), con un aviso en el registro. Se ignora con el Límite Automático activado si la GPU informa de su VRAM.");
@@ -165,7 +178,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.preset.gpu", "Todo GPU (Muy Experimental)");
         add("tessera.configuration.preset.gpu.tooltip", "La GPU lo codifica todo, también las entidades, y los shaders reproducen las animaciones: el mínimo trabajo posible para la CPU. Hay que reiniciar el juego.");
         add("tessera.configuration.preset.memory", "Mínima Memoria (Experimental)");
-        add("tessera.configuration.preset.memory.tooltip", "Comprime también las texturas de entidades y la GUI, y recorta los atlas. Puede que otro mod no lo espere. Deja fuera Liberar Imágenes de Sprites, que es más fácil que moleste a alguno.");
+        add("tessera.configuration.preset.memory.tooltip", "Comprime también las texturas de entidades y la GUI, y recorta los atlas. Guarda el detalle de los packs de alta resolución solo para lo que está cerca. Puede que otro mod no lo espere. Deja fuera Liberar Imágenes de Sprites, que es más fácil que moleste a alguno.");
         add("tessera.configuration.preset.custom", "Personalizado");
         add("tessera.configuration.preset.custom.tooltip", "Tu propia mezcla. Haz clic para ir a Equilibrado.");
         add("tessera.configuration.compression.on", "Compresión");

@@ -1,0 +1,164 @@
+package net.bichal.mods.tessera.compress;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import net.bichal.mods.tessera.atlas.SpriteMips;
+import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.config.Config;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GLCapabilities;
+import org.lwjgl.system.MemoryUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.Map;
+import java.util.WeakHashMap;
+
+/**
+ * {@code entityMipmaps}: the game gives the textures of mobs and armor no mip levels, so from afar they flicker. Here they
+ * get some as they are loaded, made like those of blocks ({@link SpriteMips}), and the shaders filter them with the same
+ * settings ({@link FilterShaders}).
+ *
+ * <p>A mob's texture has its sides next to each other. Levels stop where a side would be a texel or two: the head of a
+ * 64x64 texture, 8 texels wide, is 2 in the last one. After it comes one more, of a single colour, which no filter reads:
+ * it tells the shaders that these levels are ours, and whether the texture has only opaque and invisible texels.
+ *
+ * <p>Render thread only.
+ */
+public final class EntityMipmaps {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/EntityMipmaps");
+
+    static final int MARK_RED = 83, MARK_GREEN = 169;
+    /** Blue: for textures with partly transparent texels, and without. */
+    private static final int BLENDED = 40, CUTOUT = 215;
+    /** Texels across the smallest level that is drawn. */
+    private static final int SMALLEST = 16;
+
+    private static int made;
+    /** Which textures have them, and in which texture of OpenGL. */
+    private static final Map<AbstractTexture, Integer> OURS = new WeakHashMap<>();
+    private static long nanos;
+    /** The game makes such textures in a way that is not known here: no use in making levels for them. */
+    private static boolean noRoom;
+
+    private EntityMipmaps() {
+    }
+
+    /** Whether the settings ask for them. Any thread. */
+    public static boolean wanted() {
+        return Config.get(Config.ENTITY_MIPMAPS) && AtlasShaders.possibleHere();
+    }
+
+    /** Textures that have them now or had them before the last reload (self-test). */
+    public static int made() {
+        return made;
+    }
+
+    /** Whether an ABGR texel of a texture's last level is the mark, as the shaders see it: compression may change it a little. */
+    public static boolean isMark(int abgr) {
+        return Math.abs((abgr & 255) - MARK_RED) <= 3 && Math.abs((abgr >>> 8 & 255) - MARK_GREEN) <= 3 && abgr >>> 24 >= 252;
+    }
+
+    /** Levels to halve a texture of this size to, the mark included, or 0 for none. */
+    static int levels(int width, int height) {
+        int levels = 0;
+        while (width >> levels + 1 >= SMALLEST && (width >> levels & 1) == 0 && (height >> levels & 1) == 0 && height >> levels + 1 >= 4) {
+            levels++;
+        }
+        // The mark is half of the last one.
+        return levels == 0 || ((width | height) >> levels & 1) != 0 ? 0 : levels + 1;
+    }
+
+    /** Whether a texture is one of an entity: not those that are read as numbers by shader packs. */
+    static boolean isEntity(String location) {
+        String path = location.substring(location.indexOf(':') + 1);
+        return (path.startsWith("textures/entity/") || path.startsWith("textures/models/")) && !path.endsWith("_n.png") && !path.endsWith("_s.png");
+    }
+
+    /**
+     * The game is about to make a texture of {@code image}, which it has read from a resource pack: the levels to add to
+     * it, for {@link #upload}, or null for none.
+     */
+    public static NativeImage[] make(String location, NativeImage image) {
+        if (image == null || noRoom || !wanted() || !isEntity(location) || !AtlasShaders.supported() || !supported()) {
+            return null;
+        }
+        long start = System.nanoTime();
+        int width = image.getWidth(), height = image.getHeight(), count = levels(width, height);
+        NativeImage[] levels = count == 0 ? null
+                : SpriteMips.halve(image, width, height, count, SpriteMips.weights(), SpriteMips.KEEP_COVERAGE);
+        if (levels == null) {
+            return null;
+        }
+        boolean cutout = SpriteMips.noneBetween(MemoryUtil.memIntBuffer(TesseraCompat.texels(image), width * height));
+        int mark = MARK_RED | MARK_GREEN << 8 | (cutout ? CUTOUT : BLENDED) << 16 | 0xFF << 24;
+        MemoryUtil.memIntBuffer(TesseraCompat.texels(levels[count]), (width >> count) * (height >> count)).put(filled(mark, (width >> count) * (height >> count)));
+        levels[0] = null; // the game's own
+        nanos += System.nanoTime() - start;
+        return levels;
+    }
+
+    /** Time spent making them, in ms (self-test). */
+    public static long millis() {
+        return nanos / 1_000_000;
+    }
+
+    private static int[] filled(int value, int count) {
+        int[] all = new int[count];
+        java.util.Arrays.fill(all, value);
+        return all;
+    }
+
+    /** Whether the shaders can tell such a texture: how many levels it has. Where {@link AtlasShaders#supported}. */
+    static boolean supported() {
+        GLCapabilities caps = GL.getCapabilities();
+        return caps.OpenGL43 || caps.GL_ARB_texture_query_levels;
+    }
+
+    /** Whether a texture has levels of ours now, and no others. */
+    static boolean has(AbstractTexture texture, int glId) {
+        return OURS.getOrDefault(texture, 0) == glId;
+    }
+
+    /** The game is about to make the texture anew. */
+    public static void forget(AbstractTexture texture) {
+        OURS.remove(texture);
+    }
+
+    /** The game has made the texture, with room for the levels. Closes them. */
+    public static void upload(AbstractTexture texture, NativeImage[] levels) {
+        try {
+            int glId = TesseraCompat.glId(texture);
+            int count = levels.length - 1;
+            TesseraCompat.bindTexture(glId);
+            if (GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, count, GL11.GL_TEXTURE_WIDTH) != levels[count].getWidth()) {
+                noRoom = made == 0;
+                if (noRoom) {
+                    LOGGER.info("This version of the game, or another mod, leaves no room for mip levels in the textures of entities.");
+                }
+                return;
+            }
+            TesseraCompat.resetUnpackState();
+            for (int level = 1; level <= count; level++) {
+                GL11.nglTexSubImage2D(GL11.GL_TEXTURE_2D, level, 0, 0, levels[level].getWidth(), levels[level].getHeight(), GL11.GL_RGBA,
+                        GL11.GL_UNSIGNED_BYTE, TesseraCompat.texels(levels[level]));
+            }
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, count);
+            made++;
+            OURS.put(texture, glId);
+        } finally {
+            close(levels);
+        }
+    }
+
+    public static void close(NativeImage[] levels) {
+        for (NativeImage level : levels) {
+            if (level != null) {
+                level.close();
+            }
+        }
+    }
+}

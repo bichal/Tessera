@@ -84,6 +84,20 @@ class LooseTexturesTest {
     }
 
     @Test
+    void mipLevelsAreJudgedAsTheyAreSeen() {
+        ByteBuffer image = image(), decoded = image();
+        for (int i = 0; i < SIZE * SIZE; i++) {
+            image.putInt(i * 4, i % 2 == 0 ? 0xFF808080 : 0x00FFFFFF);
+            decoded.putInt(i * 4, i % 2 == 0 ? 0xFF848484 : 0x00000000);
+        }
+        assertTrue(LooseTextures.closeAsSeen(image, decoded, SIZE * SIZE), "the colour of what cannot be seen does not matter");
+        for (int i = 1; i < SIZE * SIZE; i += 2) {
+            decoded.putInt(i * 4, 0x40FFFFFF);
+        }
+        assertFalse(LooseTextures.closeAsSeen(image, decoded, SIZE * SIZE), "that it can now be seen does");
+    }
+
+    @Test
     void invisibleColourIsNotTakenForEmpty() {
         ByteBuffer image = ByteBuffer.allocateDirect(64).order(ByteOrder.LITTLE_ENDIAN);
         for (int i = 0; i < 16; i++) {
