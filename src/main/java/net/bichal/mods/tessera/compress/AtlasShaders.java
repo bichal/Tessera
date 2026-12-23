@@ -277,7 +277,8 @@ public final class AtlasShaders {
                 return false;
             }
             int units = GL11.glGetInteger(GL20.GL_MAX_TEXTURE_IMAGE_UNITS);
-            if ((caps.OpenGL42 || caps.GL_ARB_shading_language_420pack) && caps.OpenGL33 && units >= 12 + UNITS) {
+            // By what the driver has, not by the version alone: the game asks for OpenGL 3.2, and on Windows that is what it gets.
+            if ((caps.OpenGL42 || caps.GL_ARB_shading_language_420pack) && (caps.OpenGL33 || caps.GL_ARB_sampler_objects) && units >= 12 + UNITS) {
                 directAccess = caps.OpenGL45 || caps.GL_ARB_direct_state_access;
                 streaming = (caps.OpenGL42 || caps.GL_ARB_shader_image_load_store) && units >= 12 + STREAMING_UNITS
                         && GL11.glGetInteger(GL42.GL_MAX_VERTEX_IMAGE_UNIFORMS) > 0 && TesseraCompat.canHideLevels();
@@ -285,8 +286,8 @@ public final class AtlasShaders {
                 ShaderAnimations.bindEmpty();
                 TextureFiltering.bindEmpty();
             } else {
-                LOGGER.info("The shaders stay as they are: this driver cannot (GL_ARB_shading_language_420pack {}, {} texture units).",
-                        caps.GL_ARB_shading_language_420pack, units);
+                LOGGER.info("The shaders stay as they are: this driver cannot (GL_ARB_shading_language_420pack {}, GL_ARB_sampler_objects {}, {} texture units).",
+                        caps.GL_ARB_shading_language_420pack, caps.GL_ARB_sampler_objects, units);
             }
         }
         return firstUnit != 0;
