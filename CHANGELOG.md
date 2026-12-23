@@ -47,6 +47,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Changed
 
+- NeoForge's mods screen (26.2 and later) shows the logo in its list, and the banner over the description.
 - `asyncUpload` (on by default): a compressed atlas reaches the GPU through a buffer that a background thread writes, or a
   piece per frame before OpenGL 4.4. The render thread no longer copies all of it at once.
 - `everythingOnGpu` uses the disk cache: the blocks are read back in small pieces once they are in use, and the next start
@@ -59,6 +60,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- `animationsInShader`, `textureFiltering` and the rest of what rewrites shaders never worked on Windows up to Minecraft
+  1.21.11: the game gets OpenGL 3.2 there, and Tessera asked for the 3.3 that has sampler objects instead of for them.
 - On Minecraft 26.3 Tessera bound textures behind the back of the game, which could then draw with another one.
 - One texture of an odd size, 17x17 from any mod or pack, took the mipmaps from every block: the game gives an atlas as many
   as its worst sprite can be halved. `evenTextureSizes` (on by default) enlarges such a texture by a whole factor, which

@@ -9,6 +9,10 @@ version = "${mod_version}"
 displayName = "${mod_name}"
 authors = "${mod_authors}"
 description = '''${mod_description}'''
+# The mods screen of 26.2 and later: the logo in its list, and the banner over the description. Before, there is one image, over the description.
+iconFile = "${mod_icon}"
+iconBlur = true
+bannerFile = "${mod_banner}"
 logoFile = "${mod_banner}"
 # Client-only: servers never have it, so the server list should not flag it.
 displayTest = "IGNORE_ALL_VERSION"
