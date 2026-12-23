@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.mixin;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
 import net.bichal.mods.tessera.compat.TesseraCompat;
@@ -47,8 +49,8 @@ public abstract class TextureAtlasUploadMixin {
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void tessera$created(CallbackInfo ci) {
-        AtlasShaders.prepare();
-        VramBudgetEngine.warmUp(); // it is asked for on other threads
+        Health.guard(Module.SHADERS, AtlasShaders::prepare);
+        Health.guard(Module.VRAM, VramBudgetEngine::warmUp); // it is asked for on other threads
     }
 
     /** The texture is about to be recreated as RGBA: until a new chain is uploaded, it is not compressed. */
@@ -56,10 +58,10 @@ public abstract class TextureAtlasUploadMixin {
     private void tessera$beforeUpload(SpriteLoader.Preparations preparations, CallbackInfo ci) {
         TextureAtlas atlas = (TextureAtlas) (Object) this;
         CompressedAtlases.unregister(atlas);
-        CompressedAnimationUploader.unregister(atlas);
-        TextureFiltering.unregister(atlas);
+        Health.always(Module.ANIMATIONS, () -> CompressedAnimationUploader.unregister(atlas));
+        Health.always(Module.SHADERS, () -> TextureFiltering.unregister(atlas));
         if (AtlasShaders.isBlocks(atlas.location().toString())) {
-            AtlasStreaming.reloading();
+            Health.always(Module.STREAMING, AtlasStreaming::reloading);
             //? <1.21.10 {
             // The game makes the new one in the same texture, and leaves the level a streamed one began with.
             TesseraCompat.bindTexture(TesseraCompat.glId(atlas));
@@ -69,7 +71,7 @@ public abstract class TextureAtlasUploadMixin {
         DebugOverlay.resetAtlas(atlas.location().toString());
         VramBudgetEngine.recordResident(atlas.location().toString(), -1);
         // Atlases are uploaded when resources are (re)loaded, and so is every other texture.
-        LooseTextures.invalidate();
+        Health.always(Module.LOOSE_TEXTURES, LooseTextures::invalidate);
         // A chain still being encoded for the previous texture must not land on this one.
         ++tessera$generation;
     }
@@ -78,25 +80,22 @@ public abstract class TextureAtlasUploadMixin {
     private void tessera$compressInPlace(SpriteLoader.Preparations preparations, CallbackInfo ci) {
         TextureAtlas atlas = (TextureAtlas) (Object) this;
         LOGGER.info("Atlas {} stitched with {} sprites.", atlas.location(), preparations.regions().size());
-        SpriteImages.uploaded(atlas);
-        TextureFiltering.register(atlas, preparations.regions().values(), preparations.width(), preparations.height(),
-                preparations.mipLevel());
+        Health.guard(Module.MEMORY, () -> SpriteImages.uploaded(atlas));
+        Health.guard(Module.SHADERS, () -> TextureFiltering.register(atlas, preparations.regions().values(), preparations.width(),
+                preparations.height(), preparations.mipLevel()));
         // Vanilla has already uploaded the RGBA atlas at this point; any failure
         // below must leave that upload intact instead of failing the reload.
         int generation = tessera$generation;
-        try {
-            InPlaceAtlasCompressor.compress(atlas, preparations, () -> generation == tessera$generation);
-        } catch (Throwable t) {
-            LOGGER.error("Tessera in-place compression failed for {} -- keeping vanilla RGBA atlas",
-                    atlas.location(), t);
-        }
+        Health.guard(Module.COMPRESSION, () -> InPlaceAtlasCompressor.compress(atlas, preparations, () -> generation == tessera$generation));
     }
 
     //? >=1.21.11 {
     /*// Frames of a compressed atlas: drawn by Tessera instead of vanilla's GPU passes into it.
     @Inject(method = "uploadAnimationFrames", at = @At("HEAD"), cancellable = true)
     private void tessera$drawCompressedFrames(CallbackInfo ci) {
-        if (CompressedAnimationUploader.drawFrames((TextureAtlas) (Object) this, false)) {
+        TextureAtlas atlas = (TextureAtlas) (Object) this;
+        // Not on any more: what is in the texture stays until it is loaded again, for the game cannot draw into it.
+        if (Health.guard(Module.ANIMATIONS, () -> CompressedAnimationUploader.drawFrames(atlas, false), CompressedAnimationUploader.holds(atlas))) {
             ci.cancel();
         }
     }
@@ -104,12 +103,14 @@ public abstract class TextureAtlasUploadMixin {
     /** cycleAnimationFrames ticks every animated sprite; see SpriteContentsUploadMixin. */
     @Inject(method = "cycleAnimationFrames", at = @At("HEAD"))
     private void tessera$beginAnimationCycle(CallbackInfo ci) {
-        CompressedAnimationUploader.beginAnimationCycle((TextureAtlas) (Object) this);
+        Health.always(Module.ANIMATIONS, () -> CompressedAnimationUploader.beginAnimationCycle((TextureAtlas) (Object) this));
     }
 
     @Inject(method = "cycleAnimationFrames", at = @At("RETURN"))
     private void tessera$endAnimationCycle(CallbackInfo ci) {
-        CompressedAnimationUploader.endAnimationCycle();
+        if (!Health.guard(Module.ANIMATIONS, CompressedAnimationUploader::endAnimationCycle)) {
+            CompressedAnimationUploader.dropAnimationCycle();
+        }
     }
     //?}
 

@@ -58,6 +58,22 @@ class StreamingShadersTest {
         assertNull(AnimationShaders.patchVertices(BLOCKS.replace("out vec2 texCoord0;", ""), setup(true, false, true), 7));
     }
 
+    /** From 26.3 on the game hands OpenGL shaders whose names it has made up. */
+    @Test
+    void madeUpNamesAreUnderstood() {
+        String fragment = FRAGMENT.replace("Sampler0", "_uniform_00_06").replace("texCoord0", "_interface_variable_03");
+        assertEquals("_uniform_00_06", AnimationShaders.sampled(fragment));
+        assertNull(AnimationShaders.sampled(FRAGMENT), "named as before: not one of them");
+        assertNull(AnimationShaders.patch(fragment, setup(true, false, true)));
+        String patched = AnimationShaders.patch(fragment, setup(true, false, true), "_uniform_00_06");
+        assertNotNull(patched);
+        assertTrue(patched.contains("tessera_texture(_uniform_00_06, _interface_variable_03)"), patched);
+        String blocks = BLOCKS.replace("texCoord0", "_interface_variable_03").replace("uniform mat4 ProjMat;", "uniform P { mat4 ProjMat; } _uniform_instance_00_02;")
+                .replace("= ProjMat", "= _uniform_instance_00_02.ProjMat");
+        assertTrue(AnimationShaders.patchVertices(blocks, setup(true, false, true), 7, "_uniform_00_06")
+                .contains("tessera_want(_uniform_00_06, _interface_variable_03, abs(_uniform_instance_00_02.ProjMat[1][1]));"));
+    }
+
     @Test
     void eachPartIsOnlyThereWhenAskedFor() {
         String streamed = AnimationShaders.patch(FRAGMENT, setup(true, false, true));

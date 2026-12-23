@@ -135,6 +135,14 @@ abstract class AtlasPlayer {
         cycling = PLAYERS.get(atlas);
     }
 
+    static boolean cycling() {
+        return cycling != null;
+    }
+
+    static void dropCycle() {
+        cycling = null;
+    }
+
     static void endCycle() {
         if (cycling != null) {
             AtlasPlayer player = cycling;

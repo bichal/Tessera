@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.mixin;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import org.spongepowered.asm.mixin.Mixin;
 
 //? <1.21.11 {
@@ -42,8 +44,8 @@ public abstract class SpriteBlendMixin {
     @Unique
     private void tessera$blend(int x, int y, Object ticker, CallbackInfo ci) {
         SpriteTickerAccessor position = (SpriteTickerAccessor) ticker;
-        if (CompressedAnimationUploader.uploadBlend(tessera$sprite, position.tessera$frame(),
-                position.tessera$subFrame(), x, y)) {
+        if (Health.guard(Module.ANIMATIONS, () -> CompressedAnimationUploader.uploadBlend(tessera$sprite, position.tessera$frame(),
+                position.tessera$subFrame(), x, y), CompressedAnimationUploader.cycling())) {
             ci.cancel();
         }
     }

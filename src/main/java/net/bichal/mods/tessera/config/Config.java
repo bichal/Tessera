@@ -525,7 +525,7 @@ public final class Config {
             }
         }
         //?}
-        return get(value);
+        return stored(value);
     }
 
     private static volatile ReloadSensitiveSnapshot usedEarly;
@@ -552,6 +552,12 @@ public final class Config {
      * versions (1.21.7) stitch atlases before NeoForge loads client configs.
      */
     public static <T> T get(Setting<T> value) {
+        T off = net.bichal.mods.tessera.health.Health.override(value);
+        return off != null ? off : stored(value);
+    }
+
+    /** What the file says, even if the part of Tessera it is for has been turned off. */
+    public static <T> T stored(Setting<T> value) {
         //? if neoforge {
         return SPEC.isLoaded() ? value.get() : value.getDefault();
         //?} else

@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedLevel;
 import net.bichal.mods.tessera.compat.Platform;
@@ -307,7 +309,7 @@ public final class AtlasStreaming {
         try {
             streamed = new Streamed(prepared, glId, gpuTexture);
         } catch (RuntimeException e) {
-            LOGGER.warn("Streaming cannot start; the atlas is uploaded whole", e);
+            Health.report(Module.STREAMING, "it cannot start", e); // the atlas is uploaded whole
             prepared.discard();
             return false;
         }
@@ -328,10 +330,38 @@ public final class AtlasStreaming {
         }
     }
 
-    static void tick() {
+    /** Once per client tick. */
+    public static void tick() {
         if (streamed != null) {
             streamed.tick();
         }
+    }
+
+    /** What is wrong with where things go in the pool, or null: no two squares may share a texel, and all have to come back. */
+    public static String check() {
+        BuddyPool pool = new BuddyPool(64, 64, 8, 32);
+        boolean[] taken = new boolean[64];
+        int[] sizes = {8, 32, 16, 8, 16, 32};
+        long[] squares = new long[sizes.length];
+        for (int i = 0; i < sizes.length; i++) {
+            squares[i] = pool.take(sizes[i]);
+            for (int cell = 0; cell < sizes[i] / 8 * (sizes[i] / 8); cell++) {
+                int at = (BuddyPool.y(squares[i]) / 8 + cell / (sizes[i] / 8)) * 8 + BuddyPool.x(squares[i]) / 8 + cell % (sizes[i] / 8);
+                if (squares[i] < 0 || taken[at]) {
+                    return "two textures would share a place in the pool";
+                }
+                taken[at] = true;
+            }
+        }
+        for (int i = 0; i < sizes.length; i++) {
+            pool.give(squares[i], sizes[i]);
+        }
+        for (int i = 0; i < 4; i++) {
+            if (pool.take(32) < 0) {
+                return "the pool loses room";
+            }
+        }
+        return null;
     }
 
     /** For F3, or null. */
@@ -574,7 +604,10 @@ public final class AtlasStreaming {
                     if (closed) {
                         drop(); // nobody else will
                     }
-                }, TesseraCompat.backgroundExecutor());
+                }, TesseraCompat.backgroundExecutor()).exceptionally(failure -> {
+                    Health.fail(Module.STREAMING, "a texture could not be read", failure);
+                    return null;
+                });
             }
         }
 

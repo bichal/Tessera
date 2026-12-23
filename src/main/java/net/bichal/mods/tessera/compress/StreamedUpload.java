@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedLevel;
 import net.bichal.mods.tessera.compat.TesseraCompat;
@@ -96,7 +98,7 @@ final class StreamedUpload {
         }
         long address = MemoryUtil.memAddress(mapped);
         CompletableFuture.runAsync(() -> copy(0, bytes, address), TesseraCompat.backgroundExecutor())
-                .whenComplete((done, failure) -> Minecraft.getInstance().execute(() -> {
+                .whenComplete((done, failure) -> Minecraft.getInstance().execute(() -> Health.guard(Module.COMPRESSION, () -> {
                     GL15.glBindBuffer(TARGET, buffer);
                     boolean kept = GL15.glUnmapBuffer(TARGET);
                     GL15.glBindBuffer(TARGET, 0);
@@ -106,7 +108,7 @@ final class StreamedUpload {
                     } else {
                         finish(true);
                     }
-                }));
+                })));
     }
 
     /** Copies the bytes from {@code from} to {@code to} of the chain to {@code address}. */
@@ -141,7 +143,7 @@ final class StreamedUpload {
         } else {
             // Not at once: the game goes on with its queue until it is empty, within the same frame.
             CompletableFuture.delayedExecutor(8, TimeUnit.MILLISECONDS)
-                    .execute(() -> Minecraft.getInstance().execute(() -> piece(to)));
+                    .execute(() -> Minecraft.getInstance().execute(() -> Health.guard(Module.COMPRESSION, () -> piece(to))));
         }
     }
 

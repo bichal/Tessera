@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.mixin;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.atlas.SpriteOrder;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -38,7 +40,9 @@ public abstract class SpriteOrderMixin<T extends Stitcher.Entry> {
 
     @Inject(method = "gatherSprites", at = @At("HEAD"), cancellable = true)
     private void tessera$arrange(Stitcher.SpriteLoader<T> loader, CallbackInfo ci) {
-        if (tessera$gathering || mipLevel < 1 || !Config.get(Config.ARRANGE_ATLASES) || Config.get(Config.DISABLE_NATIVE_COMPRESSION)) {
+        // Once arranged it stays so: the places are asked for more than once.
+        if (tessera$gathering || tessera$order == null && (mipLevel < 1 || !Config.get(Config.ARRANGE_ATLASES)
+                || Config.get(Config.DISABLE_NATIVE_COMPRESSION))) {
             return;
         }
         List<T> sprites = new ArrayList<>();
@@ -67,7 +71,10 @@ public abstract class SpriteOrderMixin<T extends Stitcher.Entry> {
                 }
                 placed.add(new SpriteOrder.Placed(contents, places.get(i)[0], places.get(i)[1], places.get(i)[2]));
             }
-            tessera$order = SpriteOrder.arrange(placed);
+            tessera$order = Health.<int[]>guard(Module.LAYOUT, () -> SpriteOrder.checked(placed), null);
+            if (tessera$order == null) {
+                return;
+            }
         }
         for (int i = 0; i < sprites.size(); i++) {
             int[] place = places.get(tessera$order[i]);

@@ -1,5 +1,8 @@
 package net.bichal.mods.tessera;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
+import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compat.ModCompat;
@@ -47,6 +50,7 @@ public final class Tessera {
         // the first atlas stitch), which is when MC-293754's log spam starts. See
         // KnownEngineBugLogFilter's own class doc for what this suppresses.
         KnownEngineBugLogFilter.install();
+        Health.start();
 
         Thread warmUp = new Thread(Tessera::warmUpCpu, "Tessera warm-up");
         warmUp.setDaemon(true);
@@ -75,6 +79,7 @@ public final class Tessera {
         try {
             TesseraRuntime.warmUp();
             AtlasCache.warmUp();
+            Health.tryAll();
         } catch (Throwable t) {
             LOGGER.debug("Tessera warm-up failed; what it loads is loaded when first used", t);
         }
@@ -82,9 +87,12 @@ public final class Tessera {
 
     /** Once per client tick, on the render thread. */
     private static void onClientTick() {
-        SpriteImages.tick();
-        LooseTextures.tick();
-        AtlasShaders.tick();
+        Health.tick();
+        // Whatever has been turned off finishes what it had begun.
+        Health.always(Module.MEMORY, SpriteImages::tick);
+        Health.always(Module.LOOSE_TEXTURES, LooseTextures::tick);
+        Health.guard(Module.SHADERS, AtlasShaders::tick);
+        Health.guard(Module.STREAMING, AtlasStreaming::tick);
     }
 
     /**
@@ -122,6 +130,7 @@ public final class Tessera {
 
         if (!current.cacheDirectory().equals(previous.cacheDirectory())) {
             AtlasCompressionDriver.invalidateCache();
+            Health.retry(Module.CACHE);
         }
 
         LOGGER.info("Tessera settings changed in a way that affects atlas compression ({} -> {}); "

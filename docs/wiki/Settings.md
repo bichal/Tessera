@@ -2,7 +2,7 @@
 
 In the game: Mods, then Tessera, then Config (on Fabric with [Mod Menu](https://modrinth.com/mod/modmenu)). The screen has
 presets, shows what the textures take now, and locks what does nothing as things are, saying why. What this version of
-Minecraft or Vulkan cannot have is red, and says where it works. Or in the file,
+Minecraft or Vulkan cannot have is red, and says where it works. So is what has failed: see [When something fails](#when-something-fails). Or in the file,
 `config/tessera-client.toml` on NeoForge and `config/tessera.properties` on Fabric (written on first start; restart
 after editing it):
 
@@ -42,6 +42,21 @@ after editing it):
 | `fitToBudget` | `false` | Makes the largest textures of blocks and items smaller until their atlas fits the budget. The block atlas of a 16384x16384 GPU takes 341 MB at most, so this does something with a budget below that. One that is too large for the GPU, which would crash the game, is made to fit whatever this says |
 | `cacheDirectory` | `tessera-cache` | Disk cache folder, relative to the game directory |
 | `showExtendedDebugBreakdown` | `false` | F3 also lists what each atlas saves |
+
+### When something fails
+
+Tessera tries each of its parts before it uses it, and watches them while the game runs. One that fails is turned off at once,
+the textures are loaded again without it, and the game goes on; its settings are locked, and so is their section when nothing in
+it is left. One that crashed the game, or took the graphics driver down, is turned off the next time you start it, which the
+newest file in `crash-reports` tells. F3 names what is off. What your settings say is not changed.
+
+The settings screen has a red button then. It lists what failed and why, with two ways to fix it:
+
+1. **Try Again** turns it on and loads the textures again. An update of Tessera does the same for what crashed.
+2. **Report** copies what failed, your versions and your graphics card, and opens a new issue on GitHub in your browser: paste
+   them there. Nothing is sent until you send it.
+
+*Links and Credits* has Tessera's pages, and the notices and licenses of the software in it.
 
 ### With Vulkan
 

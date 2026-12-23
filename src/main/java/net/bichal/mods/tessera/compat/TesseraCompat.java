@@ -534,6 +534,21 @@ public final class TesseraCompat {
     }
     //?}
 
+    /** Whether the game is loading its resources, behind its loading screen. Render thread. */
+    public static boolean isLoading() {
+        var game = net.minecraft.client.Minecraft.getInstance();
+        try {
+            return game.getOverlay() != null;
+        } catch (NoSuchMethodError moved) { // from 26.2 on
+            try {
+                Object gui = net.minecraft.client.Minecraft.class.getField("gui").get(game);
+                return gui.getClass().getMethod("overlay").invoke(gui) != null;
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("this version of Minecraft shows its loading screen in another way", e);
+            }
+        }
+    }
+
     /** Whether a class exists in the running game/loader (APIs that come and go between versions). */
     public static boolean hasClass(String name) {
         try {

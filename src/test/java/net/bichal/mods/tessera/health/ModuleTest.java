@@ -1,0 +1,45 @@
+package net.bichal.mods.tessera.health;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ModuleTest {
+
+    /** A class that is renamed would no longer be blamed for its crashes. */
+    @Test
+    void theClassesOfEveryModuleExist() throws IOException {
+        Path sources = Path.of(System.getProperty("user.dir"));
+        while (!Files.isDirectory(sources.resolve("src/main/java"))) {
+            sources = sources.getParent();
+        }
+        try (var files = Files.walk(sources.resolve("src/main/java"))) {
+            Set<String> names = files.map(file -> file.getFileName().toString().replace(".java", "")).collect(Collectors.toSet());
+            for (Module module : Module.values()) {
+                for (String name : module.classes()) {
+                    assertTrue(names.contains(name), module + " names " + name + ", which is no class");
+                }
+            }
+        }
+    }
+
+    @Test
+    void everyModuleHasANameInTheSettings() throws IOException {
+        Path sources = Path.of(System.getProperty("user.dir"));
+        while (!Files.isDirectory(sources.resolve("src/generated"))) {
+            sources = sources.getParent();
+        }
+        for (String language : new String[]{"en_us", "es_es"}) {
+            String json = Files.readString(sources.resolve("src/generated/resources/assets/tessera/lang/" + language + ".json"));
+            for (Module module : Module.values()) {
+                assertTrue(json.contains("\"tessera.configuration.module." + module.key() + "\""), language + " has no name for " + module);
+            }
+        }
+    }
+}

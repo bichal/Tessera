@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.atlas.MipChainBuilder;
@@ -481,6 +483,23 @@ public final class CompressedAnimationUploader {
         AtlasPlayer.beginCycle(atlas);
         active = COMPRESSED_ATLASES.get(atlas);
         prepared = null;
+    }
+
+    /** The end of a cycle that failed. */
+    public static void dropAnimationCycle() {
+        AtlasPlayer.dropCycle();
+        active = null;
+        prepared = null;
+    }
+
+    /** Whether the atlas whose animations the game is showing right now has its frames from here. */
+    public static boolean cycling() {
+        return active != null || AtlasPlayer.cycling();
+    }
+
+    /** Whether an atlas has its frames from here. */
+    public static boolean holds(TextureAtlas atlas) {
+        return COMPRESSED_ATLASES.containsKey(atlas) || AtlasPlayer.of(atlas) != null;
     }
 
     public static void endAnimationCycle() {
@@ -993,7 +1012,7 @@ public final class CompressedAnimationUploader {
                 }
             }
         } catch (RuntimeException e) {
-            LOGGER.warn("Patching the smallest mip levels of animated sprites failed", e);
+            Health.fail(Module.ANIMATIONS, "the smallest mip levels of the animations could not be made", e);
         }
         if (TesseraSelfTest.ENABLED) {
             EncodeStats.addDeep(patches, encodes[0], System.nanoTime() - start);

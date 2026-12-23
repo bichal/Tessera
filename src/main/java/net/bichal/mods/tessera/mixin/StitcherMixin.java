@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.mixin;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.compress.LooseTextures;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.TextureFiltering;
@@ -45,7 +47,7 @@ public abstract class StitcherMixin<T extends Stitcher.Entry> {
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void tessera$reloadStarted(CallbackInfo ci) {
-        LooseTextures.reloadStarted();
+        Health.always(Module.LOOSE_TEXTURES, LooseTextures::reloadStarted);
     }
 
     @Inject(method = "getWidth", at = @At("RETURN"), cancellable = true)
@@ -57,10 +59,11 @@ public abstract class StitcherMixin<T extends Stitcher.Entry> {
 
     @Inject(method = "getHeight", at = @At("RETURN"), cancellable = true)
     private void tessera$trimHeight(CallbackInfoReturnable<Integer> cir) {
-        int withFrames = tessera$heightWithFrames();
+        int withFrames = Health.guard(Module.SHADERS, this::tessera$heightWithFrames, 0);
         int height = withFrames > 0 ? withFrames
                 : Config.get(Config.TRIM_ATLASES) ? tessera$trimmed(cir.getReturnValueI(), false) : cir.getReturnValueI();
-        height = TextureFiltering.height(getWidth(), height, mipLevel, maxHeight);
+        int plain = height, width = getWidth();
+        height = Health.guard(Module.SHADERS, () -> TextureFiltering.height(width, plain, mipLevel, maxHeight), plain);
         if (height != cir.getReturnValueI()) {
             cir.setReturnValue(height);
         }

@@ -181,7 +181,8 @@ public final class TesseraSelfTest {
     private static final boolean SCREEN_PREVIEW = Boolean.getBoolean("tessera.selftest.screen");
     /** -Dtessera.selftest.streaming=true: the resource pack is large enough for the block atlas to be streamed. */
     private static final boolean EXPECT_STREAMING = Boolean.getBoolean("tessera.selftest.streaming");
-    private static final int SECTIONS = 7;
+    /** With the problems, the credits and a notice. */
+    private static final int SECTIONS = 10;
     private static net.bichal.mods.tessera.client.TesseraConfigScreen settingsScreen;
 
     private static void screenPreviewTick() {
@@ -432,6 +433,13 @@ public final class TesseraSelfTest {
         }
         if (Config.get(Config.COMPRESS_LOOSE_TEXTURES)) {
             ok &= checkLooseTextures(out);
+        }
+        boolean broken = System.getProperty("tessera.health.break") != null || System.getProperty("tessera.health.fail") != null;
+        var failures = net.bichal.mods.tessera.health.Health.failures();
+        failures.forEach(failure -> out.add("turned off: " + failure.module() + ", " + failure.why()));
+        if (failures.isEmpty() == broken) {
+            out.add("NOT what was expected to be turned off");
+            ok = false;
         }
         boolean hooked = AtlasShaders.possibleHere();
         if (GameVersions.OPENGL.worksHere() != hooked || hooked && !TesseraCompat.canHideLevels()) {

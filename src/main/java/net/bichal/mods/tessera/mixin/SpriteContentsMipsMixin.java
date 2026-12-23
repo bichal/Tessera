@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.mixin;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.ResizableSprite;
 import net.bichal.mods.tessera.atlas.SpriteMips;
@@ -82,7 +84,7 @@ public abstract class SpriteContentsMipsMixin implements ResizableSprite {
             return;
         }
         *///?}
-        NativeImage[] levels = SpriteMips.generate((SpriteContents) (Object) this, mipLevel);
+        NativeImage[] levels = Health.<NativeImage[]>guard(Module.MIPMAPS, () -> SpriteMips.generate((SpriteContents) (Object) this, mipLevel), null);
         if (levels != null) {
             byMipLevel = levels;
             ci.cancel();

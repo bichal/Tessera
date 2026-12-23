@@ -6,13 +6,13 @@ import net.bichal.mods.tessera.compat.GameVersions;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AtlasShaders;
-import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.MipFilter;
 import net.bichal.mods.tessera.config.Setting;
 import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.config.TextureView;
 import net.bichal.mods.tessera.gui.DebugOverlay;
+import net.bichal.mods.tessera.health.Health;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -67,8 +67,7 @@ public final class TesseraConfigScreen extends Screen {
     private final BoolOption looseTextures = new BoolOption("compressLooseTextures", Config.COMPRESS_LOOSE_TEXTURES, false,
             () -> inThisVersion.get() != null ? inThisVersion.get() : whileCompressing.get());
     private final BoolOption everythingOnGpu = new BoolOption("everythingOnGpu", Config.EVERYTHING_ON_GPU, false,
-            () -> inThisVersion.get() != null ? inThisVersion.get() : whileCompressing.get() != null ? whileCompressing.get()
-                    : GpuPipeline.failure() != null ? Lock.off(note("gpuFailed")) : null);
+            () -> inThisVersion.get() != null ? inThisVersion.get() : whileCompressing.get());
     /** The GPU has all the work already. */
     private final Supplier<Lock> withCpu = () -> inThisVersion.get() != null ? inThisVersion.get() : whileCompressing.get() != null ? whileCompressing.get()
             : everythingOnGpu.value && everythingOnGpu.locked() == null ? Lock.on(note("includedInGpu")) : null;
@@ -175,11 +174,20 @@ public final class TesseraConfigScreen extends Screen {
     @Override
     protected void init() {
         int x = this.width / 2 - WIDTH / 2, half = (WIDTH - 10) / 2;
-        int rows = (sections.size() + 1) / 2;
-        int y = Math.max(12, (this.height - (rows + 2) * ROW - 78) / 2);
+        int rows = sections.size() / 2 + 1; // the links and credits come after them
+        int failed = Health.failures().size();
+        int y = Math.max(8, (this.height - (rows + (failed > 0 ? 3 : 2)) * ROW - 78) / 2);
         addRenderableWidget(new StringWidget(x, y, WIDTH, 9, this.title, this.font));
         addRenderableWidget(new StringWidget(x, y + 14, WIDTH, 9, saved(), this.font));
         y += 32;
+        if (failed > 0) {
+            addRenderableWidget(Button.builder(Component.translatable("tessera.configuration.problems", failed).withStyle(ChatFormatting.RED),
+                            button -> TesseraCompat.setScreen(new ProblemsScreen(this)))
+                    .bounds(x, y, WIDTH, 20)
+                    .tooltip(Tooltip.create(text("problems.tooltip")))
+                    .build());
+            y += ROW;
+        }
         String preset = preset();
         addRenderableWidget(Button.builder(Component.translatable("options.generic_value", text("preset"), text("preset." + preset)),
                         button -> { nextPreset(preset); rebuildWidgets(); })
@@ -189,13 +197,21 @@ public final class TesseraConfigScreen extends Screen {
         y += ROW + 6;
         for (int i = 0; i < sections.size(); i++) {
             Section section = sections.get(i);
-            Component label = section.options.stream().anyMatch(Option::changed)
+            boolean broken = section.options.stream().allMatch(Option::broken); // nothing in it could be changed
+            Component label = broken ? Component.empty().append(text(section.key)).withStyle(ChatFormatting.RED)
+                    : section.options.stream().anyMatch(Option::changed)
                     ? Component.empty().append(text(section.key)).append(" *").withStyle(ChatFormatting.YELLOW) : text(section.key);
-            addRenderableWidget(Button.builder(label, button -> TesseraCompat.setScreen(new SectionScreen(section)))
+            Button open = Button.builder(label, button -> TesseraCompat.setScreen(new SectionScreen(section)))
                     .bounds(x + i % 2 * (half + 10), y + i / 2 * ROW, half, 20)
-                    .tooltip(Tooltip.create(text(section.key + ".tooltip")))
-                    .build());
+                    .tooltip(Tooltip.create(broken ? section.options.get(0).reason() : text(section.key + ".tooltip")))
+                    .build();
+            open.active = !broken;
+            addRenderableWidget(open);
         }
+        addRenderableWidget(Button.builder(text("about"), button -> TesseraCompat.setScreen(new AboutScreen(this)))
+                .bounds(x + sections.size() % 2 * (half + 10), y + sections.size() / 2 * ROW, half, 20)
+                .tooltip(Tooltip.create(text("about.tooltip")))
+                .build());
         y += rows * ROW + 4;
         addRenderableWidget(new StringWidget(x, y, WIDTH, 9, consequence(), this.font));
         y += 14;
@@ -239,7 +255,7 @@ public final class TesseraConfigScreen extends Screen {
     /** Where the cache is and what F3 shows are nobody's preset, and what another mod or this version has locked stays as it is. */
     private boolean inPresets(Option<?> option) {
         return option != cacheDirectory && option != extendedDebug && option != textureView && option != vramBudget && option != vramBudgetAuto
-                && !option.incompatible() && (animationMod == null || !sections.get(1).options.contains(option));
+                && !option.broken() && (animationMod == null || !sections.get(1).options.contains(option));
     }
 
     private void nextPreset(String current) {
@@ -274,9 +290,11 @@ public final class TesseraConfigScreen extends Screen {
         TesseraCompat.setScreen(this.parent);
     }
 
-    /** One section, without going through its button (self-test screenshots). */
+    /** One section, or after the last the problems, the credits and a notice, without going through its button (self-test screenshots). */
     public Screen sectionScreen(int index) {
-        return new SectionScreen(sections.get(index));
+        AboutScreen about = new AboutScreen(this);
+        return index < sections.size() ? new SectionScreen(sections.get(index)) : index == sections.size() ? new ProblemsScreen(this)
+                : index == sections.size() + 1 ? about : new NoticeScreen(about, "Tessera", Notices.license(), Links.file("LICENSE"), Notices.OWN_NAMES);
     }
 
     private static Component text(String key) {
@@ -327,11 +345,11 @@ public final class TesseraConfigScreen extends Screen {
                 AbstractWidget control = option.control(this.font, x, y, controlWidth, this::rebuildWidgets, this::refresh);
                 Component shown = control.getMessage(); // grey once it is not active
                 control.active = locked == null;
-                if (option.incompatible()) {
+                if (option.broken()) {
                     control.setMessage(Component.empty().append(shown).withStyle(ChatFormatting.RED));
                 }
-                // On which versions it works is all there is to say about one that cannot be had; with more, a small window cuts it off.
-                control.setTooltip(Tooltip.create(locked == null ? option.tooltip() : option.incompatible() ? locked
+                // Why, and on which versions it works, is all there is to say about one that cannot be had; with more, a small window cuts it off.
+                control.setTooltip(Tooltip.create(locked == null ? option.tooltip() : option.broken() ? locked
                         : Component.empty().append(Component.empty().append(locked).withStyle(ChatFormatting.GOLD)).append("\n\n").append(option.tooltip())));
                 addRenderableWidget(control);
                 icon("↶", "undo", x + controlWidth + 2, y, () -> option.locked() == null && option.changed(), option::undo);
@@ -391,14 +409,18 @@ public final class TesseraConfigScreen extends Screen {
     // ---- one option ----
 
     /** Why an option cannot be changed as things are, and what it counts as meanwhile, whatever it says. */
-    private record Lock(Component reason, boolean on, boolean version) {
+    private record Lock(Component reason, boolean on, Kind kind) {
+
+        enum Kind {
+            AS_THINGS_ARE, VERSION, FAILED
+        }
 
         static Lock on(Component reason) {
-            return new Lock(reason, true, false);
+            return new Lock(reason, true, Kind.AS_THINGS_ARE);
         }
 
         static Lock off(Component reason) {
-            return new Lock(reason, false, false);
+            return new Lock(reason, false, Kind.AS_THINGS_ARE);
         }
 
         /** Null where the feature works; elsewhere, on which versions it does. */
@@ -406,7 +428,14 @@ public final class TesseraConfigScreen extends Screen {
             return feature.worksHere() ? null : new Lock(Component.empty()
                     .append(line("incompatible", GameVersions.running(), ChatFormatting.RED)).append("\n")
                     .append(line("compatible", feature.worksOn(), ChatFormatting.GREEN)).append("\n")
-                    .append(line("excluded", feature.doesNotWorkOn(), ChatFormatting.RED)), false, true);
+                    .append(line("excluded", feature.doesNotWorkOn(), ChatFormatting.RED)), false, Kind.VERSION);
+        }
+
+        static Lock failed(Health.Failure failure) {
+            return new Lock(Component.empty()
+                    .append(Component.translatable("tessera.configuration.failed", ProblemsScreen.module(failure)).withStyle(ChatFormatting.RED)).append("\n")
+                    .append(ProblemsScreen.why(failure).copy().withStyle(ChatFormatting.GRAY)).append("\n")
+                    .append(text("failed.fix").copy().withStyle(ChatFormatting.GOLD)), false, Kind.FAILED);
         }
 
         private static Component line(String key, String versions, ChatFormatting colour) {
@@ -428,7 +457,7 @@ public final class TesseraConfigScreen extends Screen {
             this.key = key;
             this.setting = setting;
             this.lock = lock;
-            this.original = Config.get(setting);
+            this.original = Config.stored(setting);
             this.value = original;
         }
 
@@ -440,7 +469,12 @@ public final class TesseraConfigScreen extends Screen {
 
         /** Null when it can be changed. */
         Lock locked() {
-            return lock == null ? null : lock.get();
+            Lock own = lock == null ? null : lock.get();
+            if (own != null && own.kind() == Lock.Kind.VERSION) {
+                return own;
+            }
+            Health.Failure failure = Health.failure(setting);
+            return failure != null ? Lock.failed(failure) : own;
         }
 
         Component reason() {
@@ -448,10 +482,10 @@ public final class TesseraConfigScreen extends Screen {
             return locked == null ? null : locked.reason();
         }
 
-        /** Whether this version of Minecraft is why. */
-        boolean incompatible() {
+        /** Whether it cannot be had, in this version of Minecraft or because it failed. */
+        boolean broken() {
             Lock locked = locked();
-            return locked != null && locked.version();
+            return locked != null && locked.kind() != Lock.Kind.AS_THINGS_ARE;
         }
 
         boolean changed() {
@@ -485,7 +519,7 @@ public final class TesseraConfigScreen extends Screen {
         }
 
         Component label() {
-            return changed() && !incompatible() ? Component.empty().append(text(key)).withStyle(ChatFormatting.YELLOW) : text(key);
+            return changed() && !broken() ? Component.empty().append(text(key)).withStyle(ChatFormatting.YELLOW) : text(key);
         }
 
         Component tooltip() {

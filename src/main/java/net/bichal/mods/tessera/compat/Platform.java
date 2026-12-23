@@ -15,4 +15,20 @@ public final class Platform {
         *///?} else
         return net.neoforged.fml.loading.FMLPaths.GAMEDIR.get();
     }
+
+    /** Tessera's own version. */
+    public static String version() {
+        //? if fabric {
+        /*return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("tessera")
+                .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("?");
+        *///?} else
+        return net.neoforged.fml.ModList.get().getModContainerById("tessera").map(mod -> mod.getModInfo().getVersion().toString()).orElse("?");
+    }
+
+    public static String loader() {
+        //? if fabric {
+        /*return "Fabric";
+        *///?} else
+        return "NeoForge";
+    }
 }

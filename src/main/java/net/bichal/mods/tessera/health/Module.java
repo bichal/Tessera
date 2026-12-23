@@ -1,0 +1,124 @@
+package net.bichal.mods.tessera.health;
+
+import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.config.MipFilter;
+import net.bichal.mods.tessera.config.Setting;
+import net.bichal.mods.tessera.config.TextureFilter;
+import net.bichal.mods.tessera.config.TextureView;
+
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/** A part of Tessera that can be turned off by itself when it does not work ({@link Health}). */
+public enum Module {
+
+    /** Atlases: all of it but what the others are. */
+    COMPRESSION(off -> {
+        off.put(Config.DISABLE_NATIVE_COMPRESSION, true);
+        off.put(Config.COMPRESS_GUI_ATLAS, false);
+        off.put(Config.COMPRESS_LOOSE_TEXTURES, false);
+        off.put(Config.MIP_STREAMING, false);
+    }, "InPlaceAtlasCompressor", "AtlasCompressionDriver", "CompressionPipeline", "JniCompressionBackend", "SoftwareCompressionBackend", "AtlasKernel",
+            "TesseraRuntime", "StreamedUpload", "VulkanTextures", "AtlasFormats", "MipChainBuilder"),
+    ANIMATIONS(off -> off.put(Config.COMPRESS_ANIMATED_ATLASES, false), "CompressedAnimationUploader", "AnimationFrames", "AnimationReader",
+            "AnimationPrecoder"),
+    GPU(off -> {
+        off.put(Config.EVERYTHING_ON_GPU, false);
+        off.put(Config.GPU_COMPRESSION, false);
+        off.put(Config.ANIMATION_FRAMES_IN_VRAM, false);
+    }, "GpuPipeline", "GpuEncodeJob", "GpuBlocks", "GpuProgram", "GpuAnimations", "GpuAtlasTask", "GpuStoreTask", "GpuFrames", "GpuFrameBank",
+            "GpuBc7Encoder", "GpuCompression", "AtlasPlayer"),
+    LAYOUT(off -> {
+        off.put(Config.ARRANGE_ATLASES, false);
+        off.put(Config.TRIM_ATLASES, false);
+    }, "SpriteOrder"),
+    SIZES(off -> {
+        off.put(Config.MAX_TEXTURE_RESOLUTION, 0);
+        off.put(Config.EVEN_TEXTURE_SIZES, false);
+        off.put(Config.FIT_TO_BUDGET, false);
+    }, "AtlasFit"),
+    MIPMAPS(off -> off.put(Config.MIPMAP_FILTER, MipFilter.GAME), "SpriteMips"),
+    /** What rewrites the game's shaders, and with it what the shaders read. */
+    SHADERS(off -> {
+        off.put(Config.ANIMATIONS_IN_SHADER, false);
+        off.put(Config.SMOOTH_ANIMATIONS, false);
+        off.put(Config.TEXTURE_FILTERING, TextureFilter.GAME);
+        off.put(Config.ANISOTROPIC_FILTERING, 0);
+        off.put(Config.MIPMAP_BIAS, 0);
+        off.put(Config.TEXTURE_VIEW, TextureView.OFF);
+        off.put(Config.ENTITY_MIPMAPS, false);
+        off.put(Config.MIP_STREAMING, false);
+    }, "AtlasShaders", "FilterShaders", "AnimationShaders", "ShaderAnimations", "TextureFiltering"),
+    STREAMING(off -> off.put(Config.MIP_STREAMING, false), "AtlasStreaming", "BuddyPool"),
+    ENTITIES(off -> off.put(Config.ENTITY_MIPMAPS, false), "EntityMipmaps"),
+    LOOSE_TEXTURES(off -> off.put(Config.COMPRESS_LOOSE_TEXTURES, false), "LooseTextures"),
+    MEMORY(off -> {
+        off.put(Config.RELEASE_SPRITE_IMAGES, false);
+        off.put(Config.RELEASE_SPRITE_MIPMAPS, false);
+    }, "SpriteImages"),
+    /** Without it, textures are compressed again each time. Its folder can still be changed: that may be what is wrong. */
+    CACHE(off -> {
+    }, "AtlasCache", "CacheCodec"),
+    VRAM(off -> off.put(Config.VRAM_BUDGET_AUTO, false), "VramBudgetEngine"),
+    DEBUG(off -> off.put(Config.SHOW_EXTENDED_DEBUG_BREAKDOWN, false), "DebugOverlay");
+
+    private final Consumer<Map<Setting<?>, Object>> values;
+    /** Simple names of its classes: whose fault a crash was. */
+    private final List<String> classes;
+    private Map<Setting<?>, Object> off;
+
+    Module(Consumer<Map<Setting<?>, Object>> values, String... classes) {
+        this.values = values;
+        this.classes = List.of(classes);
+    }
+
+    /** What its settings count as while it is off, whatever they say. */
+    synchronized Map<Setting<?>, Object> off() {
+        if (off == null) {
+            off = new IdentityHashMap<>();
+            values.accept(off);
+        }
+        return off;
+    }
+
+    /** Settings that have nothing to do without it, though they need no other value. */
+    private List<Setting<?>> idle() {
+        return switch (this) {
+            case COMPRESSION -> List.of(Config.COMPRESSION_QUALITY, Config.HIGH_QUALITY_OPAQUE, Config.ARRANGE_ATLASES,
+                    Config.COMPRESS_ANIMATED_ATLASES, Config.EVERYTHING_ON_GPU, Config.GPU_COMPRESSION, Config.ANIMATION_FRAMES_IN_VRAM,
+                    Config.ANIMATIONS_IN_SHADER, Config.SMOOTH_ANIMATIONS, Config.ANIMATION_MEMORY_MB, Config.ASYNC_UPLOAD,
+                    Config.STREAMING_POOL_MB);
+            case ANIMATIONS -> List.of(Config.ANIMATIONS_IN_SHADER, Config.SMOOTH_ANIMATIONS, Config.ANIMATION_MEMORY_MB, Config.ANIMATION_FRAMES_IN_VRAM);
+            case MIPMAPS -> List.of(Config.MIPMAP_SHARPNESS, Config.MIPMAP_COVERAGE);
+            case SHADERS, STREAMING -> List.of(Config.STREAMING_POOL_MB);
+            default -> List.of();
+        };
+    }
+
+    /** Whether a setting is of no use while this is off. */
+    boolean has(Setting<?> setting) {
+        return off().containsKey(setting) || idle().contains(setting);
+    }
+
+    /** The module a class belongs to, or null. */
+    static Module owner(String simpleClassName) {
+        int nested = simpleClassName.indexOf('$');
+        String name = nested < 0 ? simpleClassName : simpleClassName.substring(0, nested);
+        for (Module module : values()) {
+            if (module.classes.contains(name)) {
+                return module;
+            }
+        }
+        return null;
+    }
+
+    List<String> classes() {
+        return classes;
+    }
+
+    public String key() {
+        return name().toLowerCase(java.util.Locale.ROOT);
+    }
+}

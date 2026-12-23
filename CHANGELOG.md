@@ -26,6 +26,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - Atlases are compressed where the game draws with Vulkan too (Minecraft 26.2 and 26.3): it used to leave them as they were.
 - `animationsInShader`, `textureFiltering` and all that goes with them work on Minecraft 26.3.
 - The settings screen shows in red what this version of Minecraft or Vulkan cannot have, and says where it works.
+- What fails is turned off instead of crashing the game. Every part of Tessera is tried before it is used and guarded while
+  it runs; the shaders it rewrites are compiled once before the game gets them. The textures are loaded again without it, its
+  settings are locked, and the settings screen says why, with a button to try again and one that copies the
+  details and opens a bug report. A part that crashed the game starts turned off the next time.
+- *Links and Credits* in the settings: Tessera's pages, and the notices and licenses of the software it includes.
 - `arrangeAtlases` (on by default): sprites of one size and similar colours are placed next to each other in their atlas.
   See Fixed.
 - `maxTextureResolution` (off): textures of blocks and items larger than this are made smaller as they load, with the filter of

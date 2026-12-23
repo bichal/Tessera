@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.atlas;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.cache.AtlasCache;
@@ -858,7 +860,7 @@ public final class AtlasCompressionDriver {
     /** The disk cache, in the directory configured now (any thread). */
     public static synchronized AtlasCache cache() {
         if (cacheInstance == null) {
-            cacheInstance = new AtlasCache(Platform.gameDir().resolve(Config.get(Config.CACHE_DIRECTORY)));
+            cacheInstance = new AtlasCache(Platform.gameDir().resolve(Config.get(Config.CACHE_DIRECTORY)), Health.ok(Module.CACHE));
             // Once per session, or when the directory setting changes, on whichever thread
             // calls compress(); a directory listing, negligible next to encoding.
             cacheInstance.prune(AtlasCache.configuredMaxBytes());

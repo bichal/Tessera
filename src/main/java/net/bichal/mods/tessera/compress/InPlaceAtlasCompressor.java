@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.api.AtlasCompressEvent;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
@@ -188,7 +190,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         try {
             onCpu();
         } catch (RuntimeException e) {
-            LOGGER.error("In-place compression failed for {} -- keeping vanilla RGBA atlas", name, e);
+            Health.fail(Module.COMPRESSION, name + " could not be compressed", e);
         }
     }
 
@@ -278,11 +280,11 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
      */
     private void arrived(CompressedAtlas compressed, AtlasStreaming.Prepared prepared, Throwable failure, Plan plan) {
         if (failure != null) {
-            LOGGER.error("Background compression failed for {} -- keeping vanilla RGBA atlas", name, failure);
+            Health.fail(Module.COMPRESSION, name + " could not be compressed", failure);
         } else if (compressed != null && !compressed.levels().isEmpty()) {
             // A stale chain never overwrites a newer atlas.
-            Minecraft.getInstance().execute(() -> StreamedUpload.start(compressed, Config.get(Config.ASYNC_UPLOAD) && !Vulkan.active(), this::current,
-                    ready -> compressed(ready, plan, null, prepared)));
+            Minecraft.getInstance().execute(() -> Health.guard(Module.COMPRESSION, () -> StreamedUpload.start(compressed,
+                    Config.get(Config.ASYNC_UPLOAD) && !Vulkan.active(), this::current, ready -> compressed(ready, plan, null, prepared))));
         }
     }
 
@@ -336,7 +338,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             AtlasCompressEvent.post(new AtlasCompressEvent.Post(
                     atlas.location(), compressed.target().cacheFormat(), uncompressed - resident, resident));
         } catch (Throwable t) {
-            LOGGER.error("Compressed upload failed for {} -- keeping vanilla RGBA atlas", name, t);
+            Health.fail(Module.COMPRESSION, name + " could not be uploaded", t);
             if (streamed != null) {
                 AtlasStreaming.release();
             }

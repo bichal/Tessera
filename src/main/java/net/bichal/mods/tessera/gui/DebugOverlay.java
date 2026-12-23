@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.gui;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.compat.ModCompat;
@@ -94,8 +96,10 @@ public final class DebugOverlay {
 
     /** Compression status, atlas VRAM (static atlases compressed, animated ones RGBA), budget and GPU memory. */
     public static List<String> summaryLines() {
-        refreshLines();
-        return cachedSummary;
+        return Health.guard(Module.DEBUG, () -> {
+            refreshLines();
+            return cachedSummary;
+        }, List.of());
     }
 
     /**
@@ -148,6 +152,11 @@ public final class DebugOverlay {
         String streaming = net.bichal.mods.tessera.compress.AtlasStreaming.description();
         if (streaming != null) {
             lines.add("Mip streaming: §b" + streaming + "§r");
+        }
+        List<Health.Failure> failures = Health.failures();
+        if (!failures.isEmpty()) {
+            lines.add("§cTurned off, see the settings: " + failures.stream().map(failure -> failure.module().key())
+                    .collect(java.util.stream.Collectors.joining(", ")) + "§r");
         }
         long animatedBytes = CompressedAtlases.keptForAnimationsBytes();
         if (animatedBytes > 0) {

@@ -2,6 +2,8 @@ package net.bichal.mods.tessera.compress.gpu;
 
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -63,8 +65,14 @@ public final class GpuCompression {
         Status previous = status;
         if (previous.state() == State.ACTIVE) {
             status = new Status(State.FAILED, reason);
-            LOGGER.warn("GPU compression turned off for this session, atlases are encoded on the CPU: {}", reason);
+            Health.report(Module.GPU, reason, null);
         }
+    }
+
+    /** As if the encoder had never been checked. Render thread. */
+    public static void forget() {
+        checkResult = null;
+        status = new Status(State.OFF, "");
     }
 
     /** Render thread only: re-evaluates the state after startup or a settings change and logs it. */
@@ -107,6 +115,7 @@ public final class GpuCompression {
             checkResult = GpuEncoderCheck.run(ENCODER, TesseraRuntime::decodeBc7);
         }
         if (!checkResult.passed()) {
+            Health.report(Module.GPU, checkResult.detail(), null);
             return new Status(State.FAILED, "startup check failed: " + checkResult.detail());
         }
         return new Status(ROUTED ? State.ACTIVE : State.CHECKED, checkResult.detail() + ", "

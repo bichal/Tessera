@@ -25,8 +25,37 @@ public final class AtlasCache {
     public static final String CHAIN_KEY = "-chain-";
     private final Path cacheDirectory;
 
+    /** False for one that finds nothing and keeps nothing. */
+    private final boolean on;
+
     public AtlasCache(Path cacheDirectory) {
+        this(cacheDirectory, true);
+    }
+
+    public AtlasCache(Path cacheDirectory, boolean on) {
         this.cacheDirectory = cacheDirectory;
+        this.on = on;
+    }
+
+    /** Writes an entry, reads it and deletes it; says what is wrong, or null. */
+    public String check() {
+        ByteBuffer blocks = ByteBuffer.allocateDirect(64);
+        for (int i = 0; i < blocks.capacity(); i++) {
+            blocks.put(i, (byte) (i * 37));
+        }
+        try {
+            write("check", CompressedFormat.BC7, 8, 8, 1, blocks.duplicate());
+            Optional<CachedAtlas> back = read("check", CompressedFormat.BC7);
+            return back.isPresent() && back.get().compressedBlocks().equals(blocks) ? null : "what the cache keeps comes back changed";
+        } catch (IOException e) {
+            return "its folder cannot be written to (" + e.getClass().getSimpleName() + ")";
+        } finally {
+            try {
+                Files.deleteIfExists(fileFor("check", CompressedFormat.BC7));
+            } catch (IOException e) {
+                // it is a hundred bytes
+            }
+        }
     }
 
     /** Loads the codec entries are stored with, by one round trip. */
@@ -40,7 +69,7 @@ public final class AtlasCache {
 
     /** Whether any entry of a single mip level is left, from the versions that wrote them. */
     public boolean hasLevelEntries() {
-        if (!Files.isDirectory(cacheDirectory)) {
+        if (!on || !Files.isDirectory(cacheDirectory)) {
             return false;
         }
         try (java.util.stream.Stream<Path> files = Files.list(cacheDirectory)) {
@@ -72,7 +101,7 @@ public final class AtlasCache {
      */
     public Optional<CachedAtlas> read(String hashHex, CompressedFormat format) throws IOException {
         Path file = fileFor(hashHex, format);
-        if (!Files.isRegularFile(file)) {
+        if (!on || !Files.isRegularFile(file)) {
             return Optional.empty();
         }
 
@@ -149,6 +178,9 @@ public final class AtlasCache {
     // False Positive
     @SuppressWarnings("ResultOfMethodCallIgnored")
     public void write(String hashHex, CompressedFormat format, int width, int height, int qualityPreset, ByteBuffer compressedBlocks) throws IOException {
+        if (!on) {
+            return;
+        }
         Files.createDirectories(cacheDirectory);
 
         int payloadLength = compressedBlocks.remaining();
@@ -199,7 +231,7 @@ public final class AtlasCache {
      */
     public Optional<java.util.List<ChainLevel>> readChain(String key, CompressedFormat format, int qualityPreset) throws IOException {
         Path file = fileFor(key, format);
-        if (!Files.isRegularFile(file)) {
+        if (!on || !Files.isRegularFile(file)) {
             return Optional.empty();
         }
         ByteBuffer all = readDirect(file);
@@ -281,6 +313,9 @@ public final class AtlasCache {
 
     /** {@link #writeChain} of levels in pieces; {@link #readChain} gives each level back whole. */
     public void writeParts(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainPart> levels) throws IOException {
+        if (!on) {
+            return;
+        }
         Files.createDirectories(cacheDirectory);
         long total = 0;
         java.util.List<ByteBuffer> blocks = new java.util.ArrayList<>();

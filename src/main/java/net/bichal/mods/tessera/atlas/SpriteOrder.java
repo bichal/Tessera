@@ -191,6 +191,20 @@ public final class SpriteOrder {
     }
 
     /** {@link #arrange} for an atlas. Any thread. */
+    public static int[] checked(List<Placed> sprites) {
+        int[] order = arrange(sprites);
+        boolean[] taken = new boolean[sprites.size()];
+        for (int i = 0; i < order.length; i++) {
+            Placed sprite = sprites.get(i), place = sprites.get(order[i]);
+            if (taken[order[i]] || sprite.contents().width() != place.contents().width() || sprite.contents().height() != place.contents().height()
+                    || sprite.padding() != place.padding()) {
+                throw new IllegalStateException("a sprite got the place of one of another size, or another's place");
+            }
+            taken[order[i]] = true;
+        }
+        return order;
+    }
+
     public static int[] arrange(List<Placed> sprites) {
         int count = sprites.size();
         int[] width = new int[count], height = new int[count], x = new int[count], y = new int[count];

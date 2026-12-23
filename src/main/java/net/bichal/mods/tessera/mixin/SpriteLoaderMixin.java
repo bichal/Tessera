@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.mixin;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.atlas.AtlasFit;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -32,7 +34,7 @@ public abstract class SpriteLoaderMixin {
     @Inject(method = "stitch", at = @At("HEAD"))
     private void tessera$stitching(List<SpriteContents> sprites, int mipLevel, Executor executor,
                                    CallbackInfoReturnable<SpriteLoader.Preparations> cir) {
-        AtlasFit.beforeStitch(location.toString(), sprites, mipLevel, maxSupportedTextureSize);
+        Health.guard(Module.SIZES, () -> AtlasFit.beforeStitch(location.toString(), sprites, mipLevel, maxSupportedTextureSize));
         AtlasShaders.stitching(location.toString());
     }
 

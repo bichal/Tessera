@@ -7,6 +7,8 @@ import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -60,7 +62,7 @@ public final class ShaderAnimations {
             }
             enabled = known = on && against == null;
         }
-        return known;
+        return known && !Health.failed(Module.SHADERS);
     }
 
     // ---- where the frames go ----

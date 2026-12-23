@@ -2,6 +2,8 @@ package net.bichal.mods.tessera.compress.gpu;
 
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL32;
@@ -70,7 +72,6 @@ public final class GpuPipeline {
     private static final ArrayDeque<long[]> SLICES = new ArrayDeque<>();
     private static int budget = 8192;
     private static boolean pumping;
-    private static volatile String failure;
     private static int encoded, refused;
 
     private GpuPipeline() {
@@ -78,20 +79,18 @@ public final class GpuPipeline {
 
     /** Whether atlases go through the pipeline. Any thread. */
     public static boolean enabled() {
-        return failure == null && Config.get(Config.EVERYTHING_ON_GPU) && !Config.get(Config.DISABLE_NATIVE_COMPRESSION) && !Vulkan.active();
+        return Config.get(Config.EVERYTHING_ON_GPU) && !Config.get(Config.DISABLE_NATIVE_COMPRESSION) && !Vulkan.active();
     }
 
-    /** Why it is off although the setting is on, or null. */
+    /** Why the GPU does nothing although the settings say so, or null. */
     public static String failure() {
-        return Config.get(Config.EVERYTHING_ON_GPU) ? failure : null;
+        Health.Failure failure = Health.failure(Config.EVERYTHING_ON_GPU);
+        return failure == null || failure.module() != Module.GPU ? null : failure.why();
     }
 
-    /** Off until the game is restarted. Render thread. */
+    /** The CPU does it from now on, what is waiting included. Render thread. */
     public static void disable(String why) {
-        if (failure == null) {
-            failure = why;
-            LOGGER.warn("everythingOnGpu turned off until the game is restarted; the CPU compresses the textures: {}", why);
-        }
+        Health.report(Module.GPU, why, null);
         while (!TASKS.isEmpty()) {
             fail(TASKS.poll(), why);
         }
@@ -236,7 +235,7 @@ public final class GpuPipeline {
                 } catch (RuntimeException | LinkageError e) {
                     LOGGER.warn("Using what the GPU has compressed failed", e);
                     disable(String.valueOf(e.getMessage()));
-                    task.failed(failure);
+                    task.failed(String.valueOf(e.getMessage()));
                 }
             }
         }

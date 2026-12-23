@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compat.TesseraCompat;
@@ -178,7 +180,7 @@ public final class LooseTextures {
             try {
                 done = job.advance();
             } catch (RuntimeException e) {
-                LOGGER.warn("Compressing {} failed; it stays as it was", job.name, e);
+                Health.fail(Module.LOOSE_TEXTURES, "a texture could not be compressed", e);
                 done = true;
             }
             if (done) {
@@ -478,7 +480,7 @@ public final class LooseTextures {
             try {
                 blocks = encoded.join();
             } catch (RuntimeException e) {
-                LOGGER.warn("Encoding {} failed; it stays as it was", name, e);
+                Health.fail(Module.LOOSE_TEXTURES, "a texture could not be encoded", e);
                 return true;
             }
             if (blocks == null) {

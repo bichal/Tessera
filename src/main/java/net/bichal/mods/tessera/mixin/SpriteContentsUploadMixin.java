@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.mixin;
 
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -29,7 +31,8 @@ public abstract class SpriteContentsUploadMixin {
     @Inject(method = "upload", at = @At("HEAD"), cancellable = true)
     private void tessera$uploadCompressed(int x, int y, int frameX, int frameY, NativeImage[] atlasData,
                                           CallbackInfo ci) {
-        if (CompressedAnimationUploader.upload((SpriteContents) (Object) this, x, y, frameX, frameY, atlasData)) {
+        if (Health.guard(Module.ANIMATIONS, () -> CompressedAnimationUploader.upload((SpriteContents) (Object) this, x, y, frameX, frameY, atlasData),
+                CompressedAnimationUploader.cycling())) {
             ci.cancel();
         }
     }
@@ -37,7 +40,8 @@ public abstract class SpriteContentsUploadMixin {
     /*@Inject(method = "upload", at = @At("HEAD"), cancellable = true)
     private void tessera$uploadCompressed(int x, int y, int frameX, int frameY, NativeImage[] atlasData,
                                           GpuTexture texture, CallbackInfo ci) {
-        if (CompressedAnimationUploader.upload((SpriteContents) (Object) this, x, y, frameX, frameY, atlasData)) {
+        if (Health.guard(Module.ANIMATIONS, () -> CompressedAnimationUploader.upload((SpriteContents) (Object) this, x, y, frameX, frameY, atlasData),
+                CompressedAnimationUploader.cycling())) {
             ci.cancel();
         }
     }
