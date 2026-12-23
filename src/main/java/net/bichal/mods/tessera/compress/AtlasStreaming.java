@@ -74,6 +74,8 @@ public final class AtlasStreaming {
     private static final int KEEP_TICKS = 40;
     /** Of a mip level, in 32nds, per tick: how fast new detail fades in. */
     private static final int FADE = 16;
+    /** From asking what is near until it is there and has faded in. */
+    private static final int LEAD_TICKS = 15;
     /** Sprites are asked for from this much further away than they show their first texels. */
     private static final double AHEAD = 1.25;
 
@@ -540,17 +542,31 @@ public final class AtlasStreaming {
             }
         }
 
-        /** Clears what was written, and says how far to look: half the screen's height in pixels, times what the resident level is off. */
+        /**
+         * Clears what was written, and says how far to look: half the screen's height in pixels, times what the resident level is off; and
+         * above that how far the camera will have gone until what it asks for now has come.
+         */
         private void ask(boolean look) {
             IntBuffer nothing = MemoryUtil.memCallocInt(tiles.size() + 1);
             try {
-                nothing.put(0, look ? (int) (Minecraft.getInstance().getWindow().getHeight() / 2.0 * (1 << first) * AHEAD) : 0);
+                nothing.put(0, look ? Math.min((int) (Minecraft.getInstance().getWindow().getHeight() / 2.0 * (1 << first) * AHEAD), 0xFFFF)
+                        | (int) (lead() * 16) << 16 : 0);
                 GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, wanted);
                 GL15.glBufferSubData(GL31.GL_COPY_WRITE_BUFFER, 0, nothing);
                 GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
             } finally {
                 MemoryUtil.memFree(nothing);
             }
+        }
+
+        /** Blocks towards where it looks, at the speed it goes. */
+        private double lead() {
+            net.minecraft.world.entity.Entity camera = Minecraft.getInstance().getCameraEntity();
+            return camera == null ? 0 : lead(camera.getX() - camera.xo, camera.getY() - camera.yo, camera.getZ() - camera.zo, camera.getLookAngle());
+        }
+
+        double lead(double x, double y, double z, net.minecraft.world.phys.Vec3 look) {
+            return Math.max(0, Math.min((x * look.x + y * look.y + z * look.z) * LEAD_TICKS, 64));
         }
 
         private void collect() {

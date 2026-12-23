@@ -190,19 +190,24 @@ public final class AnimationShaders {
             layout(binding = DETAIL_UNIT) uniform usampler2D tessera_Detail;
             layout(r32ui, binding = IMAGE_UNIT) uniform uimageBuffer tessera_Wanted;
 
-            // How near a sprite is, from 1 to 256, where it needs more than the atlas has.
-            void tessera_note(ivec2 cell, uint sprite, float reach) {
+            // How near a sprite is where it needs more than the atlas has: from 128 on, or up to there when it only will once the camera
+            // has gone on for as many blocks as the lead says.
+            void tessera_note(ivec2 cell, uint sprite, float reach, float lead) {
                 uvec2 extent = texelFetch(tessera_Sprites, cell, 0).zw & 8191u;
-                float part = max(abs(gl_Position.w) - 1.5, 0.0) * float(max(extent.x, extent.y)) / reach;
-                if (part < 1.0) {
-                    imageAtomicMax(tessera_Wanted, int(sprite), uint(255.0 * (1.0 - part)) + 1u);
+                float each = float(max(extent.x, extent.y)) / reach;
+                float now = max(abs(gl_Position.w) - 1.5, 0.0) * each;
+                float soon = max(abs(gl_Position.w) - 1.5 - lead, 0.0) * each;
+                if (soon < 1.0) {
+                    imageAtomicMax(tessera_Wanted, int(sprite), now < 1.0 ? uint(127.0 * (1.0 - now)) + 128u : uint(126.0 * (1.0 - soon)) + 1u);
                 }
             }
 
             // Notes the sprite at uv when a texel of the level the atlas begins with would cover more than a pixel here. The first
-            // number says how far to look: 0 most of the time. A block may be as much closer than its corners as it is long.
+            // number says how far to look, and above its 16 bits the lead in 16ths of a block: 0 most of the time. A block may be as
+            // much closer than its corners as it is long.
             void tessera_want(sampler2D atlas, vec2 uv, float focal) {
-                uint reach = imageLoad(tessera_Wanted, 0).r;
+                uint asked = imageLoad(tessera_Wanted, 0).r;
+                uint reach = asked & 65535u;
                 if (reach == 0u || gl_Position.w == 1.0) {
                     return; // the GUI is flat, and small
                 }
@@ -220,7 +225,7 @@ public final class AnimationShaders {
                     uint sprite = texelFetch(tessera_Detail, cell, 0).a;
                     if (sprite != 0u && sprite != before) {
                         before = sprite;
-                        tessera_note(cell, sprite, float(reach) * focal);
+                        tessera_note(cell, sprite, float(reach) * focal, float(asked >> 16u) / 16.0);
                     }
                 }
             }
