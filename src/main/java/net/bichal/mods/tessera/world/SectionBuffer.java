@@ -1,0 +1,14 @@
+package net.bichal.mods.tessera.world;
+
+/** Up to 1.21.4: the names of the buffers a section is drawn from, which the game's class keeps in another way in each version. */
+public interface SectionBuffer {
+
+    /** Whether they are known: not before the first draw after an upload. */
+    boolean tessera$known();
+
+    int tessera$vertices();
+
+    int tessera$indices();
+
+    void tessera$set(int vertices, int indices);
+}

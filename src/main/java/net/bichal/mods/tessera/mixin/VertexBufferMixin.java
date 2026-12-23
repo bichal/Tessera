@@ -1,0 +1,50 @@
+package net.bichal.mods.tessera.mixin;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+//? <1.21.10 {
+import net.bichal.mods.tessera.world.SectionBuffer;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+//?}
+
+/** {@code fasterWorld}: up to 1.21.4, what a section is drawn from ({@link net.bichal.mods.tessera.world.SectionLayers}). Empty after. */
+@Pseudo
+@Mixin(targets = "com.mojang.blaze3d.vertex.VertexBuffer")
+public abstract class VertexBufferMixin /*? if <1.21.10 {*/ implements SectionBuffer /*?}*/ {
+
+    //? <1.21.10 {
+    @Unique
+    private int tessera$vertices;
+    @Unique
+    private int tessera$indices;
+
+    @Inject(method = {"upload", "uploadIndexBuffer(Lcom/mojang/blaze3d/vertex/ByteBufferBuilder$Result;)V", "close"}, at = @At("HEAD"))
+    private void tessera$changed(CallbackInfo ci) {
+        tessera$vertices = 0;
+    }
+
+    @Override
+    public boolean tessera$known() {
+        return tessera$vertices != 0;
+    }
+
+    @Override
+    public int tessera$vertices() {
+        return tessera$vertices;
+    }
+
+    @Override
+    public int tessera$indices() {
+        return tessera$indices;
+    }
+
+    @Override
+    public void tessera$set(int vertices, int indices) {
+        tessera$vertices = vertices;
+        tessera$indices = indices;
+    }
+    //?}
+}

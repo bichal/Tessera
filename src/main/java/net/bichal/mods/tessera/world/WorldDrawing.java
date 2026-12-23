@@ -1,0 +1,33 @@
+package net.bichal.mods.tessera.world;
+
+import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
+
+/**
+ * {@code fasterWorld}: draws the same sections of the world with less work of the processor, which is what limits the frame
+ * rate wherever the GPU is not. Nothing here changes what is drawn. A mod that draws the world itself, as Sodium does, leaves
+ * nothing of it to do.
+ */
+public final class WorldDrawing {
+
+    /** Whether it is in use in what is being drawn now: a field, as it is read for every section. */
+    private static boolean on;
+
+    private WorldDrawing() {
+    }
+
+    /** The game is about to draw sections, or to list those it will draw. Render thread. */
+    public static void begin() {
+        on = wanted();
+    }
+
+    public static boolean on() {
+        return on;
+    }
+
+    /** What the setting says, for what is made once. */
+    public static boolean wanted() {
+        return Config.get(Config.FASTER_WORLD) && !Health.failed(Module.WORLD);
+    }
+}

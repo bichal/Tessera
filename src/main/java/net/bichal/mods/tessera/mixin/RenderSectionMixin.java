@@ -1,0 +1,47 @@
+package net.bichal.mods.tessera.mixin;
+
+import net.bichal.mods.tessera.world.SectionContent;
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import org.spongepowered.asm.mixin.Mixin;
+//? >=1.21.10 {
+/*import net.bichal.mods.tessera.world.SectionMeshes;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+*///?}
+
+/** {@code fasterWorld}: from 1.21.6, whether a section has nothing to draw, kept in it. Without these methods, it is not known. */
+@Mixin(SectionRenderDispatcher.RenderSection.class)
+public abstract class RenderSectionMixin implements SectionContent {
+
+    //? >=1.21.10 {
+    /*@Unique
+    private volatile boolean tessera$empty;
+
+    @Inject(method = "reset", at = @At("RETURN"), require = 0)
+    private void tessera$reset(CallbackInfo ci) {
+        tessera$empty = false;
+    }
+
+    // Any thread.
+    @Inject(method = "setSectionMesh", at = @At("RETURN"), require = 0)
+    //? <26.1 {
+    private void tessera$set(CallbackInfo ci) {
+    //?} else
+    /^private void tessera$set(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<?> cir) {^/
+        tessera$look();
+    }
+
+    /^* At the mesh it has by now, one thread at a time, so that the last to look sees the last one set. ^/
+    @Unique
+    private synchronized void tessera$look() {
+        tessera$empty = SectionMeshes.empty((SectionRenderDispatcher.RenderSection) (Object) this);
+    }
+
+    @Override
+    public boolean tessera$empty() {
+        return tessera$empty;
+    }
+    *///?}
+}

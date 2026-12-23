@@ -56,6 +56,16 @@ public final class ModCompat {
         return "Kerria";
     }
 
+    /** Name of the installed mod that draws the world itself, or null. */
+    public static String worldMod() {
+        for (String id : new String[]{"sodium", "embeddium", "rubidium"}) {
+            if (isLoaded(id)) {
+                return nameOf(id);
+            }
+        }
+        return null;
+    }
+
     /** What an installed mod calls itself in the mod list, or its id. */
     private static String nameOf(String modId) {
         try {

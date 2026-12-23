@@ -25,14 +25,15 @@ public class EnUsLanguageProvider extends LanguageProvider {
         addConfigCategory("memory", "Memory", "Memory the game holds without using it.", "Memory Settings");
         addConfigCategory("animations", "Animations", "How animated textures move once they are compressed, and the memory it takes.", "Animation Settings");
         addConfigCategory("mipmaps", "Mipmaps", "The smaller versions of textures that are drawn from afar.", "Mipmap Settings");
-        addConfigCategory("filtering", "Texture Filtering", "How the shaders read the textures of blocks.", "Texture Filtering Settings");
+        addConfigCategory("filtering", "Texture Filtering", "How the shaders read the textures of blocks, and of mobs with their mipmaps.", "Texture Filtering Settings");
         add("tessera.configuration.quality", "Mipmaps");
         add("tessera.configuration.quality.tooltip", "The smaller versions of textures that are drawn from afar.");
         add("tessera.configuration.cacheAndDebug", "Cache and F3");
         add("tessera.configuration.cacheAndDebug.tooltip", "Where compressed textures are kept on disk, and what the F3 screen shows.");
+        addConfigCategory("world", "World Drawing", "How the sections of the world are drawn.", "World Drawing Settings");
         addConfigCategory("vramBudget", "VRAM Budget", "How much VRAM Tessera may use for compressed atlases and the animation frame bank.", "VRAM Budget Settings");
-        add("tessera.configuration.gpu", "GPU and VRAM");
-        add("tessera.configuration.gpu.tooltip", "Encoding on the GPU, and how much of its memory Tessera may use.");
+        add("tessera.configuration.gpu", "Performance and VRAM");
+        add("tessera.configuration.gpu.tooltip", "How the world is drawn, encoding on the GPU, and how much of its memory Tessera may use.");
         addConfigCategory("cache", "Cache", "Configure disk cache location for compiled BC7 texture blocks.", "Cache Settings");
         addConfigCategory("debug", "Debug", "Configure debug overlay display and extended information on the F3 screen.", "Debug Settings");
 
@@ -122,6 +123,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "Makes the largest textures of blocks and items smaller until their atlas fits the VRAM budget, as game engines do. An atlas too large for the GPU, which would crash the game, is always made to fit.");
         addConfigOption("asyncUpload", "Upload in the Background",
                 "Compressed atlases reach the GPU through a buffer that a background thread writes, instead of the game waiting while all of one is copied. Takes the size of the atlas in memory once more for some frames.");
+        addConfigOption("fasterWorld", "Faster World Drawing",
+                "Draws the world with less work for the processor, which is what limits the frame rate wherever the graphics card is not: its sections share what the game sets up again for each one, and those with nothing in them are skipped. The world looks the same. A mod that draws the world itself, such as Sodium, leaves it nothing to do.");
         addConfigOption("textureView", "Texture View (Experimental)",
                 "EXPERIMENTAL: what the shaders do with the textures of blocks, as the view modes of game engines.");
         add("tessera.configuration.textureView.off", "Off");
@@ -139,8 +142,6 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "Video memory for the detail of what is near. If the detail of everything around you does not fit, some of it stays blurred.");
         add("tessera.configuration.textureView.streaming", "Streaming");
         add("tessera.configuration.textureView.streaming.tooltip", "Streaming: where a pixel needs more detail than the atlas has, green when Mipmap Streaming has it, red until it arrives.");
-        add("tessera.configuration.filtering", "Texture Filtering");
-        add("tessera.configuration.filtering.tooltip", "How the shaders read the textures of blocks, and of mobs with their mipmaps.");
         add("tessera.configuration.note.notOnGpu", "Not with Everything on the GPU: the detail is written to a file.");
         add("tessera.configuration.note.needsStreaming", "Mipmap Streaming is off.");
 
@@ -186,6 +187,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.openCache.tooltip", "Shows the cache folder in your file manager.");
         add("tessera.configuration.clearCache", "Clear Cache (%s MB)");
         add("tessera.configuration.clearCache.tooltip", "Deletes the compressed textures kept on disk. They are made again the next time textures load, which then takes longer. Applies at once.");
+        add("tessera.configuration.locked.worldMod", "%s already draws the world its own way, faster still.");
         add("tessera.configuration.locked.otherMod", "%s already takes care of animated textures, so these options are off and locked.");
         add("tessera.configuration.version.incompatible", "Incompatible with Minecraft %s");
         add("tessera.configuration.version.compatible", "Compatible: %s");
@@ -231,6 +233,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.module.memory", "Freeing memory");
         add("tessera.configuration.module.cache", "Disk cache");
         add("tessera.configuration.module.vram", "Video memory budget");
+        add("tessera.configuration.module.world", "World drawing");
         add("tessera.configuration.module.debug", "Debug information");
         add("tessera.configuration.note.needsCompression", "Needs Compression on.");
         add("tessera.configuration.note.notWithShader", "Not used while the shader plays the animations.");

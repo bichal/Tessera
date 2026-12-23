@@ -62,6 +62,8 @@ public enum Module {
     CACHE(off -> {
     }, "AtlasCache", "CacheCodec"),
     VRAM(off -> off.put(Config.VRAM_BUDGET_AUTO, false), "VramBudgetEngine"),
+    WORLD(off -> off.put(Config.FASTER_WORLD, false), "WorldDrawing", "SectionLayers", "RepeatedBinds", "LevelRendererMixin", "RenderSectionMixin",
+            "DrawCallsMixin", "VertexArrayCacheMixin", "UberBufferMixin"),
     DEBUG(off -> off.put(Config.SHOW_EXTENDED_DEBUG_BREAKDOWN, false), "DebugOverlay");
 
     private final Consumer<Map<Setting<?>, Object>> values;

@@ -189,6 +189,28 @@ With `everythingOnGpu` textures are compressed where they already are:
   ready the game draws the one it uploaded.
 - It uses nothing beyond OpenGL 3.2, which the game needs anyway: GLSL 1.50, integer render targets, pixel buffers, fences.
 
+## Drawing the world
+
+Where the graphics card is not the limit, the frame rate is what the processor needs to tell it what to draw, and most of
+that is the world: thousands of sections of 16 blocks, each frame. `fasterWorld` has the game do less of it. What is drawn
+does not change, not by a pixel.
+
+- **1.21 to 1.21.4**: each layer of each section has a vertex array of its own, which is among the slowest things to change in
+  a driver, and only the buffer in it differs. They share one, and only the buffer is changed. The game also goes through all
+  the sections in view once per layer; they are sorted into layers in one go. Needs OpenGL 4.3 or
+  `ARB_vertex_attrib_binding`, so not on macOS.
+- **1.21.5 to 26.2**: the same vertex array and index buffer are not bound again for each section.
+- **From 1.21.6**: most sections in view are air or solid rock, with nothing to draw. Each remembers it, so that the game
+  need not load their meshes from memory to find out.
+- **From 26.1**: where a layer lies in the shared buffers is only looked up for those there are, and in a map that takes
+  fewer steps.
+
+On a laptop with an RTX 4080, 1.21.1 at a render distance of 16 went from 487 to 717 frames per second with the first of these
+alone, and the slowest 1% from 221 to 305.
+
+Sodium and its relatives draw the world with code of their own, which is faster still. With one of them there is nothing left
+for this to do, and the setting is locked.
+
 ## With Vulkan
 
 An image of Vulkan cannot change its format, so the atlas gets a new one. The game's own code makes it: Tessera has it ask the

@@ -38,6 +38,7 @@ public final class Config {
     public static final Setting<Boolean> EVEN_TEXTURE_SIZES;
     public static final Setting<Boolean> FIT_TO_BUDGET;
     public static final Setting<Boolean> ASYNC_UPLOAD;
+    public static final Setting<Boolean> FASTER_WORLD;
     public static final Setting<TextureView> TEXTURE_VIEW;
     public static final Setting<Boolean> MIP_STREAMING;
     public static final Setting<Boolean> ENTITY_MIPMAPS;
@@ -104,6 +105,8 @@ public final class Config {
                 "Makes the largest textures of blocks and items smaller until their atlas fits the VRAM budget, with the filter of the mipmaps, as game engines do with their streaming pool. An atlas too large for the GPU, which would crash the game, is always made to fit.");
         ASYNC_UPLOAD = FabricConfig.bool("memory.asyncUpload", true,
                 "Brings compressed atlases to the GPU through a buffer that a background thread writes (OpenGL 4.4), or a piece per frame, instead of copying all of one at once while the game waits. Takes the size of the atlas in memory once more for some frames.");
+        FASTER_WORLD = FabricConfig.bool("world.fasterWorld", true,
+                "Draws the world with less work for the processor, which is what limits the frame rate wherever the graphics card is not: its sections share what the game sets up again for each one, and those with nothing in them are skipped. The world looks the same. A mod that draws the world itself, such as Sodium, leaves it nothing to do.");
         TEXTURE_VIEW = FabricConfig.choice("debug.textureView", TextureView.OFF,
                 "EXPERIMENTAL. Shows what the shaders do with the block atlas, as the view modes of game engines: mipmaps colours each pixel by the mip level it is read from (as it is, green, yellow, orange, red), samples by how many samples anisotropicFiltering takes (red for 16), streaming by whether mipStreaming has the detail that is asked for (green, or red until it arrives). Needs the same as textureFiltering.");
         MIP_STREAMING = FabricConfig.bool("memory.mipStreaming", false,
@@ -403,6 +406,20 @@ public final class Config {
                 )
                 .translation("tessera.configuration.mipmapBias")
                 .defineInRange("mipmapBias", 0, -20, 20));
+
+        builder.pop();
+
+        builder.push("world");
+
+        FASTER_WORLD = wrap(builder
+                .comment(
+                        "Draws the world with less work for the processor, which is what limits the frame rate wherever the",
+                        "graphics card is not: its sections share what the game sets up again for each one, and those with",
+                        "nothing in them are skipped. The world looks the same. A mod that draws the world itself, such as",
+                        "Sodium, leaves it nothing to do."
+                )
+                .translation("tessera.configuration.fasterWorld")
+                .define("fasterWorld", true));
 
         builder.pop();
 

@@ -120,6 +120,9 @@ public final class TesseraConfigScreen extends Screen {
     private final BoolOption fitToBudget = new BoolOption("fitToBudget", Config.FIT_TO_BUDGET, false, null);
     private final BoolOption asyncUpload = new BoolOption("asyncUpload", Config.ASYNC_UPLOAD, false, withCpu);
 
+    private final BoolOption fasterWorld = new BoolOption("fasterWorld", Config.FASTER_WORLD, false, () -> ModCompat.worldMod() == null ? null
+            : Lock.off(Component.translatable("tessera.configuration.locked.worldMod", ModCompat.worldMod())));
+
     private final BoolOption entityMipmaps = new BoolOption("entityMipmaps", Config.ENTITY_MIPMAPS, false, withOwnShaders);
     private final BoolOption mipStreaming = new BoolOption("mipStreaming", Config.MIP_STREAMING, false,
             () -> withOwnShaders.get() != null ? withOwnShaders.get() : whileCompressing.get() != null ? whileCompressing.get()
@@ -144,7 +147,7 @@ public final class TesseraConfigScreen extends Screen {
             new Section("quality", List.of(mipmapFilter, mipmapSharpness, mipmapCoverage, evenSizes, entityMipmaps)),
             new Section("filtering", List.of(textureFiltering, anisotropy, mipmapBias, textureView)),
             new Section("memory", List.of(maxResolution, mipStreaming, streamingPool, releaseMipmaps, releaseImages, trimAtlases)),
-            new Section("gpu", List.of(everythingOnGpu, gpuCompression, asyncUpload, vramBudgetAuto, vramBudget, fitToBudget)),
+            new Section("gpu", List.of(fasterWorld, everythingOnGpu, gpuCompression, asyncUpload, vramBudgetAuto, vramBudget, fitToBudget)),
             new Section("cacheAndDebug", List.of(cacheDirectory, extendedDebug)));
 
     /** What each preset changes; everything else goes to its default. */
@@ -238,7 +241,7 @@ public final class TesseraConfigScreen extends Screen {
         if (changed.stream().anyMatch(option -> option.restarts)) {
             return text("needsRestart").copy().withStyle(ChatFormatting.GOLD);
         }
-        return changed.stream().anyMatch(option -> option != extendedDebug)
+        return changed.stream().anyMatch(option -> option != extendedDebug && option != fasterWorld)
                 ? text("reloads").copy().withStyle(ChatFormatting.YELLOW) : Component.empty();
     }
 
