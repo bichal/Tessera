@@ -93,7 +93,7 @@ class AnimationShadersTest {
 
     private static String filtered(String source, TextureFilter filter, int anisotropy, boolean animations) {
         return AnimationShaders.patch(source, new AnimationShaders.Setup(animations ? 30 : -1, 31,
-                new FilterShaders.Mode(filter, anisotropy, -0.5F), 28, 29));
+                new FilterShaders.Mode(filter, anisotropy, -0.5F, net.bichal.mods.tessera.config.TextureView.OFF), 28, 29));
     }
 
     @Test

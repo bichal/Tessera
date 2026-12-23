@@ -26,12 +26,16 @@ after editing it):
 | `mipmapFilter` | `game` | How the smaller versions of a texture that are drawn from afar are made: `game`, `box`, `mitchell`, `kaiser` or `lanczos`. See [Mipmaps](How-it-works.md#mipmaps). Works on every version, with or without compression, and with shader packs |
 | `mipmapSharpness` | `0` | Sharpens those versions, `0` to `10` |
 | `preserveCutoutCoverage` | `true` | With a `mipmapFilter` other than `game`: draws as much of leaves, grass and other cutout textures from afar as from close by |
-| `maxTextureResolution` | `0` | Halves the textures of blocks and items larger than this as they load; `0` leaves them. A power of two, `16` at least |
+| `maxTextureResolution` | `0` | Halves the textures of blocks and items larger than this as they load, as long as that costs no mipmaps; `0` leaves them. A power of two, `16` at least |
+| `evenTextureSizes` | `true` | Enlarges textures of an odd size, such as 17x17, by a whole factor, so that the atlas keeps its mipmaps: the game gives it no more than its worst texture allows |
 | `textureFiltering` | `game` | **Experimental.** How the shaders read the block atlas: `game`, `smooth`, `rgss`, `bilinear` or `bicubic`. See [Texture filtering](How-it-works.md#texture-filtering). Needs OpenGL 4.2 or its extension; not on macOS, nor from Minecraft 26.3 on. Off while a shader pack is in use, and with Nvidium or Embeddium installed |
 | `anisotropicFiltering` | `0` | **Experimental.** Up to this many samples along the direction a texture is seen at a slant in, `2` to `16`. Needs the same as `textureFiltering` |
 | `mipmapBias` | `0` | **Experimental.** Tenths of a mip level, `-20` to `20`. Negative is sharper from afar, and shimmers more. Needs the same as `textureFiltering` |
+| `textureView` | `off` | **Experimental.** Colours the blocks by the mip level each pixel is read from (`mipmaps`: as it is, green, yellow, orange, red), or by the samples `anisotropicFiltering` takes (`samples`: from blue for 2 to red for 16). Needs the same as `textureFiltering` |
+| `asyncUpload` | `true` | Brings atlases to the GPU through a buffer that a background thread writes, instead of the game waiting for the copy. Takes the size of the atlas in memory once more for some frames |
 | `vramBudgetTargetMb` | `2048` | VRAM Tessera may use. Going over it logs a warning and stops the frames kept in VRAM from growing; atlases are compressed all the same, as that always takes less than vanilla |
 | `vramBudgetAuto` | `false` | Takes the budget from the GPU instead: three quarters of its VRAM (NVIDIA) or of the free VRAM at startup (AMD). Where the driver does not say, `vramBudgetTargetMb` counts |
+| `fitToBudget` | `false` | Makes the largest textures of blocks and items smaller until their atlas fits the budget. The block atlas of a 16384x16384 GPU takes 341 MB at most, so this does something with a budget below that. One that is too large for the GPU, which would crash the game, is made to fit whatever this says |
 | `cacheDirectory` | `tessera-cache` | Disk cache folder, relative to the game directory |
 | `showExtendedDebugBreakdown` | `false` | F3 also lists what each atlas saves |
 

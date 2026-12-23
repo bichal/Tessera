@@ -98,7 +98,7 @@ public final class AnimationShaders {
         FilterShaders.Mode filter = setup.filter();
         if (filter != null && filter.filter() == TextureFilter.GAME && !used.isEmpty()) {
             // The game's functions smooth the edges between texels themselves.
-            filter = new FilterShaders.Mode(TextureFilter.SMOOTH, filter.anisotropy(), filter.bias());
+            filter = new FilterShaders.Mode(TextureFilter.SMOOTH, filter.anisotropy(), filter.bias(), filter.view());
         }
         String declarations = MIX
                 + (!setup.animations() ? "" : ANIMATIONS.replace("MAP_UNIT", Integer.toString(setup.mapUnit()))

@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.compress;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.config.TextureView;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -50,7 +51,12 @@ public final class AtlasShaders {
 
     /** With this filter, whatever the settings say; null for none (self-test). */
     public static String rewrite(String source, net.bichal.mods.tessera.config.TextureFilter filter, int anisotropy, float bias) {
-        return rewrite(source, filter == null ? null : new FilterShaders.Mode(filter, anisotropy, bias));
+        return rewrite(source, filter == null ? null : new FilterShaders.Mode(filter, anisotropy, bias, TextureView.OFF));
+    }
+
+    /** With this filter and view (self-test). */
+    public static String rewrite(String source, net.bichal.mods.tessera.config.TextureFilter filter, int anisotropy, float bias, TextureView view) {
+        return rewrite(source, new FilterShaders.Mode(filter, anisotropy, bias, view));
     }
 
     private static String rewrite(String source, FilterShaders.Mode filter) {

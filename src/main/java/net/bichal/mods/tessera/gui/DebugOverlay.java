@@ -138,6 +138,13 @@ public final class DebugOverlay {
                     compressedMB, originalMB, percentageSaved));
             lines.add(String.format("Saved: §a%.2f MB§r", savedMB));
         }
+        String filtering = net.bichal.mods.tessera.compress.TextureFiltering.description();
+        String mipmaps = net.bichal.mods.tessera.atlas.SpriteMips.enabled()
+                ? Config.get(Config.MIPMAP_FILTER).name().toLowerCase(java.util.Locale.ROOT) : null;
+        if (filtering != null || mipmaps != null) {
+            lines.add("Textures: §b" + (filtering == null ? "" : filtering) + (filtering != null && mipmaps != null ? "§r, §b" : "")
+                    + (mipmaps == null ? "" : mipmaps + " mipmaps") + "§r");
+        }
         long animatedBytes = CompressedAtlases.keptForAnimationsBytes();
         if (animatedBytes > 0) {
             lines.add(String.format("Animated atlases (RGBA): §7%.2f MB§r%s", animatedBytes / (1024.0 * 1024.0),

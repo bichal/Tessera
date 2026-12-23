@@ -261,12 +261,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             if (failure != null) {
                 LOGGER.error("Background compression failed for {} -- keeping vanilla RGBA atlas", name, failure);
             } else if (compressed != null && !compressed.levels().isEmpty()) {
-                Minecraft.getInstance().execute(() -> {
-                    // A stale chain never overwrites a newer atlas.
-                    if (current()) {
-                        compressed(compressed, plan, null);
-                    }
-                });
+                // A stale chain never overwrites a newer atlas.
+                Minecraft.getInstance().execute(() -> StreamedUpload.start(compressed, Config.get(Config.ASYNC_UPLOAD), this::current,
+                        ready -> compressed(ready, plan, null)));
             }
         });
     }

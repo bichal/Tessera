@@ -37,7 +37,8 @@
   Where a GPU has none of them, the atlas stays as vanilla. Tessera checks the driver at startup
   (`GL_EXT_texture_compression_s3tc`, `GL_ARB_texture_compression_bptc`, `GL_KHR_texture_compression_astc_ldr`), and
   after uploading checks that the driver took the format; if not, the atlas stays as vanilla uploaded it.
-- Encoding runs on a background thread; only the GPU upload happens on the render thread.
+- Encoding runs on a background thread, and so does the copy to the GPU (`asyncUpload`): it goes into a buffer the driver
+  keeps mapped, with OpenGL 4.4, or a piece per frame. The render thread only makes the texture from the buffer.
 - Fully transparent texels are colour-bled as they are encoded, so cutout and GUI textures get no fringes.
 - Most of an atlas repeats itself: four in five 4x4 blocks of vanilla's are a copy of another one (empty space, flat
   colours). Each thread remembers the blocks it has encoded and copies the result for a repeat.
@@ -83,6 +84,14 @@ The levels replace the game's in the sprite itself, before the atlas is put toge
 them: compression, animations, `everythingOnGpu`, the disk cache, and atlases that are not compressed. From 1.21.11 on, a
 texture whose `.mcmeta` names a `mipmap_strategy` other than `auto`, or a cutoff bias, keeps the game's levels.
 The work is done natively, on the threads the game makes its own mip levels on.
+
+The game gives an atlas as many levels as its worst sprite can be halved into whole texels: with one of 17x17 among a
+thousand, no block has any. Tessera looks the sprites over before the atlas is laid out, and enlarges such a one until it can
+be halved as often as the others, each texel to a square of the same (`evenTextureSizes`).
+
+`fitToBudget` looks at their sizes too: if the atlas would not fit the VRAM budget, or the GPU, the limit for the largest
+textures is halved until it does. All sizes are settled at once and tried out with the game's own stitcher, padding and gaps
+included, before any image is touched. Neither setting takes mip levels from the atlas.
 
 `maxTextureResolution` uses the same filter to make a texture smaller as it is loaded, before anything else has seen it. A
 texture with only opaque and invisible texels stays that way.

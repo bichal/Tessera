@@ -22,13 +22,20 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   See Fixed.
 - `maxTextureResolution` (off): textures of blocks and items larger than this are made smaller as they load, with the filter of
   the mip levels. It saves VRAM, RAM, encoding and stitching alike.
+- `fitToBudget` (off): the largest textures of blocks and items are made smaller until their atlas fits the VRAM budget, as
+  the streaming pool of an engine does. Where an atlas would be larger than the GPU allows, that is done anyway: the game
+  would have crashed.
+- `textureView` (off, experimental): colours the blocks by the mip level each pixel is read from, or by the samples that
+  anisotropic filtering takes, as the view modes of game engines. F3 says how textures are filtered.
 - `smoothAnimations` (off, experimental): with `animationsInShader`, blends the frames of every animation, not only of
   those whose texture asks for it.
 - The settings screen has a section for mipmaps and filtering, and Best Looks uses them.
-- `-PselftestSettings` runs the self-test with any settings.
+- `-PselftestSettings` runs the self-test with any settings, and `-PselftestPack` with a resource pack.
 
 ### Changed
 
+- `asyncUpload` (on by default): a compressed atlas reaches the GPU through a buffer that a background thread writes, or a
+  piece per frame before OpenGL 4.4. The render thread no longer copies all of it at once.
 - `everythingOnGpu` uses the disk cache: the blocks are read back in small pieces once they are in use, and the next start
   with the same textures encodes no atlas again. Blocks the CPU encoded earlier serve too.
 - The tables the rewritten shaders read are updated without touching the game's texture units where the driver has direct
@@ -38,6 +45,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- One texture of an odd size, 17x17 from any mod or pack, took the mipmaps from every block: the game gives an atlas as many
+  as its worst sprite can be halved. `evenTextureSizes` (on by default) enlarges such a texture by a whole factor, which
+  looks the same, and the atlas keeps its levels.
 - Far away blocks took the colour of others: bricks turned blue and planks green. On the smallest mip level sixteen sprites
   share a compressed 4x4 block, which cannot hold sixteen unrelated colours, and the game places sprites by name. With
   `arrangeAtlases` those that look alike share their blocks. On vanilla's block atlas that level goes from 22.7 to 30.6 dB,

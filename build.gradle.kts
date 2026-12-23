@@ -31,6 +31,8 @@ val selftestDump = findProperty("selftestDump") as String?
 val selftestWorldCommands = findProperty("selftestWorld") as String?
 // -PselftestSettings=<section.key>=<value>[;...] sets Tessera's settings for the run, in the loader's own file.
 val selftestSettings = findProperty("selftestSettings") as String?
+// -PselftestPack=<zip> turns that resource pack on in the run.
+val selftestPack = findProperty("selftestPack") as String?
 val selftestDir = rootProject.file("versions/${modProps.currentVersion}/run-selftest")
 
 pluginManager.withPlugin("net.neoforged.moddev") { configure<NeoForgeExtension> {
@@ -161,6 +163,7 @@ run {
     val prepareSelftest = tasks.register("prepareSelftest") {
         val dir = selftestDir
         val settings = selftestSettings
+        val pack = selftestPack?.let { File(it) }
         val showcase = selftestWorldCommands != null
         val fabric = modProps.isFabric
         doLast {
@@ -168,9 +171,12 @@ run {
             dir.mkdirs()
             dir.resolve("options.txt").writeText(
                 listOf("onboardAccessibility:false", "narrator:0", "soundCategory_master:0.0",
-                    if (showcase) "renderDistance:8" else "renderDistance:2")
+                    if (showcase) "renderDistance:8" else "renderDistance:2",
+                    if (pack != null) "resourcePacks:[\"vanilla\",\"file/${pack.name}\"]" else "")
+                    .filter { it.isNotEmpty() }
                     .joinToString("\n", postfix = "\n")
             )
+            pack?.copyTo(dir.resolve("resourcepacks/${pack.name}"))
             if (settings != null) {
                 dir.resolve("config").mkdirs()
                 if (fabric) {

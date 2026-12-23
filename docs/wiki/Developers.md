@@ -75,6 +75,8 @@ Any setting can be tried, as `section.key=value` with `;` between them:
 ./gradlew :1.21.1-fabric:selftest "-PselftestSettings=mipmaps.mipmapFilter=kaiser;filtering.textureFiltering=smooth"
 ```
 
+`-PselftestPack=<zip>` turns a resource pack on in the run.
+
 ### Releases and descriptions
 
 This README is also the description on Modrinth and CurseForge (everything outside `publish:off` blocks). Changelogs

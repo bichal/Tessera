@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.TextureFilter;
+import net.bichal.mods.tessera.config.TextureView;
 import net.bichal.mods.tessera.util.ParallelWork;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -47,15 +48,24 @@ public final class TextureFiltering {
     static FilterShaders.Mode mode() {
         TextureFilter filter = Config.get(Config.TEXTURE_FILTERING);
         int anisotropy = Config.get(Config.ANISOTROPIC_FILTERING), bias = Config.get(Config.MIPMAP_BIAS);
-        if (filter == TextureFilter.GAME && anisotropy < 2 && bias == 0 || !AtlasShaders.possibleHere() || !AtlasShaders.drawTheBlocks()) {
+        TextureView view = Config.get(Config.TEXTURE_VIEW);
+        if (filter == TextureFilter.GAME && anisotropy < 2 && bias == 0 && view == TextureView.OFF || !AtlasShaders.possibleHere() || !AtlasShaders.drawTheBlocks()) {
             return null;
         }
-        return new FilterShaders.Mode(filter, Math.max(1, anisotropy), bias / 10.0F);
+        return new FilterShaders.Mode(filter, Math.max(1, anisotropy), bias / 10.0F, view);
     }
 
     /** Whether the shaders filter an atlas now. */
     public static boolean active() {
         return map != 0;
+    }
+
+    /** For F3: what the shaders do with the atlas now, or null for nothing. */
+    public static String description() {
+        FilterShaders.Mode mode = active() ? mode() : null;
+        return mode == null ? null : mode.filter().name().toLowerCase(java.util.Locale.ROOT)
+                + (mode.anisotropy() > 1 ? ", " + mode.anisotropy() + "x anisotropic" : "")
+                + (mode.bias() != 0 ? String.format(", %+.1f mip levels", mode.bias()) : "");
     }
 
     /** Whether the shaders may blend the texels of {@code atlas}: then invisible ones need a colour. */

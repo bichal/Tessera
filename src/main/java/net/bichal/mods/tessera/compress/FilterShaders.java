@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.config.TextureFilter;
+import net.bichal.mods.tessera.config.TextureView;
 
 /**
  * The texture filters the rewritten shaders have ({@link AnimationShaders}, {@link TextureFiltering}).
@@ -21,14 +22,16 @@ final class FilterShaders {
      *
      * @param anisotropy samples along the longer axis of a pixel's footprint, at most; 1 for none
      * @param bias       mip levels added to the one a pixel's footprint asks for
+     * @param view       what to colour the result by
      */
-    record Mode(TextureFilter filter, int anisotropy, float bias) {
+    record Mode(TextureFilter filter, int anisotropy, float bias, TextureView view) {
     }
 
     static String declarations(Mode mode, int spritesUnit, int atlasUnit) {
         return "#define TESSERA_FILTER " + mode.filter().ordinal() + "\n"
                 + "#define TESSERA_ANISOTROPY " + Math.max(1, mode.anisotropy()) + "\n"
                 + "#define TESSERA_BIAS " + mode.bias() + "\n"
+                + "#define TESSERA_VIEW " + mode.view().ordinal() + "\n"
                 + "layout(binding = " + spritesUnit + ") uniform usampler2D tessera_Sprites;\n"
                 + "layout(binding = " + atlasUnit + ") uniform sampler2D tessera_Atlas;\n" + FUNCTIONS;
     }
@@ -193,6 +196,15 @@ final class FilterShaders {
                 if (tessera_cutout) {
                     color.a = color.a < 0.5 ? 0.0 : 1.0;
                 }
+            #if TESSERA_VIEW == 1
+                vec3 paint = mix(vec3(0.1, 0.8, 0.2), vec3(1.0, 0.9, 0.1), clamp(tessera_lod - 1.0, 0.0, 1.0));
+                paint = mix(paint, vec3(1.0, 0.5, 0.0), clamp(tessera_lod - 2.0, 0.0, 1.0));
+                paint = mix(paint, vec3(0.9, 0.05, 0.05), clamp(tessera_lod - 3.0, 0.0, 1.0));
+                color.rgb = mix(color.rgb, paint, 0.65 * min(tessera_lod, 1.0));
+            #elif TESSERA_VIEW == 2
+                float many = log2(float(tessera_taps)) / 4.0;
+                color.rgb = mix(color.rgb, mix(vec3(0.1, 0.4, 1.0), vec3(1.0, 0.1, 0.0), many), tessera_taps > 1 ? 0.65 : 0.0);
+            #endif
                 return color;
             }
 

@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.selftest;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.config.TextureFilter;
+import net.bichal.mods.tessera.config.TextureView;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.opengl.GL11;
@@ -117,6 +118,15 @@ final class FilterCheck {
                 out.add(String.format("  %s filtered by %s: %d of %d pixels outside their sprite's colours (by %d at most%s), %d texels not as they are, %.1f ms",
                         name, how, outside, pixels, Math.max(0, most), most > TOLERANCE ? ": " + worst : "", changed, (System.nanoTime() - start) / 1e6));
                 ok &= outside == 0 && changed == 0;
+            }
+        }
+        for (TextureView view : TextureView.values()) {
+            ByteBuffer drawn = draw(AtlasShaders.rewrite(FRAGMENT, TextureFilter.SMOOTH, 8, 0.0F, view), glId, sprites, width, height);
+            if (drawn == null) {
+                out.add("  the shader rewritten for the view " + view + " does not compile or link");
+                ok = false;
+            } else {
+                MemoryUtil.memFree(drawn);
             }
         }
         MemoryUtil.memFree(plain);
