@@ -189,6 +189,12 @@ With `everythingOnGpu` textures are compressed where they already are:
   ready the game draws the one it uploaded.
 - It uses nothing beyond OpenGL 3.2, which the game needs anyway: GLSL 1.50, integer render targets, pixel buffers, fences.
 
+## With Vulkan
+
+An image of Vulkan cannot change its format, so the atlas gets a new one. The game's own code makes it: Tessera has it ask the
+device for compressed formats, and answers with one of them when it asks what the new image's format is in Vulkan. The game's
+code also sends the blocks, those of the frames of animations included, and frees the old image once nothing uses it.
+
 ## Outside the atlases, and in RAM
 
 - After uploading an atlas the game keeps every sprite's image in RAM, with its mip levels, and never reads the mip

@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
  * {@code animationsInShader} and {@code textureFiltering}: every shader the game compiles passes through here as text. Where this does not
- * apply (from 26.3 on the game's OpenGL code is elsewhere), no shader is rewritten and the setting stays off.
+ * apply (from 26.3 on it is {@link PipelineShadersMixin} that does), no shader is rewritten and the settings stay off.
  * The game's own names, on Fabric too: these classes are not obfuscated.
  */
 @Pseudo

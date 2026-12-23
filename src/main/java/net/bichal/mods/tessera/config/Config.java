@@ -71,7 +71,7 @@ public final class Config {
         RELEASE_SPRITE_IMAGES = FabricConfig.bool("memory.releaseSpriteImages", false,
                 "Frees the sprites' full-size images too, but for those of items: 9 MB more in vanilla, 70 MB with a 128x pack. Some mods read them after loading, to find a block's colour or its transparent parts, and crash or misbehave without them. Try it with yours.");
         ANIMATIONS_IN_SHADER = FabricConfig.bool("animations.animationsInShader", false,
-                "VERY EXPERIMENTAL. The shaders that draw the blocks play their animations, as game engines play flipbooks: every frame waits in VRAM, compressed, and each tick only says which one to show. Nothing is uploaded or copied, and no blended frame is kept in memory. Needs the native library and OpenGL 4.2 or its extension (not on macOS, nor from Minecraft 26.3 on). Off while a shader pack is in use, and with Kerria installed. A mod that draws blocks with shaders of its own shows them without movement. Restart the game after changing it.");
+                "VERY EXPERIMENTAL. The shaders that draw the blocks play their animations, as game engines play flipbooks: every frame waits in VRAM, compressed, and each tick only says which one to show. Nothing is uploaded or copied, and no blended frame is kept in memory. Needs the native library and OpenGL 4.2 or its extension (not on macOS, nor with Vulkan). Off while a shader pack is in use, and with Kerria installed. A mod that draws blocks with shaders of its own shows them without movement. Restart the game after changing it.");
         ANIMATION_MEMORY_MB = FabricConfig.integer("animations.animationMemoryMb", 32, 8, 2048,
                 "Memory in megabytes the blended steps of an atlas's animated textures may take. Vanilla's textures need about 2 and keep every step at any value. High-resolution packs blend in fewer steps to stay within it: a 128x pack needs about 100 to keep them all. More takes that much more RAM and a longer first launch.");
         ANIMATION_FRAMES_IN_VRAM = FabricConfig.bool("animations.animationFramesInVram", false,
@@ -85,7 +85,7 @@ public final class Config {
         MAX_TEXTURE_RESOLUTION = FabricConfig.integer("mipmaps.maxTextureResolution", 0, 0, 4096,
                 "Block and item textures larger than this are halved until they are not, as they load: 0 leaves them as they are. A 512x pack at 128 takes a sixteenth of its memory, on the GPU and off it, and loads that much faster. Rounded down to a power of two, 16 at least.");
         TEXTURE_FILTERING = FabricConfig.choice("filtering.textureFiltering", TextureFilter.GAME,
-                "EXPERIMENTAL. How blocks read their textures. game: as Minecraft does. smooth: as sharp, without jagged or crawling edges between texels, for next to nothing. rgss: four samples per pixel, for less shimmer at an angle. bilinear: blurred texels, as most 3D games have them. bicubic: the same, sharper and slower. Nothing bleeds in from neighbouring textures. Needs OpenGL 4.2 or its extension (not on macOS, nor from Minecraft 26.3 on). Off while a shader pack is in use. Best with a mipmapFilter other than game.");
+                "EXPERIMENTAL. How blocks read their textures. game: as Minecraft does. smooth: as sharp, without jagged or crawling edges between texels, for next to nothing. rgss: four samples per pixel, for less shimmer at an angle. bilinear: blurred texels, as most 3D games have them. bicubic: the same, sharper and slower. Nothing bleeds in from neighbouring textures. Needs OpenGL 4.2 or its extension (not on macOS, nor with Vulkan). Off while a shader pack is in use. Best with a mipmapFilter other than game.");
         ANISOTROPIC_FILTERING = FabricConfig.integer("filtering.anisotropicFiltering", 0, 0, 16,
                 "EXPERIMENTAL. Samples along the direction a texture is seen at a slant in, 2 to 16 at most, or 0 for none: floors and walls that lead away stay sharp instead of blurring. Only pixels seen at a slant cost more. Needs the same as textureFiltering.");
         MIPMAP_BIAS = FabricConfig.integer("filtering.mipmapBias", 0, -20, 20,
@@ -286,7 +286,7 @@ public final class Config {
                         "VERY EXPERIMENTAL. The shaders that draw the blocks play their animations, as game engines play",
                         "flipbooks: every frame waits in VRAM, compressed, and each tick only says which one to show. Nothing",
                         "is uploaded or copied, and no blended frame is kept in memory. Needs the native library and OpenGL",
-                        "4.2 or its extension (not on macOS, nor from Minecraft 26.3 on). Off while a shader pack is in use,",
+                        "4.2 or its extension (not on macOS, nor with Vulkan). Off while a shader pack is in use,",
                         "and with Kerria installed. A mod that draws blocks with shaders of its own shows them without",
                         "movement. Restart the game after changing it."
                 )
@@ -380,7 +380,7 @@ public final class Config {
                         "jagged or crawling edges between texels, for next to nothing. rgss: four samples per pixel, for less",
                         "shimmer at an angle. bilinear: blurred texels, as most 3D games have them. bicubic: the same,",
                         "sharper and slower. Nothing bleeds in from neighbouring textures. Needs OpenGL 4.2 or its extension",
-                        "(not on macOS, nor from Minecraft 26.3 on). Off while a shader pack is in use. Best with a",
+                        "(not on macOS, nor with Vulkan). Off while a shader pack is in use. Best with a",
                         "mipmapFilter other than game."
                 )
                 .translation("tessera.configuration.textureFiltering")

@@ -7,6 +7,7 @@ import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.GpuAtlasTask.Plan;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
@@ -280,7 +281,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             LOGGER.error("Background compression failed for {} -- keeping vanilla RGBA atlas", name, failure);
         } else if (compressed != null && !compressed.levels().isEmpty()) {
             // A stale chain never overwrites a newer atlas.
-            Minecraft.getInstance().execute(() -> StreamedUpload.start(compressed, Config.get(Config.ASYNC_UPLOAD), this::current,
+            Minecraft.getInstance().execute(() -> StreamedUpload.start(compressed, Config.get(Config.ASYNC_UPLOAD) && !Vulkan.active(), this::current,
                     ready -> compressed(ready, plan, null, prepared)));
         }
     }
@@ -301,10 +302,11 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private void compressed(CompressedAtlas ready, Plan plan, GpuAnimations animations, AtlasStreaming.Prepared prepared) {
         AtlasStreaming.Prepared streamed = null;
         try {
-            int glId = TesseraCompat.glId(atlas);
+            // With Vulkan the atlas gets another image, and that a number of ours.
+            int glId = Vulkan.active() ? VulkanTextures.replace(atlas, ready) : TesseraCompat.glId(atlas);
             streamed = prepared != null && AtlasStreaming.start(prepared, glId, TesseraCompat.gpuTexture(atlas)) ? prepared : null;
             CompressedAtlas compressed = prepared != null && streamed == null ? prepared.whole : ready;
-            long resident = AtlasCompressionDriver.upload(glId, compressed);
+            long resident = Vulkan.active() ? AtlasCompressionDriver.uploaded(compressed, glId != 0) : AtlasCompressionDriver.upload(glId, compressed);
             if (resident < 0) {
                 if (animations != null) {
                     animations.release();

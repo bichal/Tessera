@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
@@ -69,7 +70,7 @@ final class GpuFrameBank {
 
     /** A bank for an atlas, or {@code null} where this context cannot copy compressed images (render thread). */
     static GpuFrameBank create(String atlasName, CompressionPipeline.Target target) {
-        if (target.blockWidth() != 4 || target.blockHeight() != 4 || !GpuCapabilities.detect().supported()) {
+        if (Vulkan.active() || target.blockWidth() != 4 || target.blockHeight() != 4 || !GpuCapabilities.detect().supported()) {
             return null;
         }
         var caps = GL.getCapabilities();

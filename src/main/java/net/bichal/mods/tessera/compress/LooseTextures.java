@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.compress;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
@@ -159,7 +160,7 @@ public final class LooseTextures {
     /** Once per client tick. */
     public static void tick() {
         tick++;
-        if (JOBS.isEmpty() && !Config.get(Config.COMPRESS_LOOSE_TEXTURES)) {
+        if (Vulkan.active() || JOBS.isEmpty() && !Config.get(Config.COMPRESS_LOOSE_TEXTURES)) {
             return;
         }
         if (reloading) {

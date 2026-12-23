@@ -17,7 +17,10 @@ import java.util.regex.Pattern;
 public final class AnimationShaders {
 
     /** The atlas's sampler: in the game's shaders, and in Sodium's for blocks. */
-    private static final Pattern SAMPLER = Pattern.compile("uniform\\s+sampler2D\\s+(Sampler0|u_BlockTex)\\s*;[^\\n]*\\n?");
+    /** The one with blocks: the game's name for it, and Sodium's. */
+    private static final Pattern SAMPLER = sampler("Sampler0|u_BlockTex");
+    /** Where the game has renamed everything, the texture that a shader reads with one of the functions that are replaced here. */
+    private static final Pattern SAMPLED = Pattern.compile("\\b(?:texture|sampleNearest|sampleRGSS)\\s*\\(\\s*(_uniform_\\w+)\\s*,");
     private static final Pattern VERSION = Pattern.compile("(?m)^\\s*#version[^\\n]*\\n");
     private static final Pattern MAIN = Pattern.compile("(?m)^\\s*void\\s+main\\s*\\(");
 
@@ -56,7 +59,23 @@ public final class AnimationShaders {
      *         that is not understood
      */
     static String patch(String source, Setup setup) {
-        Matcher sampler = SAMPLER.matcher(source);
+        return patch(source, setup, null);
+    }
+
+    private static Pattern sampler(String names) {
+        return Pattern.compile("uniform\\s+sampler2D\\s+(" + names + ")\\s*;[^\\n]*\\n?");
+    }
+
+    /** The name of the texture a fragment shader of 26.3 or later reads, or null. */
+    static String sampled(String source) {
+        Matcher call = SAMPLED.matcher(source);
+        return call.find() && sampler(call.group(1)).matcher(source).find() ? call.group(1) : null;
+    }
+
+    /** @param name of the texture; null for one of those that are known */
+    static String patch(String source, Setup setup, String name) {
+        Pattern declaration = name == null ? SAMPLER : sampler(name);
+        Matcher sampler = declaration.matcher(source);
         Matcher version = VERSION.matcher(source);
         if (!sampler.find() || !version.find() || source.contains("tessera_")) {
             return null;
@@ -98,7 +117,7 @@ public final class AnimationShaders {
             }
         }
         Matcher main = MAIN.matcher(patched);
-        Matcher declared = SAMPLER.matcher(patched);
+        Matcher declared = declaration.matcher(patched);
         if (!main.find() || !declared.find() || declared.start() > main.start()) {
             return null;
         }
@@ -122,9 +141,9 @@ public final class AnimationShaders {
     // ---- vertex shaders ----
 
     /** The coordinate handed to the fragment shader: the game's, and Sodium's for blocks. */
-    private static final Pattern COORDINATE = Pattern.compile("(?m)^\\s*out\\s+vec2\\s+(texCoord0|v_TexCoord)\\s*;");
+    private static final Pattern COORDINATE = Pattern.compile("(?m)^\\s*out\\s+vec2\\s+(texCoord0|v_TexCoord|_interface_variable_\\d+)\\s*;");
     private static final Pattern MAIN_START = Pattern.compile("(?m)^\\s*void\\s+main\\s*\\(\\s*(void)?\\s*\\)");
-    private static final Pattern PROJECTION = Pattern.compile("\\b(ProjMat|u_ProjectionMatrix)\\b");
+    private static final Pattern PROJECTION = Pattern.compile("\\b(\\w+\\.ProjMat|ProjMat(?!\\s*;)|u_ProjectionMatrix)\\b");
 
     /**
      * Has a vertex shader note which sprites of the atlas are near, for {@link AtlasStreaming}.
@@ -134,14 +153,23 @@ public final class AnimationShaders {
      * @return null when it hands on no coordinate that is known
      */
     static String patchVertices(String source, Setup setup, int imageUnit) {
+        return patchVertices(source, setup, imageUnit, null);
+    }
+
+    /** @param atlas what the fragment shader calls the texture; null for one of the names that are known */
+    static String patchVertices(String source, Setup setup, int imageUnit, String atlas) {
         Matcher coordinate = COORDINATE.matcher(source);
         Matcher version = VERSION.matcher(source);
         Matcher main = MAIN_START.matcher(source);
         if (!coordinate.find() || !version.find() || !main.find() || !source.contains("gl_Position") || source.contains("tessera_")) {
             return null;
         }
-        String name = coordinate.group(1), sampler = name.equals("texCoord0") ? "Sampler0" : "u_BlockTex";
-        boolean declared = SAMPLER.matcher(source).results().anyMatch(found -> found.group(1).equals(sampler));
+        String name = coordinate.group(1);
+        if (atlas != null && coordinate.find()) {
+            return null; // which one?
+        }
+        String sampler = atlas != null ? atlas : name.equals("texCoord0") ? "Sampler0" : "u_BlockTex";
+        boolean declared = sampler(sampler).matcher(source).find();
         Matcher projection = PROJECTION.matcher(source);
         // 1.43 is a field of view of 70 degrees.
         String focal = projection.find() ? projection.group(1) + "[1][1]" : "1.43";

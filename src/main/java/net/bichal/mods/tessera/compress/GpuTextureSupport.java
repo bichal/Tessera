@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.compat.Vulkan;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
 
@@ -49,7 +50,7 @@ public enum GpuTextureSupport {
         }
         boolean found;
         try {
-            found = check.test(GL.getCapabilities());
+            found = Vulkan.active() ? this == ASTC ? VulkanTextures.supportsAstc() : VulkanTextures.supportsBc() : check.test(GL.getCapabilities());
         } catch (Throwable ignored) {
             return false; // no GL context on this thread yet
         }

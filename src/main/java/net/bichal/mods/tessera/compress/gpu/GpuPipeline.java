@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress.gpu;
 
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11;
@@ -77,7 +78,7 @@ public final class GpuPipeline {
 
     /** Whether atlases go through the pipeline. Any thread. */
     public static boolean enabled() {
-        return failure == null && Config.get(Config.EVERYTHING_ON_GPU) && !Config.get(Config.DISABLE_NATIVE_COMPRESSION);
+        return failure == null && Config.get(Config.EVERYTHING_ON_GPU) && !Config.get(Config.DISABLE_NATIVE_COMPRESSION) && !Vulkan.active();
     }
 
     /** Why it is off although the setting is on, or null. */

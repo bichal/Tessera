@@ -23,11 +23,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 //? >=1.21.10 {
 /*@Mixin(net.minecraft.client.renderer.texture.ReloadableTexture.class)
+*///?} else if fabric {
+/*@Pseudo
+@Mixin(value = SimpleTexture.class, targets = "net.minecraft.class_10537") // ReloadableTexture, from 1.21.4 on
 *///?} else {
 @Pseudo
 @Mixin(value = SimpleTexture.class, targets = "net.minecraft.client.renderer.texture.ReloadableTexture") // from 1.21.4 on
 //?}
 public abstract class EntityTextureMixin {
+
+    // method_65856: doLoad on Fabric 1.21.4, which the build for 1.21.1 has no name for.
 
     //? >=1.21.11 {
     /*@Shadow
@@ -44,10 +49,10 @@ public abstract class EntityTextureMixin {
 
     /** While the image is open: up to 1.21.3 the upload closes it. */
     //? >=1.21.11 {
-    /*@Inject(method = "doLoad", at = @At("HEAD"), require = 0)
+    /*@Inject(method = {"doLoad", "method_65856"}, at = @At("HEAD"), require = 0)
     private void tessera$makeLevels(NativeImage image, CallbackInfo ci) {
     *///?} else {
-    @Inject(method = "doLoad", at = @At("HEAD"), require = 0)
+    @Inject(method = {"doLoad", "method_65856"}, at = @At("HEAD"), require = 0)
     private void tessera$makeLevels(NativeImage image, boolean blur, boolean clamp, CallbackInfo ci) {
     //?}
         if (tessera$levels != null) {
@@ -63,34 +68,41 @@ public abstract class EntityTextureMixin {
     }
 
     //? >=1.21.10 {
-    /*@ModifyArg(method = "doLoad", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/GpuDevice;createTexture(Ljava/util/function/Supplier;ILcom/mojang/blaze3d/textures/TextureFormat;IIII)Lcom/mojang/blaze3d/textures/GpuTexture;"),
+    /*@ModifyArg(method = {"doLoad", "method_65856"}, at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/GpuDevice;createTexture(Ljava/util/function/Supplier;ILcom/mojang/blaze3d/textures/TextureFormat;IIII)Lcom/mojang/blaze3d/textures/GpuTexture;"),
             index = 6, require = 0)
     private int tessera$room(int levels) {
         return tessera$levels == null ? levels : tessera$levels.length;
     }
 
     /^* 26.2. ^/
-    @ModifyArg(method = "doLoad", at = @At(value = "INVOKE", remap = false, target = "Lcom/mojang/blaze3d/systems/GpuDevice;createTexture(Ljava/util/function/Supplier;ILcom/mojang/blaze3d/GpuFormat;IIII)Lcom/mojang/blaze3d/textures/GpuTexture;"),
+    @ModifyArg(method = {"doLoad", "method_65856"}, at = @At(value = "INVOKE", remap = false, target = "Lcom/mojang/blaze3d/systems/GpuDevice;createTexture(Ljava/util/function/Supplier;ILcom/mojang/blaze3d/GpuFormat;IIII)Lcom/mojang/blaze3d/textures/GpuTexture;"),
             index = 6, require = 0)
     private int tessera$roomLater(int levels) {
         return tessera$levels == null ? levels : tessera$levels.length;
     }
 
+    /^* 26.3. ^/
+    @ModifyArg(method = {"doLoad", "method_65856"}, at = @At(value = "INVOKE", remap = false, target = "Lcom/mojang/renderpearl/api/device/GpuDevice;createTexture(Ljava/util/function/Supplier;ILcom/mojang/renderpearl/api/GpuFormat;IIII)Lcom/mojang/renderpearl/api/textures/GpuTexture;"),
+            index = 6, require = 0)
+    private int tessera$roomLatest(int levels) {
+        return tessera$levels == null ? levels : tessera$levels.length;
+    }
+
     /^* 1.21.5. ^/
-    @ModifyArg(method = "doLoad", at = @At(value = "INVOKE", remap = false, target = "Lcom/mojang/blaze3d/systems/GpuDevice;createTexture(Ljava/util/function/Supplier;Lcom/mojang/blaze3d/textures/TextureFormat;III)Lcom/mojang/blaze3d/textures/GpuTexture;"),
+    @ModifyArg(method = {"doLoad", "method_65856"}, at = @At(value = "INVOKE", remap = false, target = "Lcom/mojang/blaze3d/systems/GpuDevice;createTexture(Ljava/util/function/Supplier;Lcom/mojang/blaze3d/textures/TextureFormat;III)Lcom/mojang/blaze3d/textures/GpuTexture;"),
             index = 4, require = 0)
     private int tessera$roomBefore(int levels) {
         return tessera$levels == null ? levels : tessera$levels.length;
     }
     *///?} else {
-    @ModifyArg(method = "doLoad", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/TextureUtil;prepareImage(IIII)V"),
+    @ModifyArg(method = {"doLoad", "method_65856"}, at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/TextureUtil;prepareImage(IIII)V"),
             index = 1, require = 0)
     private int tessera$room(int maxLevel) {
         return tessera$levels == null ? maxLevel : tessera$levels.length - 1;
     }
     //?}
 
-    @Inject(method = "doLoad", at = @At("RETURN"), require = 0)
+    @Inject(method = {"doLoad", "method_65856"}, at = @At("RETURN"), require = 0)
     private void tessera$fillLevels(CallbackInfo ci) {
         NativeImage[] levels = tessera$levels;
         tessera$levels = null;

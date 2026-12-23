@@ -23,6 +23,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   shaders say which ones those are. A 16384x16384 atlas of a 512x pack takes 5 MB and the pool instead of 341 MB.
 - `entityMipmaps` (off, experimental): the textures of mobs, armor and other entities get mipmaps, and `textureFiltering`
   and `anisotropicFiltering` filter them too.
+- Atlases are compressed where the game draws with Vulkan too (Minecraft 26.2 and 26.3): it used to leave them as they were.
+- `animationsInShader`, `textureFiltering` and all that goes with them work on Minecraft 26.3.
+- The settings screen shows in red what this version of Minecraft or Vulkan cannot have, and says where it works.
 - `arrangeAtlases` (on by default): sprites of one size and similar colours are placed next to each other in their atlas.
   See Fixed.
 - `maxTextureResolution` (off): textures of blocks and items larger than this are made smaller as they load, with the filter of
@@ -51,6 +54,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- On Minecraft 26.3 Tessera bound textures behind the back of the game, which could then draw with another one.
 - One texture of an odd size, 17x17 from any mod or pack, took the mipmaps from every block: the game gives an atlas as many
   as its worst sprite can be halved. `evenTextureSizes` (on by default) enlarges such a texture by a whole factor, which
   looks the same, and the atlas keeps its levels.

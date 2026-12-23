@@ -1,7 +1,9 @@
 package net.bichal.mods.tessera.selftest;
 
 import net.bichal.mods.tessera.compat.ModCompat;
+import net.bichal.mods.tessera.compat.GameVersions;
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
 import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
@@ -102,7 +104,7 @@ public final class TesseraSelfTest {
     /**
      * -Dtessera.selftest.world=<commands file>: opens (creating it on the first run) a creative superflat
      * world, builds a showcase of textures with the commands of that file, stands the player in front of
-     * it and leaves {@code tessera-world-ready} in the game directory for a screenshot. 1.21.1 only.
+     * it and leaves {@code tessera-world-ready} in the game directory for a screenshot. 1.21.1 and 26.1 on.
      */
     private static final String WORLD_SHOT_COMMANDS = System.getProperty("tessera.selftest.world");
     private static final boolean WORLD_SHOT = WORLD_SHOT_COMMANDS != null;
@@ -113,7 +115,7 @@ public final class TesseraSelfTest {
     private static List<String> worldCommands;
 
     private static void worldShotTick() {
-        //? <1.21.10 {
+        //? if <1.21.10 || >=26.1 {
         ticks++;
         Minecraft mc = Minecraft.getInstance();
         try {
@@ -123,21 +125,28 @@ public final class TesseraSelfTest {
                     if (mc.getLevelSource().levelExists(WORLD_NAME)) {
                         flows.openWorld(WORLD_NAME, () -> LOGGER.error("Tessera world shot: the world did not open"));
                     } else {
+                        //? >=26.1 {
+                        /*var settings = new net.minecraft.world.level.LevelSettings(WORLD_NAME, net.minecraft.world.level.GameType.CREATIVE,
+                                new net.minecraft.world.level.LevelSettings.DifficultySettings(net.minecraft.world.Difficulty.PEACEFUL, false, false),
+                                true, net.minecraft.world.level.WorldDataConfiguration.DEFAULT);
+                        *///?} else {
                         var settings = new net.minecraft.world.level.LevelSettings(WORLD_NAME,
                                 net.minecraft.world.level.GameType.CREATIVE, false, net.minecraft.world.Difficulty.PEACEFUL,
                                 true, new net.minecraft.world.level.GameRules(),
                                 net.minecraft.world.level.WorldDataConfiguration.DEFAULT);
+                        //?}
                         flows.createFreshLevel(WORLD_NAME, settings, net.minecraft.world.level.levelgen.WorldOptions.defaultWithRandomSeed(),
                                 access -> access.lookupOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
                                         .getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value()
                                         .createWorldDimensions(),
-                                mc.screen);
+                                null);
                     }
                 }
                 return;
             }
             if (worldJoinedTick < 0) {
                 worldJoinedTick = ticks;
+                //? <1.21.10
                 mc.options.hideGui = true;
                 worldCommands = Files.readAllLines(java.nio.file.Path.of(WORLD_SHOT_COMMANDS));
                 LOGGER.info("Tessera world shot: in the world, running {} commands", worldCommands.size());
@@ -162,7 +171,7 @@ public final class TesseraSelfTest {
             mc.stop();
         }
         //?} else
-        if (ticks++ == 0) LOGGER.warn("Tessera world shot: only built for 1.21.1");
+        if (ticks++ == 0) LOGGER.warn("Tessera world shot: not built for this version");
     }
 
     /**
@@ -224,12 +233,45 @@ public final class TesseraSelfTest {
     private static boolean earlierRoundsPassed = true;
     private static final List<String> EARLIER_ROUNDS = new ArrayList<>();
 
+    /** Without OpenGL nothing can be read back here: every atlas that can be compressed has to be, before and after a reload. */
+    private static void vulkanTick(Minecraft mc) {
+        if (CompressedAtlases.registrations() != seenRegistrations || CompressedAnimationUploader.pendingUpgrades() > 0) {
+            seenRegistrations = CompressedAtlases.registrations();
+            lastCompressedTick = ticks;
+        }
+        if (overlayShown(mc) || ticks - lastCompressedTick < 2 * SETTLE_TICKS && ticks < GIVE_UP_TICKS) {
+            return;
+        }
+        if (round++ == 0) {
+            LOGGER.info("Tessera self-test: {} atlases compressed for Vulkan, reloading", CompressedAtlases.all().size());
+            lastCompressedTick = ticks;
+            mc.reloadResourcePacks();
+            return;
+        }
+        done = true;
+        List<String> out = new ArrayList<>();
+        CompressedAtlases.all().forEach((atlas, target) -> out.add("  " + atlas.location() + " " + target));
+        boolean ok = CompressedAtlases.all().keySet().stream().anyMatch(atlas -> isBlocks(atlas.location().toString()));
+        out.add(0, "tessera selftest " + System.getProperty("tessera.selftest.version", "?") + " (Vulkan): " + (ok ? "PASS" : "FAIL"));
+        out.forEach(LOGGER::info);
+        try {
+            Files.write(mc.gameDirectory.toPath().resolve("tessera-selftest.txt"), out);
+        } catch (IOException e) {
+            LOGGER.error("Tessera self-test: no report", e);
+        }
+        mc.stop();
+    }
+
     private static void tick() {
         if (done) {
             return;
         }
         ticks++;
         Minecraft mc = Minecraft.getInstance();
+        if (Vulkan.active()) {
+            vulkanTick(mc);
+            return;
+        }
         if (ticks == 1) {
             GlErrors.install();
         }
@@ -390,6 +432,11 @@ public final class TesseraSelfTest {
         }
         if (Config.get(Config.COMPRESS_LOOSE_TEXTURES)) {
             ok &= checkLooseTextures(out);
+        }
+        boolean hooked = AtlasShaders.possibleHere();
+        if (GameVersions.OPENGL.worksHere() != hooked || hooked && !TesseraCompat.canHideLevels()) {
+            out.add("the settings screen is NOT right about Minecraft " + GameVersions.current() + ": the shaders can" + (hooked ? "" : "not") + " be changed");
+            ok = false;
         }
         if (EntityMipmaps.wanted()) {
             ok &= EntityCheck.run(out);

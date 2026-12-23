@@ -628,6 +628,26 @@ public final class AtlasCompressionDriver {
         }
     }
 
+    /** For the F3 screen. */
+    private static void record(CompressedAtlas compressed, long savedBytes, long residentBytes) {
+        DebugOverlay.recordCompression(compressed.atlasLocation().toString(), savedBytes, residentBytes);
+        DebugOverlay.recordBucketCompression(compressed.atlasLocation().toString(), compressed.target().name(), savedBytes, residentBytes);
+    }
+
+    /** What {@link #upload} says and records, of an atlas that is in VRAM by other means, or is not. */
+    public static long uploaded(CompressedAtlas compressed, boolean done) {
+        long resident = -1, plain = 0;
+        if (done) {
+            resident = compressed.levels().stream().mapToLong(CompressedLevel::bytes).sum();
+            plain = compressed.levels().stream().mapToLong(level -> 4L * level.width() * level.height()).sum();
+            record(compressed, plain - resident, resident);
+            LOGGER.info("Atlas {} compressed to {} for Vulkan: {} MB instead of {}.", compressed.atlasLocation(), compressed.target(),
+                    String.format("%.1f", resident / 1048576.0), String.format("%.1f", plain / 1048576.0));
+        }
+        VramBudgetEngine.recordResident(compressed.atlasLocation(), resident);
+        return resident;
+    }
+
     private static boolean hasImmutableQuery() {
         var caps = GL.getCapabilities();
         return caps.OpenGL42 || caps.GL_ARB_texture_storage;
@@ -724,11 +744,7 @@ public final class AtlasCompressionDriver {
                     compressed.atlasLocation(), lastUploadedLevel, compressed.requestedMaxLevel());
         }
 
-        // Feeds the F3 debug overlay (see DebugOverlay#recordCompression).
-        long savedBytes = totalUncompressedBytes - totalResidentBytes;
-        DebugOverlay.recordCompression(compressed.atlasLocation().toString(), savedBytes, totalResidentBytes);
-        DebugOverlay.recordBucketCompression(
-                compressed.atlasLocation().toString(), compressed.target().name(), savedBytes, totalResidentBytes);
+        record(compressed, totalUncompressedBytes - totalResidentBytes, totalResidentBytes);
 
         return totalResidentBytes;
     }

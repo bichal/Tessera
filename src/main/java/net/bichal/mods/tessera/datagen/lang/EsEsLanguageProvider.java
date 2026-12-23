@@ -188,6 +188,9 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.clearCache", "Vaciar Caché (%s MB)");
         add("tessera.configuration.clearCache.tooltip", "Borra las texturas comprimidas guardadas en disco. Se vuelven a crear la próxima vez que se carguen, y esa carga tarda más. Se aplica al momento.");
         add("tessera.configuration.locked.otherMod", "%s ya se encarga de las texturas animadas: estas opciones están desactivadas y bloqueadas.");
+        add("tessera.configuration.version.incompatible", "Incompatible con Minecraft %s");
+        add("tessera.configuration.version.compatible", "Compatibles: %s");
+        add("tessera.configuration.version.excluded", "Excluidas: %s");
         add("tessera.configuration.note.needsCompression", "Necesita la Compresión activada.");
         add("tessera.configuration.note.notWithShader", "No se usa mientras el shader reproduce las animaciones.");
         add("tessera.configuration.note.needsAnimated", "Necesita que se compriman los atlas animados.");

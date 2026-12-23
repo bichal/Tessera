@@ -10,6 +10,7 @@
 		"EntityTextureMixin",
 		"HiddenLevelsMixin",
 		"KeyboardHandlerAccessor",
+		"PipelineShadersMixin",
 		"NativeImageAccessor",
 		"SpriteBlendMixin",
 		"SpriteContentsMipsMixin",
@@ -23,7 +24,10 @@
 		"TextureAtlasAccessor",
 		"TextureAtlasSpriteAccessor",
 		"TextureAtlasUploadMixin",
-		"TextureManagerAccessor"
+		"TextureManagerAccessor",
+		"VulkanDeviceMixin",
+		"VulkanFeaturesMixin",
+		"VulkanFormatsMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

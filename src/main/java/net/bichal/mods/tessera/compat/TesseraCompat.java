@@ -113,14 +113,36 @@ public final class TesseraCompat {
     public static boolean canHideLevels() {
         //? >=1.21.10 {
         /*try {
-            Class.forName("com.mojang.blaze3d.textures.GpuTextureView", false, TesseraCompat.class.getClassLoader()).getDeclaredField("tessera$HIDES");
+            Class.forName(hasClass(LATER_VIEW) ? LATER_VIEW : "com.mojang.blaze3d.textures.GpuTextureView", false, TesseraCompat.class.getClassLoader())
+                    .getDeclaredField("tessera$HIDES");
             return true;
-        } catch (ReflectiveOperationException | LinkageError e) {
-            return false;
+        } catch (NoSuchFieldException | LinkageError e) {
+            return false; // the mixin did not apply
+        } catch (ClassNotFoundException e) {
+            return hasClass("com.mojang.blaze3d.textures.GpuTexture"); // 1.21.5: a texture is bound as it is
         }
         *///?} else
         return true;
     }
+
+    //? >=1.21.10 {
+    /*private static final String LATER_VIEW = "com.mojang.renderpearl.backend.common.BaseGpuTextureView"; // from 26.3 on
+    private static java.lang.invoke.MethodHandle textureOf;
+
+    /^* The texture of a view: its class has another package from 26.3 on. Render thread. ^/
+    public static Object textureOf(Object view) {
+        try {
+            if (textureOf == null) {
+                textureOf = java.lang.invoke.MethodHandles.publicLookup().unreflect(Class.forName(hasClass(LATER_VIEW) ? LATER_VIEW
+                        : "com.mojang.blaze3d.textures.GpuTextureView").getMethod("texture"))
+                        .asType(java.lang.invoke.MethodType.methodType(Object.class, Object.class));
+            }
+            return (Object) textureOf.invokeExact(view);
+        } catch (Throwable e) {
+            throw new IllegalStateException("Tessera: no texture of a view", e);
+        }
+    }
+    *///?}
 
     /** The game's object for a texture's storage (1.21.5+), the one its OpenGL code sees; null before. */
     public static Object gpuTexture(AbstractTexture texture) {
@@ -189,19 +211,19 @@ public final class TesseraCompat {
                 throw new IllegalStateException("Tessera: binding a texture failed", t);
             }
         }
-        // 26.3 has no GlStateManager._bindTexture; its renderer binds per draw.
         org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, glId);
         *///?} else
         RenderSystem.bindTexture(glId);
     }
 
     //? >=1.21.10 {
-    /*// GlStateManager._bindTexture(int): com.mojang.blaze3d.opengl up to 26.2, gone in 26.3.
+    /*// GlStateManager._bindTexture(int): com.mojang.blaze3d.opengl up to 26.2, com.mojang.renderpearl.backend.opengl after.
     private static final java.lang.invoke.MethodHandle BIND_TEXTURE = bindTextureHandle();
 
     private static java.lang.invoke.MethodHandle bindTextureHandle() {
         try {
-            Class<?> state = Class.forName("com.mojang.blaze3d.opengl.GlStateManager");
+            String later = "com.mojang.renderpearl.backend.opengl.GlStateManager";
+            Class<?> state = Class.forName(hasClass(later) ? later : "com.mojang.blaze3d.opengl.GlStateManager");
             return java.lang.invoke.MethodHandles.publicLookup().findStatic(state, "_bindTexture",
                     java.lang.invoke.MethodType.methodType(void.class, int.class));
         } catch (ReflectiveOperationException e) {

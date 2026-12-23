@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
 import net.bichal.mods.tessera.atlas.MipChainBuilder;
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.AnimationFrames.FramePixels;
 import net.bichal.mods.tessera.compress.AnimationFrames.Images;
 import net.bichal.mods.tessera.compress.AnimationFrames.PixelSource;
@@ -522,7 +523,9 @@ public final class CompressedAnimationUploader {
     /** Binds the atlas, unless the work being drained already did. */
     private static void bindForUploads(AtlasState state) {
         if (drainBound != state) {
-            TesseraCompat.bindTexture(state.glId());
+            if (!Vulkan.active()) {
+                TesseraCompat.bindTexture(state.glId());
+            }
             drainBound = state;
         }
     }
@@ -548,6 +551,10 @@ public final class CompressedAnimationUploader {
             EncodeStats.uploads++;
         }
         if (state.bank() != null && state.bank().copy(state.glId(), level, x, y, w, h, blocks)) {
+            return;
+        }
+        if (Vulkan.active()) {
+            VulkanTextures.write(state.glId(), level, x, y, w, h, blocks);
             return;
         }
         resetUnpackOnce();
@@ -1000,7 +1007,9 @@ public final class CompressedAnimationUploader {
             }
             // Runs while the render thread prepares some atlas's uploads, before it binds that atlas.
             bindForUploads(state);
-            resetUnpackOnce();
+            if (!Vulkan.active()) {
+                resetUnpackOnce();
+            }
             int glFormat = state.target().glFormat();
             for (DeepUpload upload : uploads) {
                 if (upload.level() < AtlasStreaming.firstLevel(state.glId())) {
@@ -1009,6 +1018,10 @@ public final class CompressedAnimationUploader {
                 // Not through the frame bank: these bands change with every send.
                 if (TesseraSelfTest.ENABLED) {
                     EncodeStats.uploads++;
+                }
+                if (Vulkan.active()) {
+                    VulkanTextures.write(state.glId(), upload.level(), upload.x(), upload.y(), upload.width(), upload.height(), upload.blocks());
+                    continue;
                 }
                 GL13.glCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, upload.level(), upload.x(), upload.y(),
                         upload.width(), upload.height(), glFormat, upload.blocks().duplicate());

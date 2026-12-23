@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.atlas;
 
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
@@ -88,6 +89,9 @@ public final class AtlasPolicy {
      * Not cached until a GL context answers.
      */
     private static boolean integratedIntel() {
+        if (Vulkan.active()) {
+            return false; // it was OpenGL that waited for each upload
+        }
         Boolean known = intel;
         if (known != null) {
             return known;

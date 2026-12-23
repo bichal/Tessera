@@ -187,6 +187,9 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.clearCache", "Clear Cache (%s MB)");
         add("tessera.configuration.clearCache.tooltip", "Deletes the compressed textures kept on disk. They are made again the next time textures load, which then takes longer. Applies at once.");
         add("tessera.configuration.locked.otherMod", "%s already takes care of animated textures, so these options are off and locked.");
+        add("tessera.configuration.version.incompatible", "Incompatible with Minecraft %s");
+        add("tessera.configuration.version.compatible", "Compatible: %s");
+        add("tessera.configuration.version.excluded", "Excluded: %s");
         add("tessera.configuration.note.needsCompression", "Needs Compression on.");
         add("tessera.configuration.note.notWithShader", "Not used while the shader plays the animations.");
         add("tessera.configuration.note.needsAnimated", "Needs animated atlases to be compressed.");

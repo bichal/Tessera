@@ -2,6 +2,7 @@ package net.bichal.mods.tessera.client;
 
 import net.bichal.mods.tessera.Tessera;
 import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
+import net.bichal.mods.tessera.compat.GameVersions;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AtlasShaders;
@@ -38,7 +39,8 @@ import java.util.function.Supplier;
  *
  * <p>Nothing is written until the first screen closes, and then all at once; its Cancel button throws the
  * changes away. An option that does nothing as things are (another mod does its work, or another option
- * makes it moot) is locked, and says why. Vanilla widgets only.
+ * makes it moot) is locked, and says why; one that this version of Minecraft cannot have is red as well. Vanilla
+ * widgets only.
  */
 public final class TesseraConfigScreen extends Screen {
 
@@ -52,6 +54,8 @@ public final class TesseraConfigScreen extends Screen {
 
     // ---- the options ----
 
+    /** What needs OpenGL. */
+    private final Supplier<Lock> inThisVersion = () -> Lock.version(GameVersions.OPENGL);
     private final BoolOption compression = new BoolOption("compression", Config.DISABLE_NATIVE_COMPRESSION, true, null);
     private final Supplier<Lock> whileCompressing = () -> compression.value ? Lock.off(note("needsCompression")) : null;
     private final IntOption quality = new IntOption("compressionQuality", Config.COMPRESSION_QUALITY, 0, 8, 1, whileCompressing,
@@ -60,12 +64,13 @@ public final class TesseraConfigScreen extends Screen {
     private final BoolOption highQualityOpaque = new BoolOption("highQualityOpaqueAtlases", Config.HIGH_QUALITY_OPAQUE, false, whileCompressing);
     private final BoolOption arrangeAtlases = new BoolOption("arrangeAtlases", Config.ARRANGE_ATLASES, false, whileCompressing);
     private final BoolOption compressGui = new BoolOption("compressGuiAtlas", Config.COMPRESS_GUI_ATLAS, false, whileCompressing);
-    private final BoolOption looseTextures = new BoolOption("compressLooseTextures", Config.COMPRESS_LOOSE_TEXTURES, false, whileCompressing);
+    private final BoolOption looseTextures = new BoolOption("compressLooseTextures", Config.COMPRESS_LOOSE_TEXTURES, false,
+            () -> inThisVersion.get() != null ? inThisVersion.get() : whileCompressing.get());
     private final BoolOption everythingOnGpu = new BoolOption("everythingOnGpu", Config.EVERYTHING_ON_GPU, false,
-            () -> whileCompressing.get() != null ? whileCompressing.get()
+            () -> inThisVersion.get() != null ? inThisVersion.get() : whileCompressing.get() != null ? whileCompressing.get()
                     : GpuPipeline.failure() != null ? Lock.off(note("gpuFailed")) : null);
     /** The GPU has all the work already. */
-    private final Supplier<Lock> withCpu = () -> whileCompressing.get() != null ? whileCompressing.get()
+    private final Supplier<Lock> withCpu = () -> inThisVersion.get() != null ? inThisVersion.get() : whileCompressing.get() != null ? whileCompressing.get()
             : everythingOnGpu.value && everythingOnGpu.locked() == null ? Lock.on(note("includedInGpu")) : null;
     private final BoolOption gpuCompression = new BoolOption("gpuCompression", Config.GPU_COMPRESSION, false, withCpu);
 
@@ -76,7 +81,7 @@ public final class TesseraConfigScreen extends Screen {
     private final BoolOption compressAnimated = new BoolOption("compressAnimatedAtlases", Config.COMPRESS_ANIMATED_ATLASES, false,
             withoutAnimationMod);
     private final BoolOption animationsInShader = new BoolOption("animationsInShader", Config.ANIMATIONS_IN_SHADER, false,
-            () -> withoutAnimationMod.get() != null ? withoutAnimationMod.get()
+            () -> inThisVersion.get() != null ? inThisVersion.get() : withoutAnimationMod.get() != null ? withoutAnimationMod.get()
                     : !AtlasShaders.possibleHere() ? Lock.off(note("notPossibleHere"))
                     : !compressAnimated.value ? Lock.off(note("needsAnimated")) : null).restarts();
     /** A shader pack plays none of them, so the game's way is used then whatever the option says. */
@@ -84,7 +89,7 @@ public final class TesseraConfigScreen extends Screen {
             : !compressAnimated.value ? Lock.off(note("needsAnimated"))
             : animationsInShader.value && animationsInShader.locked() == null && !AtlasShaders.shaderPackInUse()
             ? Lock.off(note("notWithShader")) : null;
-    private final Supplier<Lock> withFrames = () -> withoutShaders.get() != null ? withoutShaders.get()
+    private final Supplier<Lock> withFrames = () -> inThisVersion.get() != null ? inThisVersion.get() : withoutShaders.get() != null ? withoutShaders.get()
             : everythingOnGpu.value && everythingOnGpu.locked() == null ? Lock.on(note("includedInGpu")) : null;
     private final IntOption animationMemory = new IntOption("animationMemoryMb", Config.ANIMATION_MEMORY_MB, 8, 2048, 8, withoutShaders,
             value -> Component.literal("MB"));
@@ -102,7 +107,8 @@ public final class TesseraConfigScreen extends Screen {
     private final BoolOption mipmapCoverage = new BoolOption("preserveCutoutCoverage", Config.MIPMAP_COVERAGE, false, withOwnMips);
     private final IntOption maxResolution = new IntOption("maxTextureResolution", Config.MAX_TEXTURE_RESOLUTION, SIZES, null,
             value -> value == 0 ? note("noLimit") : Component.literal("x"));
-    private final Supplier<Lock> withOwnShaders = () -> !AtlasShaders.possibleHere() ? Lock.off(note("notPossibleHere"))
+    private final Supplier<Lock> withOwnShaders = () -> inThisVersion.get() != null ? inThisVersion.get()
+            : !AtlasShaders.possibleHere() ? Lock.off(note("notPossibleHere"))
             : AtlasShaders.shaderPackInUse() ? Lock.off(note("notWithShaderPack")) : null;
     private final EnumOption<TextureFilter> textureFiltering = new EnumOption<>("textureFiltering", Config.TEXTURE_FILTERING, withOwnShaders);
     private final IntOption anisotropy = new IntOption("anisotropicFiltering", Config.ANISOTROPIC_FILTERING, List.of(0, 2, 4, 8, 16), withOwnShaders,
@@ -127,7 +133,7 @@ public final class TesseraConfigScreen extends Screen {
     private final BoolOption releaseMipmaps = new BoolOption("releaseSpriteMipmaps", Config.RELEASE_SPRITE_MIPMAPS, false,
             () -> releaseImages.value ? Lock.on(note("includedInImages")) : null);
     private final BoolOption trimAtlases = new BoolOption("trimAtlases", Config.TRIM_ATLASES, false, null);
-    private final BoolOption vramBudgetAuto = new BoolOption("vramBudgetAuto", Config.VRAM_BUDGET_AUTO, false, null);
+    private final BoolOption vramBudgetAuto = new BoolOption("vramBudgetAuto", Config.VRAM_BUDGET_AUTO, false, inThisVersion);
     private final IntOption vramBudget = new IntOption("vramBudgetTargetMb", Config.VRAM_BUDGET_TARGET_MB, 64, 16384, 64, null,
             value -> Component.literal("MB"));
     private final TextOption cacheDirectory = new TextOption("cacheDirectory", Config.CACHE_DIRECTORY);
@@ -230,10 +236,10 @@ public final class TesseraConfigScreen extends Screen {
         return "custom";
     }
 
-    /** Where the cache is and what F3 shows are nobody's preset, and what another mod has locked stays as it is. */
+    /** Where the cache is and what F3 shows are nobody's preset, and what another mod or this version has locked stays as it is. */
     private boolean inPresets(Option<?> option) {
         return option != cacheDirectory && option != extendedDebug && option != textureView && option != vramBudget && option != vramBudgetAuto
-                && (animationMod == null || !sections.get(1).options.contains(option));
+                && !option.incompatible() && (animationMod == null || !sections.get(1).options.contains(option));
     }
 
     private void nextPreset(String current) {
@@ -319,8 +325,13 @@ public final class TesseraConfigScreen extends Screen {
             for (Option<?> option : section.options) {
                 Component locked = option.reason();
                 AbstractWidget control = option.control(this.font, x, y, controlWidth, this::rebuildWidgets, this::refresh);
+                Component shown = control.getMessage(); // grey once it is not active
                 control.active = locked == null;
-                control.setTooltip(Tooltip.create(locked == null ? option.tooltip()
+                if (option.incompatible()) {
+                    control.setMessage(Component.empty().append(shown).withStyle(ChatFormatting.RED));
+                }
+                // On which versions it works is all there is to say about one that cannot be had; with more, a small window cuts it off.
+                control.setTooltip(Tooltip.create(locked == null ? option.tooltip() : option.incompatible() ? locked
                         : Component.empty().append(Component.empty().append(locked).withStyle(ChatFormatting.GOLD)).append("\n\n").append(option.tooltip())));
                 addRenderableWidget(control);
                 icon("↶", "undo", x + controlWidth + 2, y, () -> option.locked() == null && option.changed(), option::undo);
@@ -380,14 +391,26 @@ public final class TesseraConfigScreen extends Screen {
     // ---- one option ----
 
     /** Why an option cannot be changed as things are, and what it counts as meanwhile, whatever it says. */
-    private record Lock(Component reason, boolean on) {
+    private record Lock(Component reason, boolean on, boolean version) {
 
         static Lock on(Component reason) {
-            return new Lock(reason, true);
+            return new Lock(reason, true, false);
         }
 
         static Lock off(Component reason) {
-            return new Lock(reason, false);
+            return new Lock(reason, false, false);
+        }
+
+        /** Null where the feature works; elsewhere, on which versions it does. */
+        static Lock version(GameVersions.Feature feature) {
+            return feature.worksHere() ? null : new Lock(Component.empty()
+                    .append(line("incompatible", GameVersions.running(), ChatFormatting.RED)).append("\n")
+                    .append(line("compatible", feature.worksOn(), ChatFormatting.GREEN)).append("\n")
+                    .append(line("excluded", feature.doesNotWorkOn(), ChatFormatting.RED)), false, true);
+        }
+
+        private static Component line(String key, String versions, ChatFormatting colour) {
+            return Component.translatable("tessera.configuration.version." + key, versions).withStyle(colour);
         }
     }
 
@@ -425,6 +448,12 @@ public final class TesseraConfigScreen extends Screen {
             return locked == null ? null : locked.reason();
         }
 
+        /** Whether this version of Minecraft is why. */
+        boolean incompatible() {
+            Lock locked = locked();
+            return locked != null && locked.version();
+        }
+
         boolean changed() {
             return !value.equals(original);
         }
@@ -456,7 +485,7 @@ public final class TesseraConfigScreen extends Screen {
         }
 
         Component label() {
-            return changed() ? Component.empty().append(text(key)).withStyle(ChatFormatting.YELLOW) : text(key);
+            return changed() && !incompatible() ? Component.empty().append(text(key)).withStyle(ChatFormatting.YELLOW) : text(key);
         }
 
         Component tooltip() {

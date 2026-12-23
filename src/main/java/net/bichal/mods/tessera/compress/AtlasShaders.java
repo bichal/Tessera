@@ -2,6 +2,7 @@ package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.TextureView;
 import org.lwjgl.opengl.GL;
@@ -15,6 +16,9 @@ import org.lwjgl.opengl.GL45;
 import org.lwjgl.opengl.GLCapabilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /**
  * What {@code animationsInShader} ({@link ShaderAnimations}) and {@code textureFiltering} ({@link TextureFiltering})
@@ -61,12 +65,52 @@ public final class AtlasShaders {
         return rewrite(source, TextureFiltering.mode());
     }
 
+    /**
+     * The shaders of a program, about to be compiled, where the game has given everything in them other names (from 26.3 on);
+     * returns the sources to compile. Render thread.
+     *
+     * @param sources by what the game knows each of them by, which says its name
+     */
+    public static Map<Object, String> rewriteProgram(Map<Object, String> sources) {
+        Object vertex = null, fragment = null;
+        for (Map.Entry<Object, String> shader : sources.entrySet()) {
+            if (String.valueOf(shader.getKey()).contains("post/")) {
+                return sources; // reads what has been drawn, not textures
+            }
+            if (shader.getValue().contains("gl_Position")) {
+                vertex = shader.getKey();
+            } else {
+                fragment = shader.getKey();
+            }
+        }
+        String sampler = fragment == null ? null : AnimationShaders.sampled(sources.get(fragment));
+        if (sampler == null) {
+            return sources;
+        }
+        Config.inUse();
+        FilterShaders.Mode mode = TextureFiltering.mode();
+        String patched = rewrite(sources.get(fragment), mode, sampler);
+        if (patched.equals(sources.get(fragment))) {
+            return sources;
+        }
+        Map<Object, String> rewrittenSources = new IdentityHashMap<>(sources);
+        rewrittenSources.put(fragment, patched);
+        if (vertex != null && mode != null && mode.streamed()) {
+            rewrittenSources.put(vertex, rewriteVertices(sources.get(vertex), sampler));
+        }
+        return rewrittenSources;
+    }
+
     /** A vertex shader, for a streamed atlas. */
     public static String rewriteVertices(String source) {
+        return rewriteVertices(source, null);
+    }
+
+    private static String rewriteVertices(String source, String sampler) {
         if (!supported() || !streaming) {
             return source;
         }
-        String patched = AnimationShaders.patchVertices(source, setup(false, null), IMAGE_UNIT);
+        String patched = AnimationShaders.patchVertices(source, setup(false, null), IMAGE_UNIT, sampler);
         verticesRewritten |= patched != null;
         return patched == null ? source : patched;
     }
@@ -106,6 +150,10 @@ public final class AtlasShaders {
     }
 
     private static String rewrite(String source, FilterShaders.Mode filter) {
+        return rewrite(source, filter, null);
+    }
+
+    private static String rewrite(String source, FilterShaders.Mode filter, String sampler) {
         boolean animations = ShaderAnimations.enabled();
         if (!animations && filter == null || !supported()) {
             return source;
@@ -116,7 +164,7 @@ public final class AtlasShaders {
         if (!animations && filter == null) {
             return source;
         }
-        String patched = AnimationShaders.patch(source, setup(animations, filter));
+        String patched = AnimationShaders.patch(source, setup(animations, filter), sampler);
         if (patched == null) {
             return source;
         }
@@ -130,12 +178,12 @@ public final class AtlasShaders {
     }
 
     /**
-     * Whether shaders can be rewritten at all: not on macOS, whose OpenGL is too old, nor from Minecraft 26.3
-     * on, which turns them into another language and back before OpenGL sees them. The driver is asked later.
+     * Whether shaders can be rewritten at all: not on macOS, whose OpenGL is too old. The driver is asked later.
      */
     public static boolean possibleHere() {
-        return !System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac")
+        return !Vulkan.active() && !System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac")
                 && (TesseraCompat.hasClass("com.mojang.blaze3d.opengl.GlStateManager")
+                || TesseraCompat.hasClass("com.mojang.renderpearl.backend.opengl.GlStateManager")
                 || TesseraCompat.hasClass("com.mojang.blaze3d.platform.GlStateManager"));
     }
 

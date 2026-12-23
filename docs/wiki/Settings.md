@@ -1,7 +1,8 @@
 # Settings
 
 In the game: Mods, then Tessera, then Config (on Fabric with [Mod Menu](https://modrinth.com/mod/modmenu)). The screen has
-presets, shows what the textures take now, and locks what does nothing as things are, saying why. Or in the file,
+presets, shows what the textures take now, and locks what does nothing as things are, saying why. What this version of
+Minecraft or Vulkan cannot have is red, and says where it works. Or in the file,
 `config/tessera-client.toml` on NeoForge and `config/tessera.properties` on Fabric (written on first start; restart
 after editing it):
 
@@ -16,22 +17,22 @@ after editing it):
 | `arrangeAtlases` | `true` | Places textures of similar colours next to each other in their atlas, so that far away ones keep their colour. See [How it works](How-it-works.md). Off leaves the game's order, by name |
 | `compressGuiAtlas` | `false` | **Experimental.** Also compresses the GUI's atlas. Its transparent texels stay exactly empty, as the crosshair needs. Not with ASTC |
 | `compressLooseTextures` | `false` | **Experimental.** Also compresses the textures of entities and the title screen's panorama, from 128x128 up, some seconds after they load, to a quarter of their VRAM. Textures a mod writes to are left alone, and so is any that would not look the same (see [How it works](How-it-works.md)) |
-| `mipStreaming` | `false` | **Experimental.** Keeps the full detail of block textures in VRAM only while they are near. See [Mipmap streaming](How-it-works.md#mipmap-streaming). For packs of 256x and up: it does nothing when all of the detail would fit in the pool. Needs the native library, mipmaps, and the same as `textureFiltering`; not with `everythingOnGpu`, nor on Minecraft 1.21.5 |
+| `mipStreaming` | `false` | **Experimental.** Keeps the full detail of block textures in VRAM only while they are near. See [Mipmap streaming](How-it-works.md#mipmap-streaming). For packs of 256x and up: it does nothing when all of the detail would fit in the pool. Needs the native library, mipmaps, and the same as `textureFiltering`; not with `everythingOnGpu` |
 | `streamingPoolMb` | `64` | VRAM for the detail of what is near, `8` to `4096` |
 | `releaseSpriteMipmaps` | `true` | Frees the mip levels the game keeps in RAM for every sprite after uploading its atlas. Animated sprites keep theirs, unless the shaders play them |
 | `releaseSpriteImages` | `false` | Frees the sprites' full-size images too, but for those of items, which item models are made from. Some mods read them after loading, and crash or misbehave without them |
 | `trimAtlases` | `false` | **Experimental.** Cuts the empty part off atlases, whose size is then no power of two |
 | `animationMemoryMb` | `32` | Memory the blended steps of an atlas's animated textures may take. High-resolution packs blend in fewer steps to stay within it |
 | `animationFramesInVram` | `false` | **Experimental.** Keeps animation frames in VRAM and copies them on the GPU instead of uploading them every tick (OpenGL 4.3, not macOS). Always on with `gpuCompression` |
-| `animationsInShader` | `false` | **Very experimental.** The shaders that draw the blocks play their animations: see [How it works](How-it-works.md). Restart the game after changing it. Needs the native library and OpenGL 4.2 or its extension; not on macOS, nor from Minecraft 26.3 on. Off while a shader pack is in use, and with Kerria, Nvidium or Embeddium installed |
+| `animationsInShader` | `false` | **Very experimental.** The shaders that draw the blocks play their animations: see [How it works](How-it-works.md). Restart the game after changing it. Needs the native library and OpenGL 4.2 or its extension; not on macOS, nor with Vulkan. Off while a shader pack is in use, and with Kerria, Nvidium or Embeddium installed |
 | `smoothAnimations` | `false` | **Experimental.** With `animationsInShader`, blends the frames of every animation into each other, not only of those whose texture asks for it: water and lava flow instead of ticking |
 | `mipmapFilter` | `game` | How the smaller versions of a texture that are drawn from afar are made: `game`, `box`, `mitchell`, `kaiser` or `lanczos`. See [Mipmaps](How-it-works.md#mipmaps). Works on every version, with or without compression, and with shader packs |
 | `mipmapSharpness` | `0` | Sharpens those versions, `0` to `10` |
 | `preserveCutoutCoverage` | `true` | With a `mipmapFilter` other than `game`: draws as much of leaves, grass and other cutout textures from afar as from close by |
 | `maxTextureResolution` | `0` | Halves the textures of blocks and items larger than this as they load, as long as that costs no mipmaps; `0` leaves them. A power of two, `16` at least |
 | `evenTextureSizes` | `true` | Enlarges textures of an odd size, such as 17x17, by a whole factor, so that the atlas keeps its mipmaps: the game gives it no more than its worst texture allows |
-| `entityMipmaps` | `false` | **Experimental.** Gives the textures of mobs, armor and other entities mipmaps, which the game does not, and filters them as `textureFiltering` and `anisotropicFiltering` say. See [Entities](How-it-works.md#entities). Needs the same as `textureFiltering`, and OpenGL 4.3 or `ARB_texture_query_levels`. Not on Minecraft 1.21.4 with Fabric |
-| `textureFiltering` | `game` | **Experimental.** How the shaders read the block atlas: `game`, `smooth`, `rgss`, `bilinear` or `bicubic`. See [Texture filtering](How-it-works.md#texture-filtering). Needs OpenGL 4.2 or its extension; not on macOS, nor from Minecraft 26.3 on. Off while a shader pack is in use, and with Nvidium or Embeddium installed |
+| `entityMipmaps` | `false` | **Experimental.** Gives the textures of mobs, armor and other entities mipmaps, which the game does not, and filters them as `textureFiltering` and `anisotropicFiltering` say. See [Entities](How-it-works.md#entities). Needs the same as `textureFiltering`, and OpenGL 4.3 or `ARB_texture_query_levels` |
+| `textureFiltering` | `game` | **Experimental.** How the shaders read the block atlas: `game`, `smooth`, `rgss`, `bilinear` or `bicubic`. See [Texture filtering](How-it-works.md#texture-filtering). Needs OpenGL 4.2 or its extension; not on macOS, nor with Vulkan. Off while a shader pack is in use, and with Nvidium or Embeddium installed |
 | `anisotropicFiltering` | `0` | **Experimental.** Up to this many samples along the direction a texture is seen at a slant in, `2` to `16`. Needs the same as `textureFiltering` |
 | `mipmapBias` | `0` | **Experimental.** Tenths of a mip level, `-20` to `20`. Negative is sharper from afar, and shimmers more. Needs the same as `textureFiltering` |
 | `textureView` | `off` | **Experimental.** Colours the blocks by the mip level each pixel is read from (`mipmaps`: as it is, green, yellow, orange, red), or by the samples `anisotropicFiltering` takes (`samples`: from blue for 2 to red for 16), or by whether `mipStreaming` has the detail a pixel asks for (`streaming`: green, or red until it arrives). Needs the same as `textureFiltering` |
@@ -41,6 +42,14 @@ after editing it):
 | `fitToBudget` | `false` | Makes the largest textures of blocks and items smaller until their atlas fits the budget. The block atlas of a 16384x16384 GPU takes 341 MB at most, so this does something with a budget below that. One that is too large for the GPU, which would crash the game, is made to fit whatever this says |
 | `cacheDirectory` | `tessera-cache` | Disk cache folder, relative to the game directory |
 | `showExtendedDebugBreakdown` | `false` | F3 also lists what each atlas saves |
+
+### With Vulkan
+
+From 26.2 on Minecraft can draw with Vulkan, if you choose it in its video settings. Tessera compresses atlases there as well,
+animated ones included, with the same formats and the same disk cache. What works through OpenGL itself does not:
+`compressLooseTextures`, `everythingOnGpu`, `gpuCompression`, `animationFramesInVram`, `asyncUpload`, `vramBudgetAuto`,
+`animationsInShader`, `smoothAnimations`, `textureFiltering`, `anisotropicFiltering`, `mipmapBias`, `textureView`, `entityMipmaps`
+and `mipStreaming`.
 
 ### Better looks for a slower first launch, more RAM or more VRAM
 
