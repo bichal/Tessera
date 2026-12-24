@@ -31,23 +31,8 @@ final class SoftwareCompressionBackend implements CompressionBackend {
 
     @Override
     public ByteBuffer compressAstc(ByteBuffer rgba8Direct, int width, int height, int blockWidth, int blockHeight,
-                                   int qualityPreset, boolean guardQuality) {
-        return SoftwareAstcEncoder.encode(rgba8Direct, width, height, blockWidth, blockHeight, guardQuality);
-    }
-
-    @Override
-    public boolean supportsAstc() {
-        return true;
-    }
-
-    @Override
-    public boolean supportsBc7() {
-        return true;
-    }
-
-    @Override
-    public boolean supportsBc1() {
-        return true;
+                                   int qualityPreset) {
+        return blockWidth == 4 && blockHeight == 4 ? SoftwareAstcEncoder.encode(rgba8Direct, width, height) : null;
     }
 
     @Override

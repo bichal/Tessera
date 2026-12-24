@@ -118,8 +118,8 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             return null;
         }
         Target target = Target.of(pre.getTargetFormat());
-        if (onGpu && target == Target.ASTC_6X6) {
-            target = Target.ASTC_4X4; // the GPU encodes ASTC in blocks of this size only
+        if (target == Target.ASTC_6X6 && (onGpu || animated && frames == null)) {
+            target = Target.ASTC_4X4; // the GPU encodes ASTC in blocks of this size only, and frames are written per 4x4 block
         }
         if (!target.gpuSupported()) {
             return null;

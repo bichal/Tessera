@@ -443,8 +443,7 @@ final class AnimationPrecoder {
             }
             if (used > 0) {
                 ByteBuffer blocks = CompressionPipeline.compressBlocking("animation frames",
-                        rgba.slice(0, used).order(ByteOrder.LITTLE_ENDIAN), width, used / (width * 4), target, quality,
-                        Math.max(1, level));
+                        rgba.slice(0, used).order(ByteOrder.LITTLE_ENDIAN), width, used / (width * 4), target, quality);
                 int offset = 0;
                 for (int i = 0; blocks != null && i < waiting.size(); i++) {
                     int bytes = (width >> 2) * (heights.get(i) >> 2) * target.bytesPerBlock();

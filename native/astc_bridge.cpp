@@ -7,18 +7,21 @@
 
 #include <algorithm>
 #include <memory>
+#include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace tessera_astc {
 
 namespace {
 
-/// astcenc's 0-100 quality for each Tessera preset (0 = fastest ... 7 = best).
-/// 60 is astcenc's "medium", the default preset 4; 98 and 100 are "thorough" and "exhaustive".
-constexpr float kQuality[8] = {0.0f, 10.0f, 25.0f, 40.0f, 60.0f, 80.0f, 98.0f, 100.0f};
+/// astcenc's 0-100 quality for each Tessera preset, 0 (fastest) to 8. The default, 4, is astcenc's "fast": on
+/// Minecraft's textures "medium" (60) takes two to three times as long for half a decibel more, and the step from "fastest"
+/// (0) is worth two. 98 and 100 are "thorough" and "exhaustive".
+constexpr float kQuality[9] = {0.0f, 2.5f, 5.0f, 7.5f, 10.0f, 25.0f, 60.0f, 98.0f, 100.0f};
 
-/// Blocks each thread should have to encode (a block takes tens of microseconds).
+/// Blocks each thread should have to encode (a block takes some microseconds).
 constexpr uint64_t kBlocksPerThread = 64;
 
 constexpr astcenc_swizzle kIdentity = {ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
@@ -26,6 +29,61 @@ constexpr astcenc_swizzle kIdentity = {ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ
 struct ContextDeleter {
     void operator()(astcenc_context* context) const { astcenc_context_free(context); }
 };
+using Context = std::unique_ptr<astcenc_context, ContextDeleter>;
+
+Context NewContext(uint32_t block_w, uint32_t block_h, int preset, unsigned threads) {
+    astcenc_config config;
+    astcenc_context* context = nullptr;
+    if (astcenc_config_init(ASTCENC_PRF_LDR, block_w, block_h, 1, kQuality[preset], 0, &config) != ASTCENC_SUCCESS
+        || astcenc_context_alloc(&config, threads, &context, nullptr) != ASTCENC_SUCCESS) {
+        return nullptr;
+    }
+    return Context(context);
+}
+
+/// Contexts for one thread that nobody is using. Making one takes milliseconds, over ten times what a frame of an
+/// animation takes to encode, so those of small images are kept for the next one.
+class IdleContexts {
+public:
+    Context Take(uint32_t block_w, uint32_t block_h, int preset) {
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            for (Entry& entry : entries_) {
+                if (entry.context && entry.block_w == block_w && entry.block_h == block_h && entry.preset == preset) {
+                    return std::move(entry.context);
+                }
+            }
+        }
+        return NewContext(block_w, block_h, preset, 1);
+    }
+
+    void Give(Context context, uint32_t block_w, uint32_t block_h, int preset) {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        Entry& entry = entries_[next_++ % kKept];
+        entry.context.swap(context); // the one that was there longest goes
+        entry.block_w = block_w;
+        entry.block_h = block_h;
+        entry.preset = preset;
+    }
+
+private:
+    static constexpr unsigned kKept = 4;
+
+    struct Entry {
+        Context context;
+        uint32_t block_w = 0, block_h = 0;
+        int preset = 0;
+    };
+
+    std::mutex mutex_;
+    Entry entries_[kKept];
+    unsigned next_ = 0;
+};
+
+IdleContexts& Idle() {
+    static IdleContexts* idle = new IdleContexts(); // never freed: threads of the game may outlive static objects
+    return *idle;
+}
 
 }  // namespace
 
@@ -40,24 +98,18 @@ int64_t Compress(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t 
     if (out_capacity < out_size) {
         return -1;
     }
-
-    astcenc_config config;
-    const float quality = kQuality[std::max(0, std::min(7, quality_preset))];
-    if (astcenc_config_init(ASTCENC_PRF_LDR, block_w, block_h, 1, quality, 0, &config) != ASTCENC_SUCCESS) {
-        return -1;
-    }
+    const int preset = std::max(0, std::min(8, quality_preset));
 
     // No more than the machine has cores, and only as many as the image keeps busy: astcenc allocates
     // working memory for each.
     const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
     const unsigned threads = static_cast<unsigned>(
         std::max<uint64_t>(1u, std::min<uint64_t>(hardware, blocks_x * blocks_y / kBlocksPerThread)));
-
-    astcenc_context* raw = nullptr;
-    if (astcenc_context_alloc(&config, threads, &raw, nullptr) != ASTCENC_SUCCESS) {
+    Context context = threads == 1 ? Idle().Take(block_w, block_h, preset)
+                                   : NewContext(block_w, block_h, preset, threads);
+    if (!context) {
         return -1;
     }
-    std::unique_ptr<astcenc_context, ContextDeleter> context(raw);
 
     void* slice = const_cast<uint8_t*>(rgba);
     astcenc_image image{width, height, 1, ASTCENC_TYPE_U8, &slice};
@@ -81,6 +133,9 @@ int64_t Compress(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t 
             return -1;
         }
     }
+    if (threads == 1 && astcenc_compress_reset(context.get()) == ASTCENC_SUCCESS) {
+        Idle().Give(std::move(context), block_w, block_h, preset);
+    }
     return static_cast<int64_t>(out_size);
 }
 
@@ -95,7 +150,7 @@ int Decompress(const uint8_t* blocks, uint64_t blocks_len, uint32_t width, uint3
     if (astcenc_context_alloc(&config, 1, &raw, nullptr) != ASTCENC_SUCCESS) {
         return -1;
     }
-    std::unique_ptr<astcenc_context, ContextDeleter> context(raw);
+    const Context context(raw);
 
     void* slice = rgba_out;
     astcenc_image image{width, height, 1, ASTCENC_TYPE_U8, &slice};

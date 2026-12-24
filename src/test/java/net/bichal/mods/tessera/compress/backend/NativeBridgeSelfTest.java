@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -132,10 +134,9 @@ class NativeBridgeSelfTest {
     void astcRoundTripsAtBothBlockSizes() {
         NativeBridge.assumeLoaded();
         JniCompressionBackend backend = new JniCompressionBackend();
-        assertTrue(backend.supportsAstc());
         for (int[] block : new int[][]{{4, 4, 30}, {6, 6, 28}}) {
             ByteBuffer source = gradient(WIDTH, HEIGHT);
-            ByteBuffer astc = backend.compressAstc(source, WIDTH, HEIGHT, block[0], block[1], QUALITY, true);
+            ByteBuffer astc = backend.compressAstc(source, WIDTH, HEIGHT, block[0], block[1], QUALITY);
             assertNotNull(astc, "astc-encoder rejected the " + block[0] + "x" + block[1] + " input");
             int blocks = ((WIDTH + block[0] - 1) / block[0]) * ((HEIGHT + block[1] - 1) / block[1]);
             assertEquals(blocks * 16, astc.remaining(), "ASTC is 16 bytes per block");
@@ -147,6 +148,28 @@ class NativeBridgeSelfTest {
                     block[0], block[1], WIDTH, HEIGHT, astc.remaining(), astc.remaining() * 8.0 / (WIDTH * HEIGHT), psnr);
             assertTrue(psnr >= block[2], block[0] + "x" + block[1] + " PSNR " + psnr + " dB");
         }
+    }
+
+    /** Small images share what astc-encoder needs to work: neither the images before nor those on other threads may show. */
+    @Test
+    void smallAstcImagesDoNotAffectEachOther() {
+        NativeBridge.assumeLoaded();
+        JniCompressionBackend backend = new JniCompressionBackend();
+        List<ByteBuffer> images = IntStream.range(0, 24).mapToObj(NativeBridgeSelfTest::noise).toList();
+        for (int quality : new int[]{0, QUALITY, 8}) {
+            List<ByteBuffer> first = images.stream().map(image -> backend.compressAstc(image, 16, 16, 4, 4, quality)).toList();
+            for (int round = 0; round < 4; round++) {
+                List<ByteBuffer> again = images.parallelStream()
+                        .map(image -> backend.compressAstc(image, 16, 16, 4, 4, quality)).toList();
+                assertEquals(first, again, "quality " + quality);
+            }
+        }
+    }
+
+    private static ByteBuffer noise(int seed) {
+        byte[] texels = new byte[16 * 16 * 4];
+        new Random(seed).nextBytes(texels);
+        return ByteBuffer.allocateDirect(texels.length).order(ByteOrder.LITTLE_ENDIAN).put(texels).flip();
     }
 
     @Test
@@ -162,7 +185,7 @@ class NativeBridgeSelfTest {
             }
         }
         source.flip();
-        ByteBuffer astc = backend.compressAstc(source, WIDTH, HEIGHT, 4, 4, QUALITY, true);
+        ByteBuffer astc = backend.compressAstc(source, WIDTH, HEIGHT, 4, 4, QUALITY);
         ByteBuffer decoded = JniCompressionBackend.decompressAstc(astc, WIDTH, HEIGHT, 4, 4);
         assertNotNull(decoded);
         int wrong = 0;

@@ -20,17 +20,15 @@ class SoftwareAstcEncoderTest {
     private static final int WIDTH = 67, HEIGHT = 37;
 
     @Test
-    void smoothOpaqueImagesDecodeCloseAtBothBlockSizes() {
+    void smoothOpaqueImagesDecodeClose() {
         NativeBridge.assumeLoaded();
-        for (int[] block : new int[][]{{4, 40}, {6, 36}}) {
-            ByteBuffer source = image((x, y, c) -> switch (c) {
-                case 0 -> x * 255 / (WIDTH - 1);
-                case 1 -> y * 255 / (HEIGHT - 1);
-                case 2 -> (x + y) * 2 & 0xFF;
-                default -> 255;
-            });
-            check(source, block[0], block[1], "smooth");
-        }
+        ByteBuffer source = image((x, y, c) -> switch (c) {
+            case 0 -> x * 255 / (WIDTH - 1);
+            case 1 -> y * 255 / (HEIGHT - 1);
+            case 2 -> (x + y) * 2 & 0xFF;
+            default -> 255;
+        });
+        check(source, 40, "smooth");
     }
 
     @Test
@@ -38,8 +36,7 @@ class SoftwareAstcEncoderTest {
         NativeBridge.assumeLoaded();
         Random random = new Random(3);
         ByteBuffer source = image((x, y, c) -> c == 3 ? 255 : 90 + (x / 4 + y / 4 * 3) % 5 * 20 + random.nextInt(18) + c * 12);
-        check(source, 4, 28, "noisy 4x4 tiles");
-        check(source, 6, 24, "noisy 6x6");
+        check(source, 28, "noisy tiles");
     }
 
     @Test
@@ -49,7 +46,7 @@ class SoftwareAstcEncoderTest {
             boolean hole = (x / 8 + y / 8) % 3 == 0;
             return c == 3 ? (hole ? 0 : 255) : hole ? 0 : 40 + x * 2 + c * 30;
         });
-        ByteBuffer decoded = decode(SoftwareAstcEncoder.encode(source, WIDTH, HEIGHT, 4, 4), 4);
+        ByteBuffer decoded = decode(SoftwareAstcEncoder.encode(source, WIDTH, HEIGHT));
         int wrong = 0;
         for (int i = 0; i < WIDTH * HEIGHT; i++) {
             if (Math.abs((source.get(i * 4 + 3) & 0xFF) - (decoded.get(i * 4 + 3) & 0xFF)) > 40) {
@@ -58,9 +55,8 @@ class SoftwareAstcEncoderTest {
         }
         System.out.printf("[consumption] Java ASTC 4x4 translucent: %d of %d texels with alpha off by more than 40%n",
                 wrong, WIDTH * HEIGHT);
-        // Blocks that mix hole and solid texels share two alpha endpoints, so some edge texels are soft.
-        assertTrue(wrong < WIDTH * HEIGHT / 12, wrong + " texels");
-        check(source, 4, 22, "translucent");
+        assertTrue(wrong < WIDTH * HEIGHT / 100, wrong + " texels");
+        check(source, 30, "translucent");
     }
 
     @Test
@@ -72,41 +68,50 @@ class SoftwareAstcEncoderTest {
             case 2 -> 77;
             default -> 255;
         });
-        for (int size : new int[]{4, 6}) {
-            ByteBuffer decoded = decode(SoftwareAstcEncoder.encode(source, WIDTH, HEIGHT, size, size), size);
-            for (int i = 0; i < WIDTH * HEIGHT * 4; i++) {
-                assertEquals(source.get(i), decoded.get(i), "texel byte " + i + " at " + size + "x" + size);
-            }
-        }
+        assertEquals(source, decode(SoftwareAstcEncoder.encode(source, WIDTH, HEIGHT)));
+    }
+
+    /** Red and green in shapes no single line of colours can hold: it takes two of them. */
+    @Test
+    void twoPaletteBlocksKeepBothPalettes() {
+        NativeBridge.assumeLoaded();
+        ByteBuffer source = image((x, y, c) -> {
+            boolean left = (x & 3) < 2;
+            int shade = (x + y & 1) * 60;
+            return switch (c) {
+                case 0 -> left ? 180 + shade : 20;
+                case 1 -> left ? 30 : 150 + shade;
+                case 2 -> 40;
+                default -> 255;
+            };
+        });
+        check(source, 38, "two palettes");
+    }
+
+    /** Red and green vary by the same amount, one up and the other down: at right angles to their variances. */
+    @Test
+    void oppositeColoursAreKeptApart() {
+        NativeBridge.assumeLoaded();
+        String[] rows = {"RRGG", "RGGG", "RRGG", "RGGG"};
+        check(image((x, y, c) -> c == 3 || c == (rows[y & 3].charAt(x & 3) == 'R' ? 0 : 1) ? 255 : 0), 60, "red and green");
     }
 
     @Test
-    void declinesAnImageItCannotRepresentWell() {
-        // Independent random colours per texel: one colour line per block cannot hold them.
-        Random random = new Random(11);
-        ByteBuffer noise = image((x, y, c) -> c == 3 ? 255 : random.nextInt(256));
-        assertEquals(null, SoftwareAstcEncoder.encode(noise, WIDTH, HEIGHT, 4, 4));
-        assertEquals(null, SoftwareAstcEncoder.encode(noise, WIDTH, HEIGHT, 6, 6));
-    }
-
-    @Test
-    void sizeIsSixteenBytesPerBlockAndOtherFootprintsAreRefused() {
+    void sizeIsSixteenBytesPerBlock() {
         ByteBuffer source = image((x, y, c) -> 100);
-        assertEquals(((WIDTH + 3) / 4) * ((HEIGHT + 3) / 4) * 16, SoftwareAstcEncoder.encode(source, WIDTH, HEIGHT, 4, 4).remaining());
-        assertEquals(((WIDTH + 5) / 6) * ((HEIGHT + 5) / 6) * 16, SoftwareAstcEncoder.encode(source, WIDTH, HEIGHT, 6, 6).remaining());
-        assertTrue(!SoftwareAstcEncoder.supports(8, 8));
+        assertEquals(((WIDTH + 3) / 4) * ((HEIGHT + 3) / 4) * 16, SoftwareAstcEncoder.encode(source, WIDTH, HEIGHT).remaining());
     }
 
-    private static void check(ByteBuffer source, int block, double minPsnr, String what) {
-        ByteBuffer blocks = SoftwareAstcEncoder.encode(source, WIDTH, HEIGHT, block, block);
+    private static void check(ByteBuffer source, double minPsnr, String what) {
+        ByteBuffer blocks = SoftwareAstcEncoder.encode(source, WIDTH, HEIGHT);
         assertNotNull(blocks);
-        double psnr = psnr(source, decode(blocks, block));
-        System.out.printf("[consumption] Java ASTC %dx%d %s: %.1f dB (astc-encoder decode)%n", block, block, what, psnr);
-        assertTrue(psnr >= minPsnr, what + " " + block + "x" + block + ": " + psnr + " dB, expected " + minPsnr);
+        double psnr = psnr(source, decode(blocks));
+        System.out.printf("[consumption] Java ASTC %s: %.1f dB (astc-encoder decode)%n", what, psnr);
+        assertTrue(psnr >= minPsnr, what + ": " + psnr + " dB, expected " + minPsnr);
     }
 
-    private static ByteBuffer decode(ByteBuffer blocks, int block) {
-        ByteBuffer decoded = JniCompressionBackend.decompressAstc(blocks, WIDTH, HEIGHT, block, block);
+    private static ByteBuffer decode(ByteBuffer blocks) {
+        ByteBuffer decoded = JniCompressionBackend.decompressAstc(blocks, WIDTH, HEIGHT, 4, 4);
         assertNotNull(decoded, "astc-encoder rejected the blocks");
         return decoded;
     }

@@ -146,6 +146,11 @@ class AnimationPrecoderTest {
 
     @Test
     void everyFrameHasTheBlocksItGetsOnItsOwn() {
+        everyFrameHasTheBlocksItGetsOnItsOwn(Target.BC7);
+        everyFrameHasTheBlocksItGetsOnItsOwn(Target.ASTC_4X4);
+    }
+
+    private static void everyFrameHasTheBlocksItGetsOnItsOwn(Target target) {
         List<AnimationPrecoder.Sprite> sprites = new ArrayList<>(List.of(
                 sprite("plain", 16, 16, 5, false, 1),
                 sprite("wide", 32, 16, 3, true, 2),
@@ -155,7 +160,7 @@ class AnimationPrecoderTest {
             sprites.add(new AnimationPrecoder.Sprite("padded", 16, 16, 4, bare.columns(), bare.frameLevels(),
                     bare.stills(), bare.timeline(), bare.images()));
         }
-        AnimationPrecoder.Result result = AnimationPrecoder.encode(sprites, Target.BC7, 0, Integer.MAX_VALUE);
+        AnimationPrecoder.Result result = AnimationPrecoder.encode(sprites, target, 0, Integer.MAX_VALUE);
         assertEquals(5 + 3 + 4 * (sprites.size() - 2), result.stills());
         for (AnimationPrecoder.Sprite sprite : sprites) {
             Map<Long, ByteBuffer[]> frames = result.frames().get(sprite.owner());
@@ -168,8 +173,8 @@ class AnimationPrecoderTest {
                         assertNull(chain[level], "a level that is not whole blocks");
                         continue;
                     }
-                    assertArrayEquals(alone(sprite, frame, level), bytes(chain[level]),
-                            sprite.owner() + " " + frame + " level " + level);
+                    assertArrayEquals(alone(sprite, frame, level, target), bytes(chain[level]),
+                            target + " " + sprite.owner() + " " + frame + " level " + level);
                 }
             }
         }
@@ -193,7 +198,7 @@ class AnimationPrecoderTest {
             Frame frame = shown.get(i);
             ByteBuffer[] chain = result.frames().get("large").get(AnimationFrames.key(frame));
             ByteBuffer rgba = build(sprite, frame, 0);
-            ByteBuffer expected = CompressionPipeline.compressBlocking("test", rgba, 128, 128, Target.BC1, 0, 1);
+            ByteBuffer expected = CompressionPipeline.compressBlocking("test", rgba, 128, 128, Target.BC1, 0);
             assertArrayEquals(bytes(expected), bytes(chain[0]), "frame " + i);
         }
     }
@@ -378,9 +383,9 @@ class AnimationPrecoderTest {
         return rgba;
     }
 
-    private static byte[] alone(AnimationPrecoder.Sprite sprite, Frame frame, int level) {
+    private static byte[] alone(AnimationPrecoder.Sprite sprite, Frame frame, int level, Target target) {
         return bytes(CompressionPipeline.compressBlocking("test", build(sprite, frame, level),
-                sprite.regionWidth(level), sprite.regionHeight(level), Target.BC7, 0, 1));
+                sprite.regionWidth(level), sprite.regionHeight(level), target, 0));
     }
 
     private static AnimationPrecoder.Sprite sprite(String name, int width, int height, int frames, boolean blended, long seed) {

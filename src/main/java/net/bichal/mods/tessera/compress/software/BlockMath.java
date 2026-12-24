@@ -20,20 +20,12 @@ final class BlockMath {
      *            of texel {@code i}, row-major within the block.
      */
     static void readBlock(ByteBuffer rgba8, int width, int height, int blockX, int blockY, int[] out) {
-        readBlock(rgba8, 0, width, height, blockX, blockY, BLOCK_DIM, BLOCK_DIM, out);
-    }
-
-    /** A {@code blockWidth x blockHeight} block of an RGBA8 image at {@code base}, edges clamped. */
-    static void readBlock(ByteBuffer rgba8, int base, int width, int height, int blockX, int blockY,
-                          int blockWidth, int blockHeight, int[] out) {
-        int baseX = blockX * blockWidth;
-        int baseY = blockY * blockHeight;
-        for (int y = 0; y < blockHeight; y++) {
-            int srcY = Math.min(baseY + y, height - 1);
-            for (int x = 0; x < blockWidth; x++) {
-                int srcX = Math.min(baseX + x, width - 1);
-                int srcOffset = base + (srcY * width + srcX) * 4;
-                int outOffset = (y * blockWidth + x) * 4;
+        for (int y = 0; y < BLOCK_DIM; y++) {
+            int srcY = Math.min(blockY * BLOCK_DIM + y, height - 1);
+            for (int x = 0; x < BLOCK_DIM; x++) {
+                int srcX = Math.min(blockX * BLOCK_DIM + x, width - 1);
+                int srcOffset = (srcY * width + srcX) * 4;
+                int outOffset = (y * BLOCK_DIM + x) * 4;
                 out[outOffset] = rgba8.get(srcOffset) & 0xFF;
                 out[outOffset + 1] = rgba8.get(srcOffset + 1) & 0xFF;
                 out[outOffset + 2] = rgba8.get(srcOffset + 2) & 0xFF;

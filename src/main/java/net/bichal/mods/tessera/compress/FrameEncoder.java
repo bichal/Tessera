@@ -32,7 +32,7 @@ final class FrameEncoder {
 
     /**
      * The fastest encoder, for everything encoded on the render thread (bleeds {@code rgba} in place):
-     * the native one at preset 0 (bc7f alone for BC7; a frame stays on this thread, it is far below the
+     * the native one at preset 0 (bc7f alone for BC7; a small frame stays on this thread, being below the
      * bridge's threading threshold), else the pure-Java one.
      */
     static ByteBuffer fast(ByteBuffer rgba, int width, int height, Target target) {
@@ -46,14 +46,15 @@ final class FrameEncoder {
 
     /** Encodes an image (bleeds {@code rgba} in place): the native encoder, else the pure-Java one, at its fastest. */
     static ByteBuffer encode(ByteBuffer rgba, int width, int height, Target target, int quality) {
-        if (target != Target.BC7 && target != Target.BC1) {
+        if (!target.takesFrames()) {
             throw new IllegalArgumentException("frames are not encoded in " + target); // AtlasPolicy.mayCompressAnimated
+        }
+        if (target.isAstc()) {
+            CompressionPipeline.bleed(rgba, width, height); // the other encoders do it block by block
         }
         if (TesseraRuntime.isNativeActive() && rgba.isDirect()) {
             try {
-                ByteBuffer blocks = target == Target.BC7
-                        ? TesseraRuntime.backend().compressBc7(rgba, width, height, quality, true)
-                        : TesseraRuntime.backend().compressBc1(rgba, width, height, quality, true);
+                ByteBuffer blocks = CompressionPipeline.encode(TesseraRuntime.backend(), target, rgba, width, height, quality, true);
                 if (blocks != null) {
                     return blocks;
                 }
@@ -61,9 +62,7 @@ final class FrameEncoder {
                 // pure Java below
             }
         }
-        return target == Target.BC7
-                ? TesseraRuntime.softwareBackend().compressBc7(rgba, width, height, 0, true)
-                : TesseraRuntime.softwareBackend().compressBc1(rgba, width, height, 0, true);
+        return CompressionPipeline.encode(TesseraRuntime.softwareBackend(), target, rgba, width, height, 0, true);
     }
 
     /**
@@ -107,7 +106,7 @@ final class FrameEncoder {
                     continue;
                 }
                 long start = System.nanoTime();
-                ByteBuffer blocks = CompressionPipeline.compressBlocking("animation", in.rgba(), in.width(), in.height(), target, quality, level);
+                ByteBuffer blocks = CompressionPipeline.compressBlocking("animation", in.rgba(), in.width(), in.height(), target, quality);
                 if (TesseraSelfTest.ENABLED) {
                     AnimationStats.addBest(System.nanoTime() - start);
                 }

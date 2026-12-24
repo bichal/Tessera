@@ -58,7 +58,7 @@ class ReusedBlocksTest {
     }
 
     private static ByteBuffer encode(MipChainBuilder.MipLevel level, Target target) {
-        return CompressionPipeline.compressBlocking("test", level.rgba8(), level.width(), level.height(), target, QUALITY, 0);
+        return CompressionPipeline.compressBlocking("test", level.rgba8(), level.width(), level.height(), target, QUALITY);
     }
 
     private void store(AtlasCache cache, String name, List<MipChainBuilder.MipLevel> levels, Target target, ReusedBlocks reuse) throws IOException {

@@ -98,7 +98,7 @@ final class JniCompressionBackend implements CompressionBackend {
 
     @Override
     public ByteBuffer compressAstc(ByteBuffer rgba8Direct, int width, int height, int blockWidth, int blockHeight,
-                                   int qualityPreset, boolean guardQuality) {
+                                   int qualityPreset) {
         if (!rgba8Direct.isDirect()) {
             throw new IllegalArgumentException("JniCompressionBackend requires a direct source buffer");
         }
@@ -113,11 +113,6 @@ final class JniCompressionBackend implements CompressionBackend {
         }
         dst.limit((int) written);
         return dst;
-    }
-
-    @Override
-    public boolean supportsAstc() {
-        return true;
     }
 
     @Override
@@ -150,16 +145,6 @@ final class JniCompressionBackend implements CompressionBackend {
         }
         dst.limit((int) written);
         return dst;
-    }
-
-    @Override
-    public boolean supportsBc7() {
-        return true;
-    }
-
-    @Override
-    public boolean supportsBc1() {
-        return true;
     }
 
     @Override

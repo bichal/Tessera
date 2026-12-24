@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.atlas;
 
+import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,6 +22,15 @@ class AtlasPolicyTest {
         assertTrue(AtlasPolicy.isCompressible("minecraft:textures/atlas/blocks.png", false));
         assertTrue(AtlasPolicy.isCompressible("minecraft:textures/atlas/particles.png", false));
         assertTrue(AtlasPolicy.isCompressible("minecraft:textures/atlas/chests.png", false));
+    }
+
+    @Test
+    void framesNeedBlocksOfFourTexelsAndSmoothAlpha() {
+        assertTrue(Target.BC1.takesFrames());
+        assertTrue(Target.BC7.takesFrames());
+        assertTrue(Target.ASTC_4X4.takesFrames());
+        assertFalse(Target.ASTC_6X6.takesFrames());
+        assertFalse(Target.BC1_ALPHA.takesFrames());
     }
 
     @Test

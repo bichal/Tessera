@@ -11,7 +11,7 @@ import java.util.function.Predicate;
  * Which block format an atlas gets, from what it holds and what this machine can sample.
  *
  * <p>Opaque atlases take the smallest format with the least loss: BC1 (4 bits per texel) on
- * desktop GPUs, else ASTC 6x6 (3.56 bits) on mobile and Apple GPUs. Atlases whose texels are all
+ * desktop GPUs, else ASTC 6x6 (3.56 bits) on mobile and Apple GPUs, or 4x4 where the native library does not load. Atlases whose texels are all
  * either fully opaque or fully transparent, with no mip levels, take BC1 with one-bit alpha (4 bits,
  * alpha exact). Atlases with partial transparency need full alpha: BC7, else ASTC 4x4 (both 8 bits).
  * Each list falls back to the larger formats when the smaller ones are not available, so every GPU
@@ -121,7 +121,6 @@ public final class AtlasFormats {
         if (!target.gpuSupported()) {
             return false;
         }
-        return !target.isAstc()
-                || TesseraRuntime.backend().supportsAstc() || TesseraRuntime.softwareBackend().supportsAstc();
+        return target != Target.ASTC_6X6 || TesseraRuntime.isNativeActive(); // the encoder in Java has 4x4 blocks only
     }
 }

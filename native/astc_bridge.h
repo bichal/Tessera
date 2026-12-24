@@ -6,7 +6,7 @@
 namespace tessera_astc {
 
 /// Compresses width x height RGBA8 texels (linear, not sRGB) to ASTC LDR blocks of block_w x block_h.
-/// quality_preset is Tessera's 0-7 scale. Returns the bytes written (16 per block) or -1.
+/// quality_preset is Tessera's 0-8 scale. Returns the bytes written (16 per block) or -1.
 int64_t Compress(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t block_w, uint32_t block_h,
                  int quality_preset, uint8_t* out, uint64_t out_capacity);
 

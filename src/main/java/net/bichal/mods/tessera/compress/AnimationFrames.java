@@ -226,7 +226,7 @@ final class AnimationFrames {
 
     /** What {@link #contentHash} starts from for an image of this size and format. */
     static long contentSeed(int width, int height, CompressionPipeline.Target target) {
-        return 0x9E3779B97F4A7C15L ^ ((long) width << 32 | (long) height << 1 | target.ordinal());
+        return 0x9E3779B97F4A7C15L ^ ((long) width << 32 | (long) height << 4 | target.ordinal());
     }
 
     /** 64-bit hash of an RGBA8 image's bytes, from the position of {@code rgba} (little-endian). */

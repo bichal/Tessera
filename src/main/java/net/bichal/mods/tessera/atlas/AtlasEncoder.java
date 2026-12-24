@@ -94,7 +94,7 @@ public final class AtlasEncoder {
     private static ByteBuffer blocks(String atlasLocation, MipChainBuilder.MipLevel image, Target target, int quality, int level, boolean allowGpu,
                                      Encoding encoding, boolean[] keep) {
         CompressionPipeline.Encoded encoded = CompressionPipeline.encode(atlasLocation, image.rgba8(), image.width(), image.height(), target,
-                quality, level, allowGpu);
+                quality, allowGpu);
         if (encoded == null) {
             return null;
         }

@@ -21,9 +21,8 @@ import java.util.Locale;
  *   <li>{@link Kind#ANIMATED}: at least one animated sprite (the block atlas: water, lava, fire).
  *       Compressed too, by default: every animation frame is encoded once and written into the
  *       atlas as compressed blocks ({@code CompressedAnimationUploader}). Left RGBA8888, exactly as
- *       vanilla uploaded it, when Kerria is installed (it writes those frames as RGBA8888), when the
- *       {@code compressAnimatedAtlases} setting is off, or when the format is not a 4x4-block one
- *       (frames are written per 4x4 block).</li>
+ *       vanilla uploaded it, when Kerria is installed (it writes those frames as RGBA8888) or when the
+ *       {@code compressAnimatedAtlases} setting is off.</li>
  * </ul>
  *
  * <p>The GUI atlas is left alone unless the experimental {@code compressGuiAtlas} setting is on.
@@ -69,9 +68,8 @@ public final class AtlasPolicy {
 
     /**
      * Whether an atlas with animated sprites may be compressed in {@code target}: the setting is on,
-     * Kerria (which writes frames as RGBA8888) is not installed, and the format has 4x4 blocks
-     * written per frame region (BC1, BC7). ASTC and one-bit alpha are left out: the per-frame
-     * encoders are BC1 and BC7, and mipmapped atlases never take one-bit alpha anyway.
+     * Kerria (which writes frames as RGBA8888) is not installed, and frames can be written in the
+     * format ({@link CompressionPipeline.Target#takesFrames}).
      *
      * @param onGpu whether the GPU encodes the atlas, which it can do with frames in any format
      */
@@ -80,8 +78,7 @@ public final class AtlasPolicy {
         boolean wanted = forced
                 || (Config.get(Config.COMPRESS_ANIMATED_ATLASES)
                 && !integratedIntel());
-        return wanted && !ModCompat.isKerriaLoaded()
-                && (onGpu || target == CompressionPipeline.Target.BC1 || target == CompressionPipeline.Target.BC7);
+        return wanted && !ModCompat.isKerriaLoaded() && (onGpu || target.takesFrames());
     }
 
     private static volatile Boolean intel;

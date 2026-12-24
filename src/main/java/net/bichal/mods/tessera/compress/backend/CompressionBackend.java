@@ -35,17 +35,11 @@ public interface CompressionBackend {
 
     /**
      * ASTC LDR counterpart of {@link #compressBc7}, for blocks of {@code blockWidth x blockHeight}
-     * texels (16 bytes each). Same contract; {@code null} when this backend has no ASTC encoder, or
-     * (software only, {@code guardQuality}) when it cannot reach an acceptable quality for the image.
+     * texels (16 bytes each). Same contract; {@code null} when this backend does not encode blocks of that size
+     * (the one in Java only those of 4x4).
      */
     ByteBuffer compressAstc(ByteBuffer rgba8Direct, int width, int height, int blockWidth, int blockHeight,
-                            int qualityPreset, boolean guardQuality);
-
-    boolean supportsBc7();
-
-    boolean supportsBc1();
-
-    boolean supportsAstc();
+                            int qualityPreset);
 
     /** Short name for logging ("native (JNI)", "software (pure Java)"). */
     String name();

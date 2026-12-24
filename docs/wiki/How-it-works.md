@@ -13,9 +13,9 @@
     Vanilla's textures and packs up to 32x keep every step.
   - The frames are kept in the disk cache as well, under a digest of the images and timings they come from, so only the
     first launch encodes them.
-  - Frames are written per 4x4 block, so atlases with animations use BC1 or BC7; on GPUs with only ASTC they stay
-    RGBA8888. So does an atlas with an animated sprite that is not made of whole blocks, as the block atlas from
-    1.21.11 on when mipmaps are off.
+  - Frames are written per 4x4 block, so atlases with animations use BC1, BC7 or ASTC 4x4, never ASTC 6x6. An atlas
+    with an animated sprite that is not made of whole blocks stays RGBA8888, as the block atlas from 1.21.11 on when
+    mipmaps are off.
   - With [Kerria](https://modrinth.com/mod/kerria-opt) installed, atlases with animated textures stay RGBA8888, since
     Kerria writes their frames as RGBA8888; Tessera compresses the rest. The `compressAnimatedAtlases` setting
     turns the frame path off.
@@ -64,9 +64,8 @@
   bc7enc from [bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo) for BC7, [icbc](https://github.com/castano/icbc) for BC1, ARM's
   [astc-encoder](https://github.com/ARM-software/astc-encoder) for ASTC) use every core and are loaded over JNI (no launch flags), bundled
   for Windows x86_64, Linux x86_64 and AArch64 (glibc 2.31+) and macOS (Apple Silicon and Intel). Anywhere else, or if
-  they fail to load (Android launchers use bionic libc), pure-Java encoders take over. The Java ASTC encoder is simpler
-  (one colour line per block): it checks its own result and leaves an atlas as vanilla rather than store one that would
-  look worse than about 27 dB PSNR.
+  they fail to load (Android launchers use bionic libc), pure-Java encoders take over. The Java ASTC encoder
+  works as the GPU's does, below, and has 4x4 blocks only: about 33 dB PSNR on the block atlas, where astc-encoder gets 36.
 - Those encoders go by how far each channel is off, which is not what one sees. BC7 draws the 16 texels of a block on
   one, two or three straight lines through the colours, and a grey pebble in brown dirt lies on none: it came out
   purple, and the brown specks of iron ore green, with an error that looked small. From `compressionQuality` 2 up,

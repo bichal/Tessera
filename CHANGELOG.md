@@ -12,6 +12,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   wherever the graphics card is not. On 1.20 to 1.21.4 its sections share one vertex array instead of having one each: 487 to
   717 frames per second on an RTX 4080 with 1.21.1. Later versions skip repeated binds, sections with nothing in them and
   lookups of what is not there. It looks the same, to the pixel. Sodium does this its own way, and the setting is locked with it.
+- Atlases with animations, the blocks among them, are compressed on graphics cards that have ASTC and not BC7 as well,
+  those for ARM. Every frame is encoded once, as with BC7.
 - `surfaceRelief` (off, experimental): the textures of blocks have depth, up to the outline of the block (silhouette
   parallax occlusion mapping), texel by texel for pixel art and smooth for finer ones. It is guessed from how light each texel is and
   can be very inaccurate. `reliefOutlines` (on) turned off keeps the outline straight. `variedTextures` (off, experimental) makes gravel,
@@ -71,6 +73,10 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - NeoForge's mods screen (26.2 and later) shows the logo in its list, and the banner over the description.
 - `asyncUpload` (on by default): a compressed atlas reaches the GPU through a buffer that a background thread writes, or a
   piece per frame before OpenGL 4.4. The render thread no longer copies all of it at once.
+- ASTC is encoded faster: 2 to 3 times for whole atlases and about 11 times for frames of animations, as its contexts are
+  kept and `compressionQuality` 4 is astc-encoder's "fast" instead of its "medium" (0.4 to 0.7 dB less).
+- The Java ASTC encoder, for where the native library does not load, works as the GPU's does: 33 dB on the block atlas,
+  which it used to leave uncompressed. It has 4x4 blocks only.
 - The disk cache works by the sprite: with a new mod or another resource pack, only the textures that changed are encoded,
   and the blocks of all others come from the atlases encoded before. It used to be all or nothing.
 - `everythingOnGpu` uses the disk cache: the blocks are read back in small pieces once they are in use, and the next start

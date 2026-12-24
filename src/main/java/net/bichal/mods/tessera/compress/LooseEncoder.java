@@ -120,7 +120,7 @@ final class LooseEncoder {
     private static ByteBuffer blocks(ByteBuffer rgba, int width, int height, Target target, int quality) {
         return target == Target.BC7
                 ? TesseraRuntime.backend().compressBc7(rgba, width, height, quality)
-                : TesseraRuntime.backend().compressAstc(rgba, width, height, target.blockWidth(), target.blockHeight(), quality, true);
+                : TesseraRuntime.backend().compressAstc(rgba, width, height, target.blockWidth(), target.blockHeight(), quality);
     }
 
     private static ByteBuffer decode(ByteBuffer blocks, int width, int height, Target target) {
