@@ -1,28 +1,17 @@
 package net.bichal.mods.tessera.compress.backend;
 
-import java.io.IOException;
-import java.io.InputStream;
+import net.bichal.mods.celeris.util.NativeLibraries;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
-import java.util.Locale;
 
 /**
- * Native encoders over JNI: bc7enc_rdo (BC7, BC1) and ARM's astc-encoder (ASTC). Works on every JDK with no launch flags
- * (unlike FFM, which is preview-only on the Java 21 runtime Minecraft 1.21.1
- * ships), and is zero-copy: the native side reads the source and writes the
- * blocks directly through direct-buffer addresses.
+ * Native encoders over JNI: bc7enc_rdo (BC7, BC1) and ARM's astc-encoder (ASTC). JNI works on every JDK without launch flags,
+ * and nothing is copied: the native side reads and writes the direct buffers.
  *
- * <p>Loading happens in the static initializer, so any failure (unsupported
- * platform, missing or stale library) surfaces as an initialization error
- * that {@link TesseraRuntime}'s probe catches before falling back to the
- * pure-Java encoder.
+ * <p>The library is loaded when this class is. If that fails, for want of one for the system or because it is of another
+ * version, so does loading the class, and {@link TesseraRuntime} takes the encoders in plain Java.
  */
 final class JniCompressionBackend implements CompressionBackend {
 
@@ -32,7 +21,7 @@ final class JniCompressionBackend implements CompressionBackend {
     private static final int BC1_BYTES_PER_BLOCK = 8;
 
     static {
-        System.load(extractLibrary().toAbsolutePath().toString());
+        System.load(NativeLibraries.extract(JniCompressionBackend.class, System.mapLibraryName("tessera_bridge")).toString());
         int abi = nativeAbiVersion();
         if (abi != EXPECTED_ABI_VERSION) {
             throw new UnsatisfiedLinkError("tessera_bridge ABI " + abi + ", expected " + EXPECTED_ABI_VERSION);
@@ -176,84 +165,5 @@ final class JniCompressionBackend implements CompressionBackend {
     @Override
     public String name() {
         return "native (JNI)";
-    }
-
-    private static String platformDirectory() {
-        String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
-        String arch = System.getProperty("os.arch").toLowerCase(Locale.ROOT);
-        boolean isAarch64 = arch.equals("aarch64") || arch.equals("arm64");
-        boolean isX64 = arch.equals("amd64") || arch.equals("x86_64");
-        if (os.contains("win") && isX64) {
-            return "windows-x86_64";
-        }
-        if (os.contains("mac") && (isX64 || isAarch64)) {
-            return isAarch64 ? "macos-aarch64" : "macos-x86_64";
-        }
-        if (os.contains("linux") && (isX64 || isAarch64)) {
-            if (isAndroid()) {
-                // Launchers such as Pojav run the game on Android's bionic libc: a glibc build does not load.
-                throw new UnsatisfiedLinkError("No bundled tessera_bridge for Android (bionic libc)");
-            }
-            return isAarch64 ? "linux-aarch64" : "linux-x86_64";
-        }
-        // Windows on ARM, 32-bit: no bundled binary.
-        throw new UnsatisfiedLinkError("Unsupported platform for tessera_bridge: " + os + "/" + arch);
-    }
-
-    /** Whether this JVM runs on Android (a Linux kernel with Android's own userland). */
-    private static boolean isAndroid() {
-        return System.getenv("ANDROID_ROOT") != null || Files.exists(Path.of("/system/build.prop"));
-    }
-
-    private static String libraryFileName() {
-        String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
-        if (os.contains("win")) {
-            return "tessera_bridge.dll";
-        }
-        return os.contains("mac") ? "libtessera_bridge.dylib" : "libtessera_bridge.so";
-    }
-
-    private static boolean matches(Path file, byte[] expected) throws IOException {
-        return Files.isRegularFile(file) && Files.size(file) == expected.length
-                && java.util.Arrays.equals(Files.readAllBytes(file), expected);
-    }
-
-    /**
-     * Extracts the bundled library into a content-addressed temp directory and
-     * reuses it on later launches (Windows cannot delete a loaded DLL, so a
-     * fresh temp dir per launch would leak one copy each time).
-     */
-    private static Path extractLibrary() {
-        String resourcePath = "natives/" + platformDirectory() + "/" + libraryFileName();
-        try (InputStream in = JniCompressionBackend.class.getClassLoader().getResourceAsStream(resourcePath)) {
-            if (in == null) {
-                throw new UnsatisfiedLinkError("Bundled native library not found on classpath: " + resourcePath);
-            }
-            byte[] bytes = in.readAllBytes();
-            String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes), 0, 8);
-            Path dir = Path.of(System.getProperty("java.io.tmpdir"), "tessera-natives", digest);
-            Path extracted = dir.resolve(libraryFileName());
-            // The temp directory may be shared with other users: only the exact bytes of the jar are loaded.
-            if (matches(extracted, bytes)) {
-                return extracted;
-            }
-            Files.createDirectories(dir);
-            // Write-then-move so a concurrent launch never loads a half-written file.
-            Path tmp = Files.createTempFile(dir, "lib", ".part");
-            try {
-                Files.write(tmp, bytes);
-                Files.move(tmp, extracted, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException moveFailure) {
-                Files.deleteIfExists(tmp);
-                if (!matches(extracted, bytes)) {
-                    throw moveFailure; // otherwise another process won the race; use its copy
-                }
-            }
-            return extracted;
-        } catch (IOException | NoSuchAlgorithmException e) {
-            UnsatisfiedLinkError error = new UnsatisfiedLinkError("Failed extracting " + resourcePath);
-            error.initCause(e);
-            throw error;
-        }
     }
 }

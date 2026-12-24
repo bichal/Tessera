@@ -2,6 +2,8 @@ package net.bichal.mods.tessera.compress.software;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.atomic.DoubleAdder;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.stream.IntStream;
 
 /**
@@ -65,8 +67,8 @@ public final class SoftwareAstcEncoder {
         ByteBuffer src = rgba8.duplicate().order(ByteOrder.LITTLE_ENDIAN);
         int base = src.position();
         byte[] out = new byte[blocksX * blocksY * 16];
-        java.util.concurrent.atomic.DoubleAdder squaredError = new java.util.concurrent.atomic.DoubleAdder();
-        java.util.concurrent.atomic.LongAdder samples = new java.util.concurrent.atomic.LongAdder();
+        DoubleAdder squaredError = new DoubleAdder();
+        LongAdder samples = new LongAdder();
 
         // Block rows are independent: spread them over the common pool.
         IntStream.range(0, blocksY).parallel().forEach(by -> {

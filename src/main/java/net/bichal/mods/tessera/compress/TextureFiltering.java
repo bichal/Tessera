@@ -17,10 +17,16 @@ import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 /**
  * {@code textureFiltering}, {@code anisotropicFiltering} and {@code mipmapBias}: the shaders that draw the block atlas
@@ -83,7 +89,7 @@ public final class TextureFiltering {
     /** For F3: what the shaders do with the atlas now, or null for nothing. */
     public static String description() {
         FilterShaders.Mode mode = active() ? mode() : null;
-        return mode == null ? null : mode.filter().name().toLowerCase(java.util.Locale.ROOT)
+        return mode == null ? null : mode.filter().name().toLowerCase(Locale.ROOT)
                 + (mode.anisotropy() > 1 ? ", " + mode.anisotropy() + "x anisotropic" : "")
                 + (mode.bias() != 0 ? String.format(", %+.1f mip levels", mode.bias()) : "");
     }
@@ -147,7 +153,7 @@ public final class TextureFiltering {
         boolean[] opaque = surface.relief() > 0 ? opaque(sprites) : null;
         float[][] patches = surface.varied() ? patches(sprites, known.varied) : null;
         List<float[]> varied = new ArrayList<>();
-        java.util.Map<String, Integer> cellOf = new java.util.HashMap<>();
+        Map<String, Integer> cellOf = new HashMap<>();
         ShortBuffer cells = MemoryUtil.memCallocShort(columns * rows * 4);
         try {
             int index = 0;
@@ -192,7 +198,7 @@ public final class TextureFiltering {
             SceneView.patches(varied);
         }
         if (surface.surroundings()) {
-            GroundMap.start(surface.blended() ? known.ground() : java.util.Map.of(), cellOf::get);
+            GroundMap.start(surface.blended() ? known.ground() : Map.of(), cellOf::get);
         }
         bind();
         LOGGER.info("The shaders filter {} ({}): a map of {}x{} cells for {} sprites.", name, mode(), columns, rows, sprites.size());
@@ -206,7 +212,7 @@ public final class TextureFiltering {
     /** What {@code variedTextures} needs of the sprites it is for; null for the others, and for what cannot be varied without a seam. */
     private static float[][] patches(Collection<TextureAtlasSprite> sprites, SurfaceTextures.Names names) {
         TextureAtlasSprite[] all = sprites.toArray(new TextureAtlasSprite[0]);
-        int[] named = java.util.stream.IntStream.range(0, all.length)
+        int[] named = IntStream.range(0, all.length)
                 .filter(i -> !TesseraCompat.isAnimated(all[i].contents()) && names.has(all[i].contents().name().toString())).toArray();
         float[][] patches = new float[all.length][];
         ParallelWork.forEach(named.length, i -> {
@@ -229,7 +235,7 @@ public final class TextureFiltering {
         });
     }
 
-    private static boolean[] which(Collection<TextureAtlasSprite> sprites, java.util.function.Predicate<java.nio.IntBuffer> is) {
+    private static boolean[] which(Collection<TextureAtlasSprite> sprites, Predicate<IntBuffer> is) {
         TextureAtlasSprite[] all = sprites.toArray(new TextureAtlasSprite[0]);
         boolean[] cutout = new boolean[all.length];
         int chunk = 32;
@@ -242,7 +248,6 @@ public final class TextureFiltering {
         });
         return cutout;
     }
-
 
     /** Whether the last block atlas was left to the game because its sprites lie anywhere, as without mip levels (self-test). */
     public static boolean tooFine() {

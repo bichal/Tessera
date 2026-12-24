@@ -1,12 +1,13 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.health.Module;
-import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.config.TextureView;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -19,11 +20,15 @@ import org.lwjgl.opengl.GLCapabilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.reflect.Method;
+import java.nio.FloatBuffer;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
 import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * What {@code animationsInShader} ({@link ShaderAnimations}) and {@code textureFiltering} ({@link TextureFiltering})
@@ -207,22 +212,22 @@ public final class AtlasShaders {
     }
 
     /** With this filter, whatever the settings say; null for none (self-test). */
-    public static String rewrite(String source, net.bichal.mods.tessera.config.TextureFilter filter, int anisotropy, float bias) {
+    public static String rewrite(String source, TextureFilter filter, int anisotropy, float bias) {
         return rewrite(source, filter == null ? null : new FilterShaders.Mode(filter, anisotropy, bias, TextureView.OFF));
     }
 
     /** With this filter and view (self-test). */
-    public static String rewrite(String source, net.bichal.mods.tessera.config.TextureFilter filter, int anisotropy, float bias, TextureView view) {
+    public static String rewrite(String source, TextureFilter filter, int anisotropy, float bias, TextureView view) {
         return rewrite(source, new FilterShaders.Mode(filter, anisotropy, bias, view));
     }
 
     /** For a streamed atlas (self-test). */
-    public static String rewriteStreamed(String source, net.bichal.mods.tessera.config.TextureFilter filter, int anisotropy, TextureView view) {
+    public static String rewriteStreamed(String source, TextureFilter filter, int anisotropy, TextureView view) {
         return rewrite(source, new FilterShaders.Mode(filter, anisotropy, 0.0F, view, true, false, true));
     }
 
     /** For the textures of entities alone (self-test). */
-    public static String rewriteForEntities(String source, net.bichal.mods.tessera.config.TextureFilter filter, int anisotropy) {
+    public static String rewriteForEntities(String source, TextureFilter filter, int anisotropy) {
         return rewrite(source, new FilterShaders.Mode(filter, anisotropy, 0.0F, TextureView.OFF, false, true, false));
     }
 
@@ -258,7 +263,7 @@ public final class AtlasShaders {
      * Whether shaders can be rewritten at all: not on macOS, whose OpenGL is too old. The driver is asked later.
      */
     public static boolean possibleHere() {
-        return !Vulkan.active() && !System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac")
+        return !Vulkan.active() && !System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
                 && (TesseraCompat.hasClass("com.mojang.blaze3d.opengl.GlStateManager")
                 || TesseraCompat.hasClass("com.mojang.renderpearl.backend.opengl.GlStateManager")
                 || TesseraCompat.hasClass("com.mojang.blaze3d.platform.GlStateManager"));
@@ -390,7 +395,7 @@ public final class AtlasShaders {
         }
     }
 
-    private static java.lang.reflect.Method loadedPack, packQuery;
+    private static Method loadedPack, packQuery;
     private static Object packApi;
     private static boolean packApiKnown;
 
@@ -414,7 +419,7 @@ public final class AtlasShaders {
             }
         }
         try {
-            return loadedPack != null ? ((java.util.Optional<?>) loadedPack.invoke(null)).isPresent()
+            return loadedPack != null ? ((Optional<?>) loadedPack.invoke(null)).isPresent()
                     : packQuery != null && (boolean) packQuery.invoke(packApi);
         } catch (ReflectiveOperationException | RuntimeException e) {
             return false;
@@ -491,7 +496,7 @@ public final class AtlasShaders {
     }
 
     /** Overwrites a whole table of floats, four to a texel, and leaves it in the unit it is for. */
-    static void update(int texture, int unit, int width, int height, java.nio.FloatBuffer data) {
+    static void update(int texture, int unit, int width, int height, FloatBuffer data) {
         TesseraCompat.resetUnpackState();
         if (directAccess) {
             GL45.glTextureSubImage2D(texture, 0, 0, 0, width, height, GL11.GL_RGBA, GL11.GL_FLOAT, data);

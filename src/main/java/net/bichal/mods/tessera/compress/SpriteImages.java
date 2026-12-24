@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -72,7 +73,7 @@ public final class SpriteImages {
         WAITING.clear();
         if (freed > 0) {
             LOGGER.info("Freed {} MB of sprite images the game had already uploaded.",
-                    String.format(java.util.Locale.ROOT, "%.1f", freed / (1024.0 * 1024.0)));
+                    String.format(Locale.ROOT, "%.1f", freed / (1024.0 * 1024.0)));
         }
     }
 

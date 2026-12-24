@@ -3,14 +3,7 @@ package net.bichal.mods.tessera.compress.software;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/**
- * Shared 4x4-block helpers for {@link SoftwareBc1Encoder} and
- * {@link SoftwareBc7Encoder}. This is the pure-Java, lowest-level fallback
- * path -- no native call, no SIMD (a single 4x4=16-texel block is too
- * small for {@code jdk.incubator.vector} to pay for itself over scalar
- * code; see the package-level note in {@code SoftwareCompressionBackend}
- * for where this fallback path *does* use Celeris's SIMD facade).
- */
+/** What the encoders in plain Java share: reading blocks of texels, and the arithmetic of 5 to 7 bit colours. */
 final class BlockMath {
 
     static final int BLOCK_DIM = 4;
@@ -20,10 +13,7 @@ final class BlockMath {
     }
 
     /**
-     * Reads one 4x4 RGBA8 block starting at pixel {@code (blockX*4, blockY*4)}
-     * out of {@code rgba8}, clamping to the image edge for partial blocks
-     * (the last block of a non-multiple-of-4 atlas repeats its edge texel,
-     * matching what every block-compression format's encoders do).
+     * Reads a 4x4 block of an RGBA8 image; one over the image's edge repeats its last texels.
      *
      * @param out must be {@code BLOCK_TEXELS * 4} ints long; filled as
      *            {@code out[i*4 + c]} = channel {@code c} (0=R,1=G,2=B,3=A)
@@ -71,11 +61,7 @@ final class BlockMath {
     }
 
     /**
-     * Bit-replication expand of a {@code bits}-wide component (5, 6, or 7
-     * bits here) up to 8 bits -- the standard, bias-free way block
-     * compression formats round-trip endpoints, matching what every
-     * BC1/BC7 hardware decoder does. Only valid for {@code bits} in
-     * {@code [4, 8)}; this fallback only ever calls it with 5, 6, or 7.
+     * A component of {@code bits} bits (4 to 7) as 8, by repeating its upper ones, as every decoder of BC1 and BC7 does.
      */
     static int expandFrom(int valueBits, int bits) {
         return (valueBits << (8 - bits)) | (valueBits >>> (2 * bits - 8));
@@ -97,7 +83,6 @@ final class BlockMath {
     static int expandB(int packed565) {
         return expandFrom(packed565 & 0x1F, 5);
     }
-
 
     /** Writes one encoded block for the texels just read into the encoder's block array. */
     @FunctionalInterface

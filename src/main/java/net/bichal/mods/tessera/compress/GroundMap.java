@@ -19,9 +19,11 @@ import org.lwjgl.system.MemoryUtil;
 import java.nio.IntBuffer;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * What lies around the camera: for {@code groundTransitions} which ground, for the shaders to draw that of the next block, and for
@@ -65,7 +67,7 @@ public final class GroundMap {
     private static int[] order() {
         Integer[] all = new Integer[SECTIONS];
         Arrays.setAll(all, i -> i);
-        Arrays.sort(all, java.util.Comparator.comparingDouble(i -> {
+        Arrays.sort(all, Comparator.comparingDouble(i -> {
             double x = i % COLUMNS - COLUMNS / 2 + 0.5, z = i / COLUMNS % COLUMNS - COLUMNS / 2 + 0.5, y = i / (COLUMNS * COLUMNS) - LAYERS / 2 + 0.5;
             return x * x + y * y + z * z;
         }));
@@ -73,7 +75,7 @@ public final class GroundMap {
     }
 
     /** The block atlas is in use, and {@code cells} tells where in the map of its sprites each texture is, or null. */
-    static void start(Map<Block, String> textures, java.util.function.Function<String, Integer> cells) {
+    static void start(Map<Block, String> textures, Function<String, Integer> cells) {
         Map<Block, Ground> found = new IdentityHashMap<>();
         textures.forEach((block, name) -> {
             boolean grass = name.endsWith("#grass");

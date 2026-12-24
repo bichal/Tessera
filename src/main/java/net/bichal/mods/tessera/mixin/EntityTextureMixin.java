@@ -1,10 +1,10 @@
 package net.bichal.mods.tessera.mixin;
 
-import net.bichal.mods.tessera.health.Health;
-import net.bichal.mods.tessera.health.Module;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.EntityMipmaps;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.SimpleTexture;
 //? >=1.21.10 {

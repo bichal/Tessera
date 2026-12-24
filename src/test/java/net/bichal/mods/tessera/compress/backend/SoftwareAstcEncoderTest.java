@@ -10,8 +10,6 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The pure-Java ASTC encoder against astc-encoder's own decoder (from the bundled native bridge, so
@@ -23,7 +21,7 @@ class SoftwareAstcEncoderTest {
 
     @Test
     void smoothOpaqueImagesDecodeCloseAtBothBlockSizes() {
-        assumeDecoder();
+        NativeBridge.assumeLoaded();
         for (int[] block : new int[][]{{4, 40}, {6, 36}}) {
             ByteBuffer source = image((x, y, c) -> switch (c) {
                 case 0 -> x * 255 / (WIDTH - 1);
@@ -37,7 +35,7 @@ class SoftwareAstcEncoderTest {
 
     @Test
     void texturedOpaqueImageStaysRecognisable() {
-        assumeDecoder();
+        NativeBridge.assumeLoaded();
         Random random = new Random(3);
         ByteBuffer source = image((x, y, c) -> c == 3 ? 255 : 90 + (x / 4 + y / 4 * 3) % 5 * 20 + random.nextInt(18) + c * 12);
         check(source, 4, 28, "noisy 4x4 tiles");
@@ -46,7 +44,7 @@ class SoftwareAstcEncoderTest {
 
     @Test
     void transparencyIsKept() {
-        assumeDecoder();
+        NativeBridge.assumeLoaded();
         ByteBuffer source = image((x, y, c) -> {
             boolean hole = (x / 8 + y / 8) % 3 == 0;
             return c == 3 ? (hole ? 0 : 255) : hole ? 0 : 40 + x * 2 + c * 30;
@@ -67,7 +65,7 @@ class SoftwareAstcEncoderTest {
 
     @Test
     void flatBlocksAreExact() {
-        assumeDecoder();
+        NativeBridge.assumeLoaded();
         ByteBuffer source = image((x, y, c) -> switch (c) {
             case 0 -> 12;
             case 1 -> 200;
@@ -138,16 +136,5 @@ class SoftwareAstcEncoderTest {
         }
         double mse = squared / n;
         return mse == 0 ? 99 : 10 * Math.log10(255.0 * 255.0 / mse);
-    }
-
-    private static void assumeDecoder() {
-        try {
-            JniCompressionBackend.abiVersion();
-        } catch (Throwable t) {
-            if (Boolean.getBoolean("tessera.requireNative")) {
-                fail("no tessera_bridge to decode with: " + t);
-            }
-            assumeTrue(false, "no tessera_bridge staged: " + t);
-        }
     }
 }

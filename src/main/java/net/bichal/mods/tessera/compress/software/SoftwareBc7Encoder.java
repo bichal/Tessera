@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress.software;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 /**
  * Pure-Java BC7 block encoder: the fallback when the native encoder is not
@@ -213,9 +214,9 @@ public final class SoftwareBc7Encoder {
 
         /** e0f/e1f: the extremes of the block's texels along the weighted principal axis. */
         private void principalAxisEndpoints(int first, int count) {
-            java.util.Arrays.fill(cov, 0f);
-            java.util.Arrays.fill(lo, 255f);
-            java.util.Arrays.fill(hi, 0f);
+            Arrays.fill(cov, 0f);
+            Arrays.fill(lo, 255f);
+            Arrays.fill(hi, 0f);
             for (int c = 0; c < count; c++) {
                 float sum = 0, total = 0;
                 for (int i = 0; i < TEXELS; i++) {

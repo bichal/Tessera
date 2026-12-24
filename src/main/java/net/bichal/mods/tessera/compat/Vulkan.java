@@ -1,5 +1,8 @@
 package net.bichal.mods.tessera.compat;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+
 /** Whether the game draws with Vulkan, which players can choose from 26.2 on: there is no OpenGL to call then. */
 public final class Vulkan {
 
@@ -24,8 +27,8 @@ public final class Vulkan {
         try {
             Object device = com.mojang.blaze3d.systems.RenderSystem.class.getMethod("getDevice").invoke(null);
             for (Class<?> type = device.getClass(); type != null; type = type.getSuperclass()) {
-                for (java.lang.reflect.Field field : type.getDeclaredFields()) {
-                    if (!field.getType().isPrimitive() && !java.lang.reflect.Modifier.isStatic(field.getModifiers()) && field.trySetAccessible()) {
+                for (Field field : type.getDeclaredFields()) {
+                    if (!field.getType().isPrimitive() && !Modifier.isStatic(field.getModifiers()) && field.trySetAccessible()) {
                         Object value = field.get(device);
                         if (value != null && value.getClass().getSimpleName().equals("VulkanDevice")) {
                             backend = value;

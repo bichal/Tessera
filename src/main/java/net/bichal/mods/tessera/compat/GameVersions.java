@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compat;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -128,6 +129,6 @@ public final class GameVersions {
 
     private static int[] numbers(String version) {
         String plain = version.replaceFirst("[^0-9.].*", "");
-        return java.util.Arrays.stream(plain.split("\\.")).filter(part -> !part.isEmpty()).mapToInt(Integer::parseInt).toArray();
+        return Arrays.stream(plain.split("\\.")).filter(part -> !part.isEmpty()).mapToInt(Integer::parseInt).toArray();
     }
 }

@@ -1,10 +1,10 @@
 package net.bichal.mods.tessera.mixin;
 
-import net.bichal.mods.tessera.health.Health;
-import net.bichal.mods.tessera.health.Module;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.ResizableSprite;
 import net.bichal.mods.tessera.atlas.SpriteMips;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;

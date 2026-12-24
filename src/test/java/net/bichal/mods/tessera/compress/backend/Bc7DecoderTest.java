@@ -12,7 +12,6 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The pure-Java BC7 decoder against the native one (bc7enc's), and the exact-transparency fix-up:
@@ -22,7 +21,7 @@ class Bc7DecoderTest {
 
     @Test
     void randomBlocksOfEveryModeDecodeLikeTheNativeDecoder() {
-        assumeNative();
+        NativeBridge.assumeLoaded();
         Random random = new Random(7);
         int count = 4096;
         ByteBuffer blocks = ByteBuffer.allocateDirect(count * 16).order(ByteOrder.LITTLE_ENDIAN);
@@ -38,7 +37,7 @@ class Bc7DecoderTest {
 
     @Test
     void nativelyEncodedImagesDecodeLikeTheNativeDecoder() {
-        assumeNative();
+        NativeBridge.assumeLoaded();
         int width = 64, height = 48;
         ByteBuffer image = noisyCutout(width, height, 3);
         for (int preset = 0; preset <= 4; preset += 2) {
@@ -71,7 +70,7 @@ class Bc7DecoderTest {
         // Noise in every block is the worst case for a line from black: the loss stays small.
         double after = psnr(image, decoded);
         assertTrue(after > before - 2, "visible texels " + before + " dB before the fix-up, " + after + " after");
-        if (staged()) {
+        if (TesseraRuntime.isNativeActive()) {
             assertSameAsNative(writable, width, height);
         }
     }
@@ -120,18 +119,5 @@ class Bc7DecoderTest {
         }
         double mse = sum / n;
         return mse == 0 ? 99 : 10 * Math.log10(255 * 255 / mse);
-    }
-
-    private static boolean staged() {
-        String os = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT);
-        String arch = System.getProperty("os.arch").toLowerCase(java.util.Locale.ROOT);
-        String resource = os.contains("linux") && (arch.equals("amd64") || arch.equals("x86_64"))
-                ? "natives/linux-x86_64/libtessera_bridge.so"
-                : os.contains("win") ? "natives/windows-x86_64/tessera_bridge.dll" : null;
-        return resource != null && Bc7DecoderTest.class.getClassLoader().getResource(resource) != null;
-    }
-
-    private static void assumeNative() {
-        assumeTrue(staged(), "no tessera_bridge staged for this platform");
     }
 }

@@ -3,6 +3,9 @@ package net.bichal.mods.tessera.compress;
 import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** smoothAnimations: the game says when a frame changes, the clock what is in between. */
@@ -40,7 +43,7 @@ class ShaderAnimationsClockTest {
             clock.tick();
             next[tick] = clock.next();
         }
-        assertEquals(java.util.List.of(0, 0, 3, 3), java.util.Arrays.stream(next).boxed().toList());
+        assertEquals(List.of(0, 0, 3, 3), Arrays.stream(next).boxed().toList());
         assertEquals(0.5F, clock.progress());
     }
 

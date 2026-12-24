@@ -3,15 +3,8 @@ package net.bichal.mods.tessera.compress.backend;
 import java.nio.ByteBuffer;
 
 /**
- * Compression backend abstraction, so {@code CompressionPipeline} never
- * calls {@code TesseraNativeBridge} directly. Mirrors
- * {@code net.bichal.mods.celeris.core.memory.CompressionCodec} for exactly
- * the same reason: {@code TesseraNativeBridge}'s static initializer
- * performs FFM downcall setup (and native library extraction) the moment
- * the class is loaded, which throws on a JVM without usable FFM or without
- * the bundled native library for this platform. Routing everything through
- * this interface means that class is only ever loaded after
- * {@code TesseraRuntime} has already confirmed it works.
+ * An encoder on the CPU, native or in plain Java. {@link TesseraRuntime} chooses, and nothing else touches the native one:
+ * its class loads the library, which fails where there is none for the system.
  */
 public interface CompressionBackend {
 
@@ -54,6 +47,6 @@ public interface CompressionBackend {
 
     boolean supportsAstc();
 
-    /** Short name for logging (e.g. "native (FFM)", "software (pure Java)"). */
+    /** Short name for logging ("native (JNI)", "software (pure Java)"). */
     String name();
 }

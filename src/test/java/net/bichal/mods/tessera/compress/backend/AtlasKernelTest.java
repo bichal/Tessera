@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.compress.backend;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.BoxFilter;
 import net.bichal.mods.tessera.atlas.MipChainBuilder;
+import net.bichal.mods.tessera.compress.software.Bc1PunchThrough;
 import net.bichal.mods.tessera.compress.software.TransparentTexelBleed;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,8 +11,11 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,8 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** The native atlas kernel against the Java code it stands in for: both must give the same texels. */
 class AtlasKernelTest {
@@ -31,10 +33,8 @@ class AtlasKernelTest {
 
     @BeforeEach
     void needsTheBridge() {
-        if (!AtlasKernel.available() && Boolean.getBoolean("tessera.requireNative")) {
-            fail("no tessera_bridge for this platform, and tessera.requireNative is set");
-        }
-        assumeTrue(AtlasKernel.available(), "no tessera_bridge staged for this platform; run the native build first");
+        NativeBridge.assumeLoaded();
+        assertTrue(AtlasKernel.available());
     }
 
     @Test
@@ -118,8 +118,8 @@ class AtlasKernelTest {
                     for (int bx = 0; bx < blocksX; bx++) {
                         if (kind(bx, by, kinds) == kind) {
                             int block = by * blocksX + bx;
-                            assertArrayEquals(bc7Alone, java.util.Arrays.copyOfRange(bc7, block * 16, block * 16 + 16));
-                            assertArrayEquals(bc1Alone, java.util.Arrays.copyOfRange(bc1, block * 8, block * 8 + 8));
+                            assertArrayEquals(bc7Alone, Arrays.copyOfRange(bc7, block * 16, block * 16 + 16));
+                            assertArrayEquals(bc1Alone, Arrays.copyOfRange(bc1, block * 8, block * 8 + 8));
                         }
                     }
                 }
@@ -148,7 +148,7 @@ class AtlasKernelTest {
                 }
                 ByteBuffer rgba = direct(image);
                 ByteBuffer opaque = TesseraRuntime.backend().compressBc1(rgba, size[0], size[1], 4, true);
-                var expected = net.bichal.mods.tessera.compress.software.Bc1PunchThrough.encode(rgba, size[0], size[1], opaque);
+                var expected = Bc1PunchThrough.encode(rgba, size[0], size[1], opaque);
                 double psnr = AtlasKernel.punchThrough(rgba, size[0], size[1], opaque);
                 assertArrayEquals(bytes(expected.blocks()), bytes(opaque), size[0] + "x" + size[1] + " kind " + kind);
                 assertEquals(expected.visiblePsnr(), psnr, 1e-9);
@@ -199,7 +199,7 @@ class AtlasKernelTest {
         assertNotEquals(base, digest(strip, stride, 1, 0, 1).hex(), "x");
         assertNotEquals(base, digest(strip, stride, 0, 1, 1).hex(), "y");
         assertNotEquals(base, digest(strip, stride, 0, 0, 0).hex(), "padding");
-        java.util.Set<String> seen = new java.util.HashSet<>(List.of(base));
+        Set<String> seen = new HashSet<>(List.of(base));
         for (int bit = 0; bit < 10 * 20 * 32; bit++) {
             int at = bit / 32, texel = (at / 10 * stride + at % 10) * 4;
             strip.putInt(texel, strip.getInt(texel) ^ 1 << bit % 32);
@@ -230,7 +230,7 @@ class AtlasKernelTest {
             AtlasKernel.Sprites sprites = new AtlasKernel.Sprites(1);
             sprites.set(0, MemoryUtil.memAddress(texels), 5, 0, 0, 5, 5, 0);
             assertEquals(expected, AtlasFormats.Alpha.values()[AtlasKernel.digest(sprites).alpha()],
-                    java.util.Arrays.toString(alphas));
+                    Arrays.toString(alphas));
         }
     }
 
@@ -242,7 +242,7 @@ class AtlasKernelTest {
         for (int[] b : bad) {
             AtlasKernel.Sprites sprites = new AtlasKernel.Sprites(1);
             sprites.set(0, address, b[0], 0, 0, b[1], b[2], b[3]);
-            assertNull(AtlasKernel.digest(sprites), java.util.Arrays.toString(b));
+            assertNull(AtlasKernel.digest(sprites), Arrays.toString(b));
         }
         assertNull(AtlasKernel.digest(new AtlasKernel.Sprites(1)), "a closed image");
         assertNull(AtlasKernel.digest(new AtlasKernel.Sprites(0)), "no sprites");

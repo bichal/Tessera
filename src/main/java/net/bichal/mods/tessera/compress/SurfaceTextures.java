@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.Block;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.io.Reader;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -64,7 +65,7 @@ final class SurfaceTextures {
             for (Resource resource : resources.getResourceStack(TesseraCompat.id(namespace, "tessera_textures.json"))) {
                 try (Reader reader = resource.openAsReader()) {
                     all.add(JsonParser.parseReader(reader).getAsJsonObject());
-                } catch (java.io.IOException | RuntimeException e) {
+                } catch (IOException | RuntimeException e) {
                     LOGGER.warn("tessera_textures.json of {} in {} is not as it should be, and left out: {}", namespace, resource.sourcePackId(),
                             e.toString());
                 }

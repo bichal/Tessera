@@ -8,8 +8,8 @@ import java.util.Map;
 
 //? >=1.21.11 {
 /*import net.minecraft.client.renderer.texture.SpriteContents;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import java.util.List;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 *///?}
 
 /** The atlas's sprites by name and, from 1.21.11, as a list with their animation states. */

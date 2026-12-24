@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import java.nio.FloatBuffer;
 import java.nio.ShortBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -54,7 +55,7 @@ public final class ShaderAnimations {
     public static boolean enabled() {
         Boolean known = enabled;
         if (known == null) {
-            boolean on = Config.atStartup(Config.ANIMATIONS_IN_SHADER, "animationsInShader");
+            boolean on = Config.atStartup(Config.ANIMATIONS_IN_SHADER);
             String against = !on ? null : ModCompat.isKerriaLoaded() ? "Kerria draws the animations"
                     : !AtlasShaders.possibleHere() ? "not possible on this system or in this version of Minecraft" : null;
             if (against != null) {
@@ -151,7 +152,7 @@ public final class ShaderAnimations {
         List<Strip> strips = new ArrayList<>();
         for (Placed sprite : animated) {
             SpriteContents contents = sprite.contents();
-            int[] frames = java.util.Arrays.stream(TesseraCompat.uniqueFrames(contents)).filter(frame -> frame != 0)
+            int[] frames = Arrays.stream(TesseraCompat.uniqueFrames(contents)).filter(frame -> frame != 0)
                     .sorted().distinct().toArray();
             int w = contents.width() + 2 * sprite.padding(), h = contents.height() + 2 * sprite.padding();
             int[] at = new int[frames.length * 2];
@@ -291,7 +292,7 @@ public final class ShaderAnimations {
 
         /** The shift from a sprite's place to one of its frames, as a part of the atlas's size. */
         private void place(Strip strip, int frame, int at) {
-            int i = java.util.Arrays.binarySearch(strip.frames(), frame);
+            int i = Arrays.binarySearch(strip.frames(), frame);
             int dx = i < 0 ? 0 : strip.at()[i * 2] - strip.sprite().x(), dy = i < 0 ? 0 : strip.at()[i * 2 + 1] - strip.sprite().y();
             put(at, (float) dx / layout.width());
             put(at + 1, (float) dy / layout.height());

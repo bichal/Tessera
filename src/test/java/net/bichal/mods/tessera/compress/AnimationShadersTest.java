@@ -1,11 +1,14 @@
 package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.config.TextureFilter;
+import net.bichal.mods.tessera.config.TextureView;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -93,7 +96,7 @@ class AnimationShadersTest {
 
     private static String filtered(String source, TextureFilter filter, int anisotropy, boolean animations) {
         return AnimationShaders.patch(source, new AnimationShaders.Setup(animations ? 30 : -1, 31,
-                new FilterShaders.Mode(filter, anisotropy, -0.5F, net.bichal.mods.tessera.config.TextureView.OFF), 28, 29));
+                new FilterShaders.Mode(filter, anisotropy, -0.5F, TextureView.OFF), 28, 29));
     }
 
     @Test
@@ -119,8 +122,8 @@ class AnimationShadersTest {
 
     @Test
     void theOrdinalsAreTheOnesTheShaderKnows() {
-        assertEquals(java.util.List.of("GAME", "SMOOTH", "RGSS", "BILINEAR", "BICUBIC"),
-                java.util.Arrays.stream(TextureFilter.values()).map(Enum::name).toList());
+        assertEquals(List.of("GAME", "SMOOTH", "RGSS", "BILINEAR", "BICUBIC"),
+                Arrays.stream(TextureFilter.values()).map(Enum::name).toList());
     }
 
     /** The shaders of the version under test, where its resources are on the class path. */

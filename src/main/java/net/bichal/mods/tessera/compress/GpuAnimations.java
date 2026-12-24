@@ -20,7 +20,10 @@ import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL21;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -107,8 +110,8 @@ final class GpuAnimations extends AtlasPlayer {
         shown = new Frame[places.size()];
         deepNext = new int[places.size()];
         deepShown = new int[places.size()];
-        java.util.Arrays.fill(deepNext, -1);
-        java.util.Arrays.fill(deepShown, -1);
+        Arrays.fill(deepNext, -1);
+        Arrays.fill(deepShown, -1);
         GpuBlocks.frames(target); // starts compiling
         GpuBlocks.copy();
     }
@@ -188,7 +191,7 @@ final class GpuAnimations extends AtlasPlayer {
 
     /** Every step of a sprite's blends, by key. */
     private static Map<Long, Frame> steps(Place place) {
-        Map<Long, Frame> steps = new java.util.LinkedHashMap<>();
+        Map<Long, Frame> steps = new LinkedHashMap<>();
         AnimationReader.Timeline timeline = place.timeline();
         if (timeline != null && timeline.interpolated()) {
             for (int index = 0; index < timeline.indices().length; index++) {
@@ -217,7 +220,7 @@ final class GpuAnimations extends AtlasPlayer {
         Rows rows = new Rows();
         for (int i = 0; i < places.size(); i++) {
             Place place = places.get(i);
-            Map<Long, int[]> runs = new java.util.HashMap<>();
+            Map<Long, int[]> runs = new HashMap<>();
             stillAt.add(runs);
             for (int frame : place.frames()) {
                 runs.put(AnimationFrames.key(AnimationFrames.still(frame % place.columns(), frame / place.columns())),
@@ -374,7 +377,7 @@ final class GpuAnimations extends AtlasPlayer {
         } catch (RuntimeException e) {
             GpuPipeline.disable("showing the frames of " + atlas.location() + " failed: " + e.getMessage());
             release();
-            java.util.Arrays.fill(next, null);
+            Arrays.fill(next, null);
             net.minecraft.client.Minecraft.getInstance().reloadResourcePacks();
         }
     }
@@ -420,7 +423,7 @@ final class GpuAnimations extends AtlasPlayer {
             stored.forEach(this::write);
             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
         }
-        boolean deepDue = deep != 0 && ++ticks % DEEP_TICKS == 0 && !java.util.Arrays.equals(deepNext, deepShown);
+        boolean deepDue = deep != 0 && ++ticks % DEEP_TICKS == 0 && !Arrays.equals(deepNext, deepShown);
         if (blended.isEmpty() && !deepDue || !GlState.canDraw()) {
             return;
         }

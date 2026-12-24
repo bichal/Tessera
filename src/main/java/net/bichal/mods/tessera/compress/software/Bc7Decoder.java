@@ -2,6 +2,7 @@ package net.bichal.mods.tessera.compress.software;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
 
 /**
  * Pure-Java BC7 block decoder, every mode. For checks on blocks before they are uploaded (the GUI
@@ -105,7 +106,7 @@ public final class Bc7Decoder {
     public static void decodeBlock(long lo, long hi, int[] out) {
         int mode = Long.numberOfTrailingZeros(lo);
         if (mode > 7) {
-            java.util.Arrays.fill(out, 0);
+            Arrays.fill(out, 0);
             return;
         }
         int[] m = MODES[mode];

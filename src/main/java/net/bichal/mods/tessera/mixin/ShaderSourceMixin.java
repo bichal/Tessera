@@ -6,6 +6,8 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+import java.util.List;
+
 /**
  * {@code animationsInShader} and {@code textureFiltering}: every shader the game compiles passes through here as text. Where this does not
  * apply (from 26.3 on it is {@link PipelineShadersMixin} that does), no shader is rewritten and the settings stay off.
@@ -22,10 +24,10 @@ public abstract class ShaderSourceMixin {
     /** 1.21 and 1.21.1. */
     @ModifyVariable(method = "glShaderSource(ILjava/util/List;)V", at = @At("HEAD"),
             argsOnly = true, require = 0, remap = false)
-    private static java.util.List<String> tessera$rewriteParts(java.util.List<String> source) {
+    private static List<String> tessera$rewriteParts(List<String> source) {
         String whole = String.join("", source);
         String rewritten = AtlasShaders.rewrite(whole);
-        return rewritten.equals(whole) ? source : java.util.List.of(rewritten);
+        return rewritten.equals(whole) ? source : List.of(rewritten);
     }
     //?}
 

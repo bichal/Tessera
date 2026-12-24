@@ -1,9 +1,9 @@
 package net.bichal.mods.tessera.mixin;
 
-import net.bichal.mods.tessera.health.Health;
-import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.atlas.AtlasFit;
 import net.bichal.mods.tessera.compress.AtlasShaders;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.SpriteLoader;
 import org.spongepowered.asm.mixin.Final;

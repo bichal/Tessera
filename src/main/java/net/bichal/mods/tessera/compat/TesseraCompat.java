@@ -1,15 +1,34 @@
 package net.bichal.mods.tessera.compat;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.bichal.mods.tessera.Tessera;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
+import net.bichal.mods.tessera.mixin.NativeImageAccessor;
+import net.bichal.mods.tessera.mixin.TextureAtlasAccessor;
+import net.bichal.mods.tessera.mixin.TextureManagerAccessor;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL21;
+import org.lwjgl.system.MemoryUtil;
 
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.nio.ByteBuffer;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.stream.IntStream;
 
 //? <1.21.10 {
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -58,7 +77,7 @@ public final class TesseraCompat {
     /** Indices of a sprite's distinct animation frames (an IntStream up to 1.21.10, an IntList after). */
     public static int[] uniqueFrames(SpriteContents contents) {
         Object frames = contents.getUniqueFrames();
-        if (frames instanceof java.util.stream.IntStream stream) {
+        if (frames instanceof IntStream stream) {
             return stream.toArray();
         }
         return ((it.unimi.dsi.fastutil.ints.IntCollection) frames).toIntArray();
@@ -94,8 +113,8 @@ public final class TesseraCompat {
     /** What a texture was read from, as text; empty when it does not say. Its field moved to a class above in 1.21.4. */
     public static String locationOf(net.minecraft.client.renderer.texture.SimpleTexture texture) {
         for (Class<?> type = texture.getClass(); type != AbstractTexture.class && type != Object.class; type = type.getSuperclass()) {
-            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
-                if (field.getType() == net.minecraft.resources.ResourceLocation.class && !java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+            for (Field field : type.getDeclaredFields()) {
+                if (field.getType() == net.minecraft.resources.ResourceLocation.class && !Modifier.isStatic(field.getModifiers())) {
                     try {
                         field.setAccessible(true);
                         return String.valueOf(field.get(texture));
@@ -162,7 +181,7 @@ public final class TesseraCompat {
 
     /** An atlas's width and height: worked out from its sprites' coordinates, the same on every version. */
     public static int[] size(TextureAtlas atlas) {
-        TextureAtlasSprite sprite = textures(atlas).stream().max(java.util.Comparator.comparingInt(one -> one.contents().width())).orElseThrow();
+        TextureAtlasSprite sprite = textures(atlas).stream().max(Comparator.comparingInt(one -> one.contents().width())).orElseThrow();
         return new int[]{Math.round(sprite.contents().width() / (sprite.getU1() - sprite.getU0())),
                 Math.round(sprite.contents().height() / (sprite.getV1() - sprite.getV0()))};
     }
@@ -176,17 +195,17 @@ public final class TesseraCompat {
         // GL texture underneath. Its glId() kept its name. On Fabric the names are
         // intermediary ones (method_68004, method_68427).
         try {
-            java.lang.reflect.Method getTexture = method(AbstractTexture.class, "getTexture", "method_68004");
+            Method getTexture = method(AbstractTexture.class, "getTexture", "method_68004");
             if (getTexture == null) {
                 throw new NoSuchMethodException("AbstractTexture.getTexture");
             }
             Object gpu = getTexture.invoke(texture);
             for (int depth = 0; depth < 4; depth++) {
-                java.lang.reflect.Method glId = method(gpu.getClass(), "glId", "method_68427");
+                Method glId = method(gpu.getClass(), "glId", "method_68427");
                 if (glId != null) {
                     return (int) glId.invoke(gpu);
                 }
-                java.lang.reflect.Method real = method(gpu.getClass(), "getRealTexture");
+                Method real = method(gpu.getClass(), "getRealTexture");
                 if (real == null) {
                     break;
                 }
@@ -231,7 +250,7 @@ public final class TesseraCompat {
         }
     }
 
-    private static java.lang.reflect.Method method(Class<?> type, String... names) {
+    private static Method method(Class<?> type, String... names) {
         for (String name : names) {
             try {
                 return type.getMethod(name);
@@ -249,14 +268,14 @@ public final class TesseraCompat {
      * but some drivers (Intel on Windows) apply them anyway and read past the end of the data.
      */
     public static void resetUnpackState() {
-        org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER, 0);
-        org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_UNPACK_ROW_LENGTH, 0);
-        org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_UNPACK_SKIP_ROWS, 0);
-        org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_UNPACK_SKIP_PIXELS, 0);
-        org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_UNPACK_ALIGNMENT, 4);
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
         // For textures of three dimensions; 26.3 leaves the first one as its last upload had it.
-        org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL12.GL_UNPACK_IMAGE_HEIGHT, 0);
-        org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL12.GL_UNPACK_SKIP_IMAGES, 0);
+        GL11.glPixelStorei(GL12.GL_UNPACK_IMAGE_HEIGHT, 0);
+        GL11.glPixelStorei(GL12.GL_UNPACK_SKIP_IMAGES, 0);
     }
 
     /** Shows a screen, or with null what is behind it. */
@@ -275,22 +294,22 @@ public final class TesseraCompat {
     }
 
     /** Opens a folder in the system's file manager. */
-    public static void openFolder(java.nio.file.Path folder) throws java.io.IOException {
+    public static void openFolder(Path folder) throws IOException {
         try {
             Util.getPlatform().openPath(folder.toAbsolutePath());
         } catch (NoSuchMethodError moved) { // from 26.3 on
             try {
-                Class.forName("com.mojang.blaze3d.Blaze3D").getMethod("openPath", java.nio.file.Path.class)
+                Class.forName("com.mojang.blaze3d.Blaze3D").getMethod("openPath", Path.class)
                         .invoke(null, folder.toAbsolutePath());
             } catch (ReflectiveOperationException e) {
-                throw new java.io.IOException("this version of Minecraft opens folders in another way", e);
+                throw new IOException("this version of Minecraft opens folders in another way", e);
             }
         }
     }
 
     /** Every sprite of an atlas, by name. */
-    public static java.util.Collection<TextureAtlasSprite> textures(TextureAtlas atlas) {
-        return ((net.bichal.mods.tessera.mixin.TextureAtlasAccessor) atlas).tessera$texturesByName().values();
+    public static Collection<TextureAtlasSprite> textures(TextureAtlas atlas) {
+        return ((TextureAtlasAccessor) atlas).tessera$texturesByName().values();
     }
 
     /** A pixel as ABGR (R in the low byte: R, G, B, A when written little-endian). */
@@ -332,12 +351,12 @@ public final class TesseraCompat {
     }
 
     /** Copies a whole image into {@code dst} from {@code offset} on, as RGBA8 (ABGR ints, little-endian). */
-    public static void copyImage(NativeImage image, java.nio.ByteBuffer dst, int offset) {
+    public static void copyImage(NativeImage image, ByteBuffer dst, int offset) {
         int width = image.getWidth();
         int height = image.getHeight();
         long texels = texels(image);
         if (texels != 0L) {
-            dst.put(offset, org.lwjgl.system.MemoryUtil.memByteBuffer(texels, width * height * 4), 0, width * height * 4);
+            dst.put(offset, MemoryUtil.memByteBuffer(texels, width * height * 4), 0, width * height * 4);
             return;
         }
         for (int y = 0; y < height; y++) {
@@ -358,7 +377,7 @@ public final class TesseraCompat {
         //? >=1.21.10 {
         /*return image.getPointer();
         *///?} else
-        return ((net.bichal.mods.tessera.mixin.NativeImageAccessor) (Object) image).tessera$pixels();
+        return ((NativeImageAccessor) (Object) image).tessera$pixels();
     }
 
     /** Width of a sprite's whole image, with every frame of an animated one. */
@@ -372,8 +391,8 @@ public final class TesseraCompat {
     }
 
     /** Every texture the game has loaded, by location. */
-    public static java.util.Map<?, AbstractTexture> loadedTextures(net.minecraft.client.renderer.texture.TextureManager manager) {
-        return ((net.bichal.mods.tessera.mixin.TextureManagerAccessor) manager).tessera$byPath();
+    public static Map<?, AbstractTexture> loadedTextures(net.minecraft.client.renderer.texture.TextureManager manager) {
+        return ((TextureManagerAccessor) manager).tessera$byPath();
     }
 
     /**
@@ -444,7 +463,7 @@ public final class TesseraCompat {
         //? >=1.21.10 {
         /*NativeImage strip = sprite.contents().byMipLevel[0];
         if (strip.format() == NativeImage.Format.RGBA && y >= 0 && y < strip.getHeight() && width <= strip.getWidth()) {
-            org.lwjgl.system.MemoryUtil.memIntBuffer(strip.getPointer() + (long) y * strip.getWidth() * 4, width)
+            MemoryUtil.memIntBuffer(strip.getPointer() + (long) y * strip.getWidth() * 4, width)
                     .get(0, dst, 0, width);
             return;
         }
@@ -537,7 +556,7 @@ public final class TesseraCompat {
     }
     *///?} else {
     public static net.minecraft.resources.ResourceLocation id(String path) {
-        return id(net.bichal.mods.tessera.Tessera.MOD_ID, path);
+        return id(Tessera.MOD_ID, path);
     }
 
     public static net.minecraft.resources.ResourceLocation id(String namespace, String path) {

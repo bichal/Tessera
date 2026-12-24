@@ -4,12 +4,12 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Minimal self-test of the bundled native encoder, run by {@code ./gradlew test}.
@@ -25,25 +25,23 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  *   <li>the same for ASTC at 4x4 and 6x6, decoded by astc-encoder's own decoder (not Tessera's code),
  *       with a translucent image too.</li>
  * </ol>
- * Skipped when no library is staged for this platform, unless
- * {@code -Dtessera.requireNative=true} (the release gate), which turns the skip into a failure.
+ * Skipped where there is no library ({@link NativeBridge}).
  */
 class NativeBridgeSelfTest {
 
     private static final int WIDTH = 67, HEIGHT = 37;
     private static final int QUALITY = 4;
     private static final double MIN_PSNR_DB = 30.0;
-    private static final String RESOURCE = platformResource();
 
     @Test
     void libraryLoadsAndReportsTheExpectedAbi() {
-        assumeNativeStaged();
+        NativeBridge.assumeLoaded();
         assertEquals(JniCompressionBackend.EXPECTED_ABI_VERSION, JniCompressionBackend.abiVersion());
     }
 
     @Test
     void encodeThenDecodeStaysCloseToTheSource() {
-        assumeNativeStaged();
+        NativeBridge.assumeLoaded();
         ByteBuffer source = gradient(WIDTH, HEIGHT);
 
         ByteBuffer bc7 = new JniCompressionBackend().compressBc7(source, WIDTH, HEIGHT, QUALITY);
@@ -61,7 +59,7 @@ class NativeBridgeSelfTest {
 
     @Test
     void everyBc7PresetKeepsCutouts() {
-        assumeNativeStaged();
+        NativeBridge.assumeLoaded();
         int width = 258, height = 130; // 2145 blocks, above the native threading threshold; partial edges
         ByteBuffer source = cutoutPattern(width, height);
         byte[] first = null;
@@ -92,7 +90,7 @@ class NativeBridgeSelfTest {
                 ByteBuffer again = new JniCompressionBackend().compressBc7(source, width, height, 0);
                 byte[] second = new byte[again.remaining()];
                 again.duplicate().get(second);
-                assertTrue(java.util.Arrays.equals(first, second), "BC7 output differs between two runs");
+                assertTrue(Arrays.equals(first, second), "BC7 output differs between two runs");
             }
         }
         ByteBuffer bc1 = new JniCompressionBackend().compressBc1(gradient(width, height), width, height, QUALITY);
@@ -103,10 +101,10 @@ class NativeBridgeSelfTest {
     /** Grey pebbles in brown dirt came out purple: a small error as numbers go, but not one to look at. */
     @Test
     void greyTexelsAmongBrownOnesStayGrey() {
-        assumeNativeStaged();
+        NativeBridge.assumeLoaded();
         int[] browns = {0x79553A, 0x79553A, 0x79553A, 0x966C4A, 0x966C4A, 0xB9855C, 0x593D29}, greys = {0x878787, 0x6C6C6C};
         int size = 128;
-        java.util.Random random = new java.util.Random(7);
+        Random random = new Random(7);
         ByteBuffer source = ByteBuffer.allocateDirect(size * size * 4).order(ByteOrder.nativeOrder());
         for (int i = 0; i < size * size; i++) {
             int rgb = random.nextInt(24) == 0 ? greys[random.nextInt(2)] : browns[random.nextInt(browns.length)];
@@ -132,7 +130,7 @@ class NativeBridgeSelfTest {
 
     @Test
     void astcRoundTripsAtBothBlockSizes() {
-        assumeNativeStaged();
+        NativeBridge.assumeLoaded();
         JniCompressionBackend backend = new JniCompressionBackend();
         assertTrue(backend.supportsAstc());
         for (int[] block : new int[][]{{4, 4, 30}, {6, 6, 28}}) {
@@ -153,7 +151,7 @@ class NativeBridgeSelfTest {
 
     @Test
     void astcKeepsAlpha() {
-        assumeNativeStaged();
+        NativeBridge.assumeLoaded();
         JniCompressionBackend backend = new JniCompressionBackend();
         ByteBuffer source = ByteBuffer.allocateDirect(WIDTH * HEIGHT * 4).order(ByteOrder.LITTLE_ENDIAN);
         for (int y = 0; y < HEIGHT; y++) {
@@ -176,35 +174,6 @@ class NativeBridgeSelfTest {
             }
         }
         assertEquals(0, wrong, "texels whose alpha is off by more than 8");
-    }
-
-    private static void assumeNativeStaged() {
-        boolean staged = RESOURCE != null
-                && NativeBridgeSelfTest.class.getClassLoader().getResource(RESOURCE) != null;
-        if (!staged && Boolean.getBoolean("tessera.requireNative")) {
-            fail("no tessera_bridge staged for this platform (" + RESOURCE + "), and tessera.requireNative is set");
-        }
-        assumeTrue(staged, "no tessera_bridge staged for this platform; run the native build first");
-    }
-
-    /** Where the bridge is staged on the classpath, or {@code null} on platforms without one. */
-    private static String platformResource() {
-        String os = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT);
-        String arch = System.getProperty("os.arch").toLowerCase(java.util.Locale.ROOT);
-        boolean x64 = arch.equals("amd64") || arch.equals("x86_64");
-        if (os.contains("win") && x64) {
-            return "natives/windows-x86_64/tessera_bridge.dll";
-        }
-        if (os.contains("linux") && x64) {
-            return "natives/linux-x86_64/libtessera_bridge.so";
-        }
-        if (os.contains("linux") && (arch.equals("aarch64") || arch.equals("arm64"))) {
-            return "natives/linux-aarch64/libtessera_bridge.so";
-        }
-        if (os.contains("mac")) {
-            return "natives/macos-" + (x64 ? "x86_64" : "aarch64") + "/libtessera_bridge.dylib";
-        }
-        return null;
     }
 
     /** Smooth gradient with a non-trivial blue channel; alpha is opaque. */

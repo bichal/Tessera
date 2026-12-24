@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
+import net.bichal.mods.tessera.atlas.AtlasEncoder;
+
 import org.junit.jupiter.api.Test;
 
 import java.lang.management.ManagementFactory;
@@ -41,8 +42,8 @@ class CompressionConsumptionTest {
     @Test
     void fullMipChainEstimateMatchesTheFormats() {
         long rgba = (long) SIZE * SIZE * 4 * 4 / 3;
-        long bc7 = AtlasCompressionDriver.estimateFullMipChainBytes(SIZE, SIZE, CompressionPipeline.Target.BC7, 10);
-        long bc1 = AtlasCompressionDriver.estimateFullMipChainBytes(SIZE, SIZE, CompressionPipeline.Target.BC1, 10);
+        long bc7 = AtlasEncoder.chainBytes(SIZE, SIZE, CompressionPipeline.Target.BC7, 10);
+        long bc1 = AtlasEncoder.chainBytes(SIZE, SIZE, CompressionPipeline.Target.BC1, 10);
         assertTrue(bc7 <= rgba / 4 + 1024 && bc7 >= rgba / 4 - 1024, "BC7 chain " + bc7);
         assertTrue(bc1 <= rgba / 8 + 1024 && bc1 >= rgba / 8 - 1024, "BC1 chain " + bc1);
         System.out.printf("[consumption] %dx%d full chain: RGBA8888 %.2f MiB, BC7 %.2f MiB (-%.0f%%), BC1 %.2f MiB (-%.0f%%)%n",

@@ -3,18 +3,8 @@ package net.bichal.mods.tessera.compress.software;
 import java.nio.ByteBuffer;
 
 /**
- * Pure-Java BC1 (DXT1) block encoder. This is the "lowest level possible"
- * fallback for the opaque atlas bucket when {@code TesseraNativeBridge}
- * (native bc7enc_rdo, called via FFM) isn't available on this platform --
- * see {@code TesseraRuntime}.
- *
- * <p>Deliberately simple: a bounding-box endpoint fit (min/max per RGB
- * channel) plus nearest-color index assignment, always in 4-color mode.
- * This is meaningfully lower fidelity than bc7enc_rdo's rate-distortion
- * optimized encoder -- there is no principal-axis fit, no cluster
- * refinement, no multithreading -- but it produces a spec-correct BC1
- * stream with no native dependency at all, which is the actual point of
- * this class existing.
+ * Encodes BC1 in plain Java, for opaque textures where the native encoder is not available. Simple and fast: the two colours
+ * of a block are the corners of the box its texels lie in, and each texel takes the nearest of the four.
  */
 public final class SoftwareBc1Encoder {
 
@@ -43,15 +33,10 @@ public final class SoftwareBc1Encoder {
 
         int c0_565 = BlockMath.pack565(maxR, maxG, maxB);
         int c1_565 = BlockMath.pack565(minR, minG, minB);
-        // BC1 4-color mode requires c0 > c1 as packed uint16 -- our bucket
-        // is the opaque one, so we always want 4-color mode, never the
-        // 3-color + punch-through-alpha mode a tie here would otherwise
-        // select on some decoders.
+        // Four colours need c0 > c1; otherwise the block has three, and transparent black.
         if (c0_565 <= c1_565) {
             if (c0_565 == c1_565) {
-                // Flat block: make c1 strictly smaller so c0 > c1 holds. With
-                // c0 <= c1 the block would decode in 3-color mode, where index 3
-                // is transparent black.
+                // One colour: move the other one out of the way.
                 if (c0_565 == 0) {
                     c0_565 = 1;
                 } else {
@@ -67,11 +52,7 @@ public final class SoftwareBc1Encoder {
         // Unpacked into locals: no per-block array allocation.
         int c0r = BlockMath.expandR(c0_565), c0g = BlockMath.expandG(c0_565), c0b = BlockMath.expandB(c0_565);
         int c1r = BlockMath.expandR(c1_565), c1g = BlockMath.expandG(c1_565), c1b = BlockMath.expandB(c1_565);
-        // Palette colors 2/3 are computed in the *expanded* 8-bit domain,
-        // matching what every BC1 hardware decoder does -- an encoder that
-        // instead lerps in 5/6-bit space before expanding would pick
-        // indices optimal for a palette the decoder never actually
-        // produces.
+        // The colours between are those the decoder makes: of the 8-bit values, not of the 5 or 6 bits.
         int r2 = (2 * c0r + c1r) / 3, g2 = (2 * c0g + c1g) / 3, b2 = (2 * c0b + c1b) / 3;
         int r3 = (c0r + 2 * c1r) / 3, g3 = (c0g + 2 * c1g) / 3, b3 = (c0b + 2 * c1b) / 3;
 

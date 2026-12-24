@@ -3,7 +3,9 @@ package net.bichal.mods.tessera.compress;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.IntStream;
 
 /**
  * {@code variedTextures}: how a texture that repeats can look different from block to block without a seam. Turning it, as the game does with
@@ -143,7 +145,7 @@ final class TexturePatches {
         List<int[]> shifts = new ArrayList<>();
         List<Double> looks = new ArrayList<>();
         // Around the diamond; every second one is enough of a fine grid.
-        int[] edge = java.util.stream.IntStream.range(0, n * n)
+        int[] edge = IntStream.range(0, n * n)
                 .filter(i -> within(i, corner) && reach(i, corner) > n * 0.31 && (n < 24 || (i % n + i / n) % 2 == 0)).toArray();
         for (int y = 0; y < n; y++) {
             for (int x = 0; x < n; x++) {
@@ -160,7 +162,7 @@ final class TexturePatches {
         }
         Integer[] order = new Integer[shifts.size()];
         Arrays.setAll(order, i -> i);
-        Arrays.sort(order, java.util.Comparator.comparingDouble(looks::get));
+        Arrays.sort(order, Comparator.comparingDouble(looks::get));
         List<int[]> tried = new ArrayList<>();
         for (int i = 0; i < order.length && tried.size() < TRIED; i++) {
             int[] shift = shifts.get(order[i]);
@@ -175,7 +177,7 @@ final class TexturePatches {
                 patches.add(patch);
             }
         }
-        patches.sort(java.util.Comparator.comparingDouble(Patch::seen));
+        patches.sort(Comparator.comparingDouble(Patch::seen));
         return patches.subList(0, Math.min(WAYS, patches.size()));
     }
 

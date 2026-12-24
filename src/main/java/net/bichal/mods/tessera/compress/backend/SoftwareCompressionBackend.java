@@ -8,17 +8,8 @@ import net.bichal.mods.tessera.compress.software.TransparentTexelBleed;
 import java.nio.ByteBuffer;
 
 /**
- * Pure-Java fallback: no native call, no JNI, no FFM, nothing outside the
- * JDK. Always constructible and always correct on every platform this mod
- * runs on -- {@code TesseraRuntime} falls back to this whenever the native
- * bridge can't be loaded (missing binary for this OS/arch, JVM launched
- * without {@code --enable-preview}, or {@code -Dtessera.compatMode=true}).
- *
- * <p>{@code qualityPreset} is intentionally ignored: {@link SoftwareBc1Encoder}
- * and {@link SoftwareBc7Encoder} only implement a single, fixed-fidelity
- * encoding strategy (bounding-box endpoints, nearest-color indices) with no
- * uber-quality search to scale -- there's nothing for a preset to select
- * between yet.
+ * The encoders in plain Java, which work everywhere: used where the native library does not load, and with
+ * {@code -Dtessera.compatMode=true}. They have one quality; {@code qualityPreset} makes no difference.
  */
 final class SoftwareCompressionBackend implements CompressionBackend {
 

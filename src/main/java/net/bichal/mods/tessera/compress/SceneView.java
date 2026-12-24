@@ -13,6 +13,7 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.FloatBuffer;
+import java.util.List;
 
 /**
  * Tells the shaders of {@link SurfaceShaders} where the camera is while the world is drawn, in a table of six colours:
@@ -97,7 +98,7 @@ public final class SceneView {
     }
 
     /** Puts under the camera's row one for each of these ({@link TexturePatches}). */
-    static void patches(java.util.List<float[]> rows) {
+    static void patches(List<float[]> rows) {
         int width = Math.max(TEXELS, TexturePatches.FLOATS / 4), height = 1 + rows.size();
         FloatBuffer all = MemoryUtil.memCallocFloat(width * height * 4);
         try {

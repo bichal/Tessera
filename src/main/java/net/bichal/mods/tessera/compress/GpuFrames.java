@@ -10,9 +10,13 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -90,7 +94,7 @@ final class GpuFrames {
      * @param timelines the sequence of each sprite's animation
      */
     static GpuFrames of(Collection<TextureAtlasSprite> sprites, int levels,
-                        java.util.function.Function<SpriteContents, AnimationReader.Timeline> timelines) {
+                        Function<SpriteContents, AnimationReader.Timeline> timelines) {
         List<Place> animated = new ArrayList<>();
         for (TextureAtlasSprite sprite : sprites) {
             SpriteContents contents = sprite.contents();
@@ -106,7 +110,7 @@ final class GpuFrames {
                     return null;
                 }
             }
-            int[] frames = java.util.Arrays.stream(TesseraCompat.uniqueFrames(contents)).sorted().distinct().toArray();
+            int[] frames = Arrays.stream(TesseraCompat.uniqueFrames(contents)).sorted().distinct().toArray();
             int columns = Math.max(1, images[0].getWidth() / contents.width());
             if ((frames[frames.length - 1] / columns + 1) * contents.height() > images[0].getHeight()) {
                 return null;
@@ -180,7 +184,7 @@ final class GpuFrames {
         if (part == null) {
             return null;
         }
-        java.util.Map<TextureAtlasSprite, Place> here = new java.util.IdentityHashMap<>();
+        Map<TextureAtlasSprite, Place> here = new IdentityHashMap<>();
         places.forEach(place -> here.put(place.sprite(), place));
         for (int level = first; level <= last; level++) {
             GpuBlocks.drawTo(texture, level - firstLevel, 1, 1); // to read from it

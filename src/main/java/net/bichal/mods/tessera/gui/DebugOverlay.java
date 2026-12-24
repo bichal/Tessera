@@ -1,20 +1,27 @@
 package net.bichal.mods.tessera.gui;
 
-import net.bichal.mods.tessera.health.Health;
-import net.bichal.mods.tessera.health.Module;
+import net.bichal.mods.tessera.Tessera;
+import net.bichal.mods.tessera.atlas.SpriteMips;
+import net.bichal.mods.tessera.compat.ModCompat;
+import net.bichal.mods.tessera.compress.AtlasStreaming;
+import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
+import net.bichal.mods.tessera.compress.CompressedAtlases;
+import net.bichal.mods.tessera.compress.TextureFiltering;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
-import net.bichal.mods.tessera.compat.ModCompat;
-import net.bichal.mods.tessera.compress.CompressedAtlases;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * Tessera's lines in the F3 screen: a summary (compression on or off, atlas
@@ -80,7 +87,6 @@ public final class DebugOverlay {
         statsVersion++;
     }
 
-
     /** Called when vanilla re-uploads an atlas as RGBA (reload), until it is compressed again. */
     public static synchronized void resetAtlas(String atlasLocation) {
         AtlasStats removed = perAtlasStats.remove(atlasLocation);
@@ -142,34 +148,34 @@ public final class DebugOverlay {
                     compressedMB, originalMB, percentageSaved));
             lines.add(String.format("Saved: §a%.2f MB§r", savedMB));
         }
-        String filtering = net.bichal.mods.tessera.compress.TextureFiltering.description();
-        String mipmaps = net.bichal.mods.tessera.atlas.SpriteMips.enabled()
-                ? Config.get(Config.MIPMAP_FILTER).name().toLowerCase(java.util.Locale.ROOT) : null;
+        String filtering = TextureFiltering.description();
+        String mipmaps = SpriteMips.enabled()
+                ? Config.get(Config.MIPMAP_FILTER).name().toLowerCase(Locale.ROOT) : null;
         if (filtering != null || mipmaps != null) {
             lines.add("Textures: §b" + (filtering == null ? "" : filtering) + (filtering != null && mipmaps != null ? "§r, §b" : "")
                     + (mipmaps == null ? "" : mipmaps + " mipmaps") + "§r");
         }
-        String streaming = net.bichal.mods.tessera.compress.AtlasStreaming.description();
+        String streaming = AtlasStreaming.description();
         if (streaming != null) {
             lines.add("Mip streaming: §b" + streaming + "§r");
         }
         List<Health.Failure> failures = Health.failures();
         if (!failures.isEmpty()) {
             lines.add("§cTurned off, see the settings: " + failures.stream().map(failure -> failure.module().key())
-                    .collect(java.util.stream.Collectors.joining(", ")) + "§r");
+                    .collect(Collectors.joining(", ")) + "§r");
         }
         long animatedBytes = CompressedAtlases.keptForAnimationsBytes();
         if (animatedBytes > 0) {
             lines.add(String.format("Animated atlases (RGBA): §7%.2f MB§r%s", animatedBytes / (1024.0 * 1024.0),
                     ModCompat.isKerriaLoaded() ? " §7(Kerria)§r" : ""));
         }
-        long bankBytes = net.bichal.mods.tessera.compress.CompressedAnimationUploader.frameBankBytes();
+        long bankBytes = CompressedAnimationUploader.frameBankBytes();
         if (bankBytes > 0) {
             lines.add(String.format("Animation frame bank (GPU): §e%.0f MB§r", bankBytes / (1024.0 * 1024.0)));
         }
         lines.add("Encoder: " + (GpuPipeline.enabled() ? "§eGPU (everything, very experimental)§r"
                 : GpuPipeline.failure() != null ? "CPU §c(the GPU could not: " + GpuPipeline.failure() + ")§r" : GpuCompression.overlayLabel()));
-        long frameBytes = net.bichal.mods.tessera.compress.CompressedAnimationUploader.gpuAnimationBytes();
+        long frameBytes = CompressedAnimationUploader.gpuAnimationBytes();
         if (frameBytes > 0) {
             lines.add(String.format("Animation frames (GPU): §e%.1f MB§r", frameBytes / (1024.0 * 1024.0)));
         }
@@ -218,7 +224,7 @@ public final class DebugOverlay {
     *///?}
 
     //? if neoforge && <1.21.10 {
-    @net.neoforged.fml.common.EventBusSubscriber(modid = net.bichal.mods.tessera.Tessera.MOD_ID,
+    @net.neoforged.fml.common.EventBusSubscriber(modid = Tessera.MOD_ID,
             value = net.neoforged.api.distmarker.Dist.CLIENT)
     public static final class F3Text {
 
@@ -281,11 +287,8 @@ public final class DebugOverlay {
     }
 
     /**
-     * Appends the per-bucket lines (OPAQUE_BC1 / ALPHA_BC7 / DYNAMIC_RGBA8)
-     * nested under a single atlas's line in the breakdown, when that atlas
-     * has more than one bucket recorded -- a single-bucket atlas (e.g. one
-     * with no alpha sprites at all) skips this since the atlas-level line
-     * already says everything the bucket line would.
+     * Appends a line for each bucket (OPAQUE_BC1, ALPHA_BC7, DYNAMIC_RGBA8) under that of its atlas, if it has more than
+     * one: a single one would say the same again.
      */
     private static void appendBucketBreakdownFor(List<String> rightList, String atlasLocation) {
         String prefix = atlasLocation + "/";

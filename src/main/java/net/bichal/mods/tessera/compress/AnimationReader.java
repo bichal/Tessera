@@ -1,11 +1,13 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.compat.TesseraCompat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Field;
 import java.util.List;
 
 /**
@@ -55,7 +57,7 @@ final class AnimationReader {
      */
     static Timeline legacyTimeline(Object contents) {
         try {
-            java.lang.reflect.Field field = field(contents.getClass(), "animatedTexture", "field_40541");
+            Field field = field(contents.getClass(), "animatedTexture", "field_40541");
             Object info = field.get(contents);
             return info == null ? null : timelineOf(info);
         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -81,10 +83,10 @@ final class AnimationReader {
     }
 
     /** A declared field by its first name that exists (Mojang's, then intermediary ones). */
-    private static java.lang.reflect.Field field(Class<?> type, String... names) throws NoSuchFieldException {
+    private static Field field(Class<?> type, String... names) throws NoSuchFieldException {
         for (String name : names) {
             try {
-                java.lang.reflect.Field field = type.getDeclaredField(name);
+                Field field = type.getDeclaredField(name);
                 field.setAccessible(true);
                 return field;
             } catch (NoSuchFieldException ignored) {
@@ -107,7 +109,7 @@ final class AnimationReader {
     static Frame read(Object state, int maxSteps) {
         var animation = (net.minecraft.client.renderer.texture.SpriteContents.AnimationState) state;
         var info = animation.animationInfo;
-        java.util.List<net.minecraft.client.renderer.texture.SpriteContents.FrameInfo> frames = info.frames;
+        List<net.minecraft.client.renderer.texture.SpriteContents.FrameInfo> frames = info.frames;
         int rowSize = info.frameRowSize;
         var current = frames.get(animation.frame);
         int index = current.index();
@@ -133,7 +135,7 @@ final class AnimationReader {
         MethodHandle[] h = new MethodHandle[9];
         boolean ok = false;
         // Before 1.21.11 there is no AnimationState (frames come through SpriteContents.upload): nothing to read.
-        if (net.bichal.mods.tessera.compat.TesseraCompat.GPU_ANIMATION) try {
+        if (TesseraCompat.GPU_ANIMATION) try {
             ClassLoader loader = AnimationReader.class.getClassLoader();
             Class<?> state = Class.forName(SPRITE_CONTENTS + "AnimationState", false, loader);
             Class<?> info = Class.forName(SPRITE_CONTENTS + "AnimatedTexture", false, loader);
