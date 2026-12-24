@@ -6,6 +6,7 @@
 # has no description API).
 #   push to main (README/media/TOML changed): render only, as a private check
 #   v* tag: update Modrinth, so the page changes together with the release
+#           (not for an alpha or beta, v1.2.0-beta.1: most players do not have it)
 #   manual run: dry run by default; untick to update Modrinth now
 name: Sync descriptions
 
@@ -18,14 +19,14 @@ on:
         default: true
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v*", "!v*-*"]
     paths: ["README.md", "docs/media/**", "mod.stonecutter.properties.toml"]
 
 permissions: {}
 
 jobs:
   descriptions:
-    uses: bichal/BichalBuildLogic/.github/workflows/mod-description.yml@ee6602f0b0dcf2c803cdc09afd49b59983a63786 # bichal-build-logic main, 2026-12-24 (no release tags yet)
+    uses: bichal/BichalBuildLogic/.github/workflows/mod-description.yml@dbadd11173a72cbaee8d6c793500fd66f4b7db32 # bichal-build-logic main, 2026-12-24 (no release tags yet)
     # Reads the repository; Modrinth is updated with its own token.
     permissions:
       contents: read

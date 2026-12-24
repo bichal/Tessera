@@ -5,7 +5,8 @@
 #   every push / PR   build, test, package and verify every jar, then a release
 #                     dry run that uploads a private "release-preview" artifact
 #   v* tag            the same, then publish: GitHub release, Modrinth, CurseForge
-#                     (and the Maven repository when [publish] maven_pages = true)
+#                     (and the Maven repository when [publish] maven_pages = true);
+#                     v1.2.0-beta.1 and v1.2.0-alpha.1 as a beta and an alpha
 #   manual run        dry run by default; on a tag ref, untick it to publish
 # Secrets: MODRINTH_TOKEN, CURSEFORGE_TOKEN (see bichal-build-logic/.env.example),
 # passed by name: the pipeline gets those two and nothing else.
@@ -46,7 +47,7 @@ concurrency:
 
 jobs:
   mod:
-    uses: bichal/BichalBuildLogic/.github/workflows/mod-ci.yml@ee6602f0b0dcf2c803cdc09afd49b59983a63786 # bichal-build-logic main, 2026-12-24 (no release tags yet)
+    uses: bichal/BichalBuildLogic/.github/workflows/mod-ci.yml@dbadd11173a72cbaee8d6c793500fd66f4b7db32 # bichal-build-logic main, 2026-12-24 (no release tags yet)
     permissions:
       contents: write
     with:
