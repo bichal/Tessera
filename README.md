@@ -62,15 +62,15 @@ Block surfaces, texture filtering and mipmap streaming need OpenGL 4.2, so they 
 
 Only you need it: servers and other players do not.
 
-How much you save depends on your graphics card, because the blocks are most of the total:
+How much you save depends on your graphics card, because the blocks are most of the total and some of them are animated:
 
-| Graphics | What is compressed |
-|---|---|
-| NVIDIA, AMD, Intel Arc | Blocks, items, particles, paintings and the rest. Mobs and the GUI if you turn them on |
-| Other Intel graphics | Only what has no animations, such as paintings, and so not the blocks: their OpenGL driver is too slow at updating them. With Vulkan, on Minecraft 26.2 and later, the blocks too |
-| Macs and Android | Only what has no animations, in the formats the driver has |
+| Graphics | What is compressed | To have the blocks too |
+|---|---|---|
+| NVIDIA, AMD, Intel Arc | Blocks, items, particles, paintings and the rest. Mobs and the GUI if you turn them on | Nothing to do |
+| Other Intel graphics | What has no animations, such as paintings: their OpenGL driver stalls when a compressed texture is updated | Vulkan, on Minecraft 26.2 and later, or the preset All GPU |
+| Macs and Android | What has no animations, as ASTC if that is what the driver has | The preset All GPU, where the driver has ASTC |
 
-If the driver has none of the formats Tessera uses, the textures stay as they were. With Kerria installed, those with animations are left to it, the blocks among them.
+That preset is very experimental. If the driver has none of the formats Tessera uses, the textures stay as they were. With Kerria installed, those with animations are left to it, the blocks among them.
 
 ## Learn more
 
