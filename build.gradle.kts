@@ -1,6 +1,7 @@
 import net.bichal.gradle.BichalModExtension
 import net.bichal.gradle.gameRuns
 import net.neoforged.moddevgradle.dsl.ModDevExtension
+import java.time.Duration
 
 // bichal.mod: bichal.neoforge-mod on the NeoForge nodes ("1.21.1"), bichal.forge-mod
 // on 1.20.1's, bichal.fabric-mod on the Fabric ones ("1.21.1-fabric").
@@ -73,6 +74,10 @@ fun registerSelftest(task: String, run: String, directory: File, about: String) 
     }
     tasks.matching { it.name == run }.configureEach {
         dependsOn(prepare)
+        // A game that could not start shows a window that nobody closes in CI.
+        timeout = Duration.ofMinutes(20)
+        // From 26.3 on the window is SDL's, which finds no visual of GLX on a virtual display.
+        if (this is JavaExec && System.getProperty("os.name") == "Linux") environment.putIfAbsent("SDL_VIDEO_FORCE_EGL", "1")
         // One game client at a time: they are heavy under software OpenGL.
         mustRunAfter(rootProject.childProjects.keys.filter { it < project.name }.map { ":$it:$run" })
     }
