@@ -17,7 +17,6 @@ import java.util.regex.Pattern;
 public final class AnimationShaders {
 
     /** The atlas's sampler: in the game's shaders, and in Sodium's for blocks. */
-    /** The one with blocks: the game's name for it, and Sodium's. */
     private static final Pattern SAMPLER = sampler("Sampler0|u_BlockTex");
     /** Where the game has renamed everything, the texture that a shader reads with one of the functions that are replaced here. */
     private static final Pattern SAMPLED = Pattern.compile("\\b(?:texture|sampleNearest|sampleRGSS)\\s*\\(\\s*(_uniform_\\w+)\\s*,");

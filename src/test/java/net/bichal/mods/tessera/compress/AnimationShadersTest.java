@@ -6,9 +6,12 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -136,7 +139,7 @@ class AnimationShadersTest {
                 if (in == null) {
                     continue;
                 }
-                String source = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                String source = whole(new String(in.readAllBytes(), StandardCharsets.UTF_8));
                 String patched = AnimationShaders.patch(source, 30, 31);
                 assertNotNull(patched, name);
                 assertEquals(0, patched.replaceAll("tessera_\\w+\\(Sampler0", "").split("(texture|sample\\w+)\\(Sampler0").length - 1, name);
@@ -144,5 +147,16 @@ class AnimationShadersTest {
             }
         }
         System.out.println("shaders of the game checked: " + found);
+    }
+
+    /** With what it includes in its place, as the driver gets it: some of the functions that are replaced are there from 26.3 on. */
+    private static String whole(String source) {
+        return Pattern.compile("(?m)^[ \\t]*#include <minecraft:(\\w+\\.glsl)>").matcher(source).replaceAll(include -> {
+            try (InputStream in = AnimationShaders.class.getResourceAsStream("/assets/minecraft/shaders/include/" + include.group(1))) {
+                return Matcher.quoteReplacement(whole(new String(in.readAllBytes(), StandardCharsets.UTF_8)));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
     }
 }
