@@ -38,7 +38,7 @@ public final class TesseraKeyBinds {
 
             boolean newState = !Config.get(Config.SHOW_EXTENDED_DEBUG_BREAKDOWN);
             Config.SHOW_EXTENDED_DEBUG_BREAKDOWN.set(newState);
-            Config.SHOW_EXTENDED_DEBUG_BREAKDOWN.save();
+            Config.save();
 
             Component statusComponent = newState
                     ? Component.translatable("debug.state.shown")

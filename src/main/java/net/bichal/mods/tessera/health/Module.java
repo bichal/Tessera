@@ -8,6 +8,7 @@ import net.bichal.mods.tessera.config.TextureView;
 
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -20,10 +21,10 @@ public enum Module {
         off.put(Config.COMPRESS_GUI_ATLAS, false);
         off.put(Config.COMPRESS_LOOSE_TEXTURES, false);
         off.put(Config.MIP_STREAMING, false);
-    }, "InPlaceAtlasCompressor", "AtlasCompressionDriver", "CompressionPipeline", "JniCompressionBackend", "SoftwareCompressionBackend", "AtlasKernel",
-            "TesseraRuntime", "StreamedUpload", "VulkanTextures", "AtlasFormats", "MipChainBuilder"),
-    ANIMATIONS(off -> off.put(Config.COMPRESS_ANIMATED_ATLASES, false), "CompressedAnimationUploader", "AnimationFrames", "AnimationReader",
-            "AnimationPrecoder"),
+    }, "InPlaceAtlasCompressor", "AtlasPixels", "Fingerprint", "AtlasEncoder", "AtlasUpload", "CompressionPipeline",
+            "JniCompressionBackend", "SoftwareCompressionBackend", "AtlasKernel", "TesseraRuntime", "StreamedUpload", "VulkanTextures", "AtlasFormats", "MipChainBuilder"),
+    ANIMATIONS(off -> off.put(Config.COMPRESS_ANIMATED_ATLASES, false), "CompressedAnimationUploader", "DeepLevels", "FrameEncoder",
+            "AnimationWorker", "AnimationPrecode", "AnimationFrames", "AnimationReader", "AnimationPrecoder"),
     GPU(off -> {
         off.put(Config.EVERYTHING_ON_GPU, false);
         off.put(Config.GPU_COMPRESSION, false);
@@ -54,17 +55,19 @@ public enum Module {
         off.put(Config.RELIEF_OUTLINES, false);
         off.put(Config.VARIED_TEXTURES, false);
         off.put(Config.GROUND_TRANSITIONS, false);
-    }, "SurfaceShaders", "SurfaceTextures", "TexturePatches", "SceneView", "GroundMap", "AtlasShaders", "FilterShaders", "AnimationShaders", "ShaderAnimations", "TextureFiltering"),
-    STREAMING(off -> off.put(Config.MIP_STREAMING, false), "AtlasStreaming", "BuddyPool"),
+    }, "SurfaceShaders", "SurfaceTextures", "TexturePatches", "SceneView", "GroundMap", "AtlasShaders", "FilterShaders", "AnimationShaders",
+            "ShaderAnimations", "TextureFiltering"),
+    STREAMING(off -> off.put(Config.MIP_STREAMING, false), "AtlasStreaming", "StreamedAtlas", "SplitAtlas", "DetailFile", "BuddyPool"),
     ENTITIES(off -> off.put(Config.ENTITY_MIPMAPS, false), "EntityMipmaps"),
-    LOOSE_TEXTURES(off -> off.put(Config.COMPRESS_LOOSE_TEXTURES, false), "LooseTextures"),
+    LOOSE_TEXTURES(off -> off.put(Config.COMPRESS_LOOSE_TEXTURES, false), "LooseTextures", "LooseTexture", "LooseReadback",
+            "LooseGpuTask", "LooseEncoder", "BoundTexture"),
     MEMORY(off -> {
         off.put(Config.RELEASE_SPRITE_IMAGES, false);
         off.put(Config.RELEASE_SPRITE_MIPMAPS, false);
     }, "SpriteImages"),
     /** Without it, textures are compressed again each time. Its folder can still be changed: that may be what is wrong. */
     CACHE(off -> {
-    }, "AtlasCache", "CacheCodec"),
+    }, "AtlasCache", "AtlasChains", "CacheCodec"),
     VRAM(off -> off.put(Config.VRAM_BUDGET_AUTO, false), "VramBudgetEngine"),
     WORLD(off -> off.put(Config.FASTER_WORLD, false), "WorldDrawing", "SectionLayers", "RepeatedBinds", "LevelRendererMixin", "RenderSectionMixin",
             "DrawCallsMixin", "VertexArrayCacheMixin", "UberBufferMixin"),
@@ -125,6 +128,6 @@ public enum Module {
     }
 
     public String key() {
-        return name().toLowerCase(java.util.Locale.ROOT);
+        return name().toLowerCase(Locale.ROOT);
     }
 }

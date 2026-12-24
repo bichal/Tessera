@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.health;
 
 import net.bichal.mods.tessera.compat.Platform;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -73,7 +74,7 @@ final class CrashReports {
             try {
                 save();
             } catch (IOException e) {
-                org.slf4j.LoggerFactory.getLogger("Tessera/Health").debug("{} not written", file, e);
+                LoggerFactory.getLogger("Tessera/Health").debug("{} not written", file, e);
             }
         }
     }

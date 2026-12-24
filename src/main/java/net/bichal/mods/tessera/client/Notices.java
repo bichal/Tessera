@@ -11,6 +11,7 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.slf4j.LoggerFactory;
 
 /** The jar's legal files, as the build puts them together: whose software Tessera has in it, and its own license. */
 final class Notices {
@@ -77,7 +78,7 @@ final class Notices {
                 }
             }
         } catch (IOException e) {
-            org.slf4j.LoggerFactory.getLogger("Tessera").debug("{} cannot be read", file, e);
+            LoggerFactory.getLogger("Tessera").debug("{} cannot be read", file, e);
         }
         return "";
     }

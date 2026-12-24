@@ -12,7 +12,9 @@ import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.util.List;
 
 /** What has failed and is turned off, with the two ways out of it: trying it again, and reporting it. */
@@ -92,8 +94,8 @@ final class ProblemsScreen extends ScrollScreen {
     private static void openLogs() {
         try {
             TesseraCompat.openFolder(Platform.gameDir().resolve("logs"));
-        } catch (java.io.IOException e) {
-            org.slf4j.LoggerFactory.getLogger("Tessera").warn("The folder of the logs cannot be opened", e);
+        } catch (IOException e) {
+            LoggerFactory.getLogger("Tessera").warn("The folder of the logs cannot be opened", e);
         }
     }
 

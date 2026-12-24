@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.health;
 
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
+import net.bichal.mods.tessera.atlas.AtlasChains;
 import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -78,7 +79,7 @@ public final class Health {
     }
 
     public static List<Failure> failures() {
-        return FAILED.values().stream().sorted(java.util.Comparator.comparing(Failure::module)).toList();
+        return FAILED.values().stream().sorted(Comparator.comparing(Failure::module)).toList();
     }
 
     /** Whether a module can be used: its first use tries it. Any thread. */
@@ -251,7 +252,7 @@ public final class Health {
         if (module == Module.GPU) {
             GpuCompression.forget();
         } else if (module == Module.CACHE) {
-            AtlasCompressionDriver.invalidateCache();
+            AtlasChains.invalidateCache();
         }
         boolean on = ok(module);
         reload |= on;

@@ -1,16 +1,16 @@
 package net.bichal.mods.tessera.health;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
-import net.bichal.mods.tessera.config.Config;
-import com.mojang.blaze3d.platform.NativeImage;
-import org.lwjgl.system.MemoryUtil;
-import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
+import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.MipFilter;
+import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;

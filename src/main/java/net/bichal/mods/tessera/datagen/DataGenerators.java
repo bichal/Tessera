@@ -8,6 +8,8 @@ import net.minecraft.data.PackOutput;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 
+import java.lang.reflect.Modifier;
+
 public final class DataGenerators {
 
     private DataGenerators() {
@@ -17,7 +19,7 @@ public final class DataGenerators {
         //? <1.21.10 {
         // From NeoForge 21.4 GatherDataEvent is abstract (Client/Server subclasses) and
         // listening to it throws; the 1.21.1 build also runs there. Datagen is dev-only.
-        if (java.lang.reflect.Modifier.isAbstract(GatherDataEvent.class.getModifiers())) {
+        if (Modifier.isAbstract(GatherDataEvent.class.getModifiers())) {
             return;
         }
         //?}

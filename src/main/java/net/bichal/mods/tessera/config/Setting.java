@@ -3,22 +3,37 @@ package net.bichal.mods.tessera.config;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/**
- * One configurable value, whichever loader stores it (NeoForge's {@code ModConfigSpec} or
- * Fabric's {@code config/tessera.properties}).
- */
+/** One value of the settings file, whichever loader keeps it ({@link Config}). */
 public final class Setting<T> {
 
+    private final String key;
+    private final T defaultValue;
     private final Supplier<T> getter;
-    private final Supplier<T> defaultValue;
     private final Consumer<T> setter;
-    private final Runnable saver;
+    private boolean reloads = true;
 
-    public Setting(Supplier<T> getter, Supplier<T> defaultValue, Consumer<T> setter, Runnable saver) {
-        this.getter = getter;
+    /** @param key its section and its name, with a dot between them */
+    Setting(String key, T defaultValue, Supplier<T> getter, Consumer<T> setter) {
+        this.key = key;
         this.defaultValue = defaultValue;
+        this.getter = getter;
         this.setter = setter;
-        this.saver = saver;
+    }
+
+    /** Marks one that needs no reload of the textures: it applies at once, or when the game starts. */
+    Setting<T> withoutReload() {
+        reloads = false;
+        return this;
+    }
+
+    /** Whether the textures have to be loaded again for a change to take effect. */
+    public boolean reloads() {
+        return reloads;
+    }
+
+    /** Its name, without its section. */
+    public String name() {
+        return key.substring(key.indexOf('.') + 1);
     }
 
     public T get() {
@@ -26,14 +41,16 @@ public final class Setting<T> {
     }
 
     public T getDefault() {
-        return defaultValue.get();
+        return defaultValue;
     }
 
+    /** Until {@link Config#save()}, only in memory. */
     public void set(T value) {
         setter.accept(value);
     }
 
-    public void save() {
-        saver.run();
+    @Override
+    public String toString() {
+        return key;
     }
 }

@@ -1,24 +1,26 @@
 package net.bichal.mods.tessera;
 
-import net.bichal.mods.tessera.health.Health;
-import net.bichal.mods.tessera.health.Module;
-import net.bichal.mods.tessera.compress.AtlasStreaming;
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
+import net.bichal.mods.tessera.atlas.AtlasChains;
 import net.bichal.mods.tessera.cache.AtlasCache;
+import net.bichal.mods.tessera.client.TesseraConfigScreen;
 import net.bichal.mods.tessera.compat.ModCompat;
+import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compress.AtlasShaders;
+import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
 import net.bichal.mods.tessera.compress.LooseTextures;
-import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.gui.KnownEngineBugLogFilter;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
+import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import net.minecraft.client.Minecraft;
 //? if neoforge {
 import net.bichal.mods.tessera.datagen.DataGenerators;
 import net.neoforged.api.distmarker.Dist;
@@ -119,22 +121,22 @@ public final class Tessera {
     }
 
     /**
-     * Applies a change of the reload-sensitive settings: rebuilds the cache against a new
+     * Applies a change of the settings the textures were loaded with: rebuilds the cache against a new
      * directory and reloads resources so every atlas is compressed again. Both loaders call it
      * (NeoForge from its config reload event, Fabric from the settings screen).
      */
-    public static void applySettingsChange(Config.ReloadSensitiveSnapshot previous, Config.ReloadSensitiveSnapshot current) {
+    public static void applySettingsChange(Config.Loaded previous, Config.Loaded current) {
         if (current.equals(previous)) {
             return;
         }
 
-        if (!current.cacheDirectory().equals(previous.cacheDirectory())) {
-            AtlasCompressionDriver.invalidateCache();
+        if (current.changed(previous, Config.CACHE_DIRECTORY)) {
+            AtlasChains.invalidateCache();
             Health.retry(Module.CACHE);
         }
 
-        LOGGER.info("Tessera settings changed in a way that affects atlas compression ({} -> {}); "
-                + "reloading resources to apply.", previous, current);
+        LOGGER.info("Tessera settings changed in a way that affects the textures ({}); reloading resources to apply.",
+                current.changes(previous));
 
         // The change may come from a thread other than the render thread (NeoForge's config file
         // watcher), and Minecraft's resource-reload entry point asserts render-thread ownership,
@@ -147,22 +149,15 @@ public final class Tessera {
     }
 
     //? if neoforge {
-    /**
-     * Snapshot of the reload-sensitive settings as of the last time they
-     * were known-applied (mod construction, or the last
-     * {@link #onConfigReloading} that acted on a change). Compared against
-     * the just-reloaded values in {@link #onConfigReloading} to decide
-     * whether a resource reload is actually warranted -- see
-     * {@link Config.ReloadSensitiveSnapshot} for which settings this covers.
-     */
-    private Config.ReloadSensitiveSnapshot lastAppliedSettings;
+    /** The settings the textures were last loaded with, to tell whether a change of the file needs a reload. */
+    private Config.Loaded lastAppliedSettings;
 
     public Tessera(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
 
         modContainer.registerExtensionPoint(
                 IConfigScreenFactory.class,
-                (container, parent) -> new net.bichal.mods.tessera.client.TesseraConfigScreen(parent)
+                (container, parent) -> new TesseraConfigScreen(parent)
         );
 
         init();
@@ -173,7 +168,7 @@ public final class Tessera {
         modEventBus.addListener(this::onConfigReloading);
         //? >=1.21.10 {
         /*// NeoForge's debug-entry event arrived in 21.10; the 1.21.10 build also runs on 1.21.7 - 1.21.9.
-        if (net.bichal.mods.tessera.compat.TesseraCompat.hasClass(
+        if (TesseraCompat.hasClass(
                 "net.neoforged.neoforge.client.event.RegisterDebugEntriesEvent")) {
             modEventBus.addListener(DebugOverlay::registerDebugEntries);
         }
@@ -189,26 +184,21 @@ public final class Tessera {
 
     private void onConfigLoading(ModConfigEvent.Loading event) {
         if (event.getConfig().getSpec() == Config.SPEC) {
-            this.lastAppliedSettings = Config.ReloadSensitiveSnapshot.capture();
+            this.lastAppliedSettings = Config.Loaded.capture();
             if (Config.usedEarly() != null) {
                 applySettingsChange(Config.usedEarly(), this.lastAppliedSettings);
             }
         }
     }
 
-    /**
-     * Fires whenever {@link Config#SPEC}'s backing file changes on disk, including the
-     * settings screen's. Reloads resources only when one of
-     * {@link Config.ReloadSensitiveSnapshot}'s settings changed value (see
-     * {@link #applySettingsChange}); the debug overlay setting is read every frame and needs none.
-     */
+    /** Whenever {@link Config#SPEC}'s file changes on disk, also because of the settings screen. */
     private void onConfigReloading(ModConfigEvent.Reloading event) {
         if (event.getConfig().getSpec() != Config.SPEC) {
             return;
         }
 
-        Config.ReloadSensitiveSnapshot current = Config.ReloadSensitiveSnapshot.capture();
-        Config.ReloadSensitiveSnapshot previous = this.lastAppliedSettings;
+        Config.Loaded current = Config.Loaded.capture();
+        Config.Loaded previous = this.lastAppliedSettings;
         this.lastAppliedSettings = current;
 
         applySettingsChange(previous, current);

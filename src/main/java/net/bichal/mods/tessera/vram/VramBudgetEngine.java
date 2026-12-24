@@ -1,8 +1,7 @@
 package net.bichal.mods.tessera.vram;
 
-import net.bichal.mods.tessera.config.Config;
-import net.bichal.mods.tessera.config.RulesManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.bichal.mods.tessera.config.Config;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GLCapabilities;
@@ -24,14 +23,10 @@ public final class VramBudgetEngine {
     }
 
     /**
-     * The VRAM Tessera may use, in megabytes: a server rule first, then three quarters of what the
-     * driver reports when the automatic budget is on, and otherwise (or where the driver does not
-     * say) the configured value.
+     * The VRAM Tessera may use, in megabytes: three quarters of what the driver reports when the
+     * automatic budget is on, and otherwise (or where the driver does not say) the configured value.
      */
     public static int getEffectiveBudgetMb() {
-        if (RulesManager.forcedVramBudgetMb != null) {
-            return RulesManager.forcedVramBudgetMb;
-        }
         if (Config.get(Config.VRAM_BUDGET_AUTO)) {
             int hardwareVram = queryHardwareVramMb();
             if (hardwareVram > 0) {
@@ -41,11 +36,8 @@ public final class VramBudgetEngine {
         return Config.get(Config.VRAM_BUDGET_TARGET_MB);
     }
 
-    /** Where {@link #getEffectiveBudgetMb()} comes from: "server", "auto" or "manual". */
+    /** Where {@link #getEffectiveBudgetMb()} comes from: "auto" or "manual". */
     public static String budgetSource() {
-        if (RulesManager.forcedVramBudgetMb != null) {
-            return "server";
-        }
         return Config.get(Config.VRAM_BUDGET_AUTO) && queryHardwareVramMb() > 0 ? "auto" : "manual";
     }
 
@@ -142,20 +134,16 @@ public final class VramBudgetEngine {
     }
 
     /**
-     * Whether adding {@code estimatedBytes} for {@code atlasKey} keeps Tessera's total
-     * resident footprint within budget. The atlas's own previous size is excluded, so a
-     * reload replacing an existing atlas is not double-counted.
+     * Says so in the log when {@code atlasKey}, with that many bytes in place of those it has now, raises Tessera's total
+     * above the budget. No more than that: left uncompressed, the atlas would take two to eight times as much.
      */
-    public static boolean isWithinBudget(String atlasKey, long estimatedBytes) {
+    public static void warnIfOver(String atlasKey, long estimatedBytes) {
         long others = totalResidentBytes() - RESIDENT_BYTES.getOrDefault(atlasKey, 0L);
         long projected = others + estimatedBytes;
         long budgetBytes = (long) getEffectiveBudgetMb() * 1024L * 1024L;
-        if (projected <= budgetBytes) {
-            return true;
+        if (projected > budgetBytes) {
+            LOGGER.warn("Atlas {} would raise Tessera VRAM use to {} MB, above the {} MB budget.",
+                    atlasKey, String.format("%.2f", projected / (1024.0 * 1024.0)), budgetBytes / (1024 * 1024));
         }
-        LOGGER.warn("Atlas {} would raise Tessera VRAM use to {} MB, above the {} MB budget.",
-                atlasKey, String.format("%.2f", projected / (1024.0 * 1024.0)), budgetBytes / (1024 * 1024));
-        return false;
     }
-
 }
