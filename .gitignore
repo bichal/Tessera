@@ -35,7 +35,7 @@ native/vendor/astcenc/*
 !native/vendor/astcenc/VENDORING.md
 
 # Native binaries are never committed: CI builds them per platform
-# (bichal-build-logic mod-ci.yml, [natives.tessera_bridge]); see README, "Native encoder".
+# (bichal-build-logic mod-ci.yml, [natives.tessera_bridge]); see docs/wiki/Building.md.
 *.so
 *.dll
 *.dylib

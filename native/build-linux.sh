@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds libtessera_bridge.so for linux-x86_64 and linux-aarch64 inside Docker
-# and stages them where collectNatives expects them (natives/linux/<arch>/).
+# and stages them where the build takes them from (natives/linux/<arch>/), after the native tests.
 #
 # Ubuntu 20.04 (glibc 2.31) keeps the binaries loadable on older distros;
 # aarch64 is cross-compiled, so no emulation is needed. Run from anywhere:
@@ -64,6 +64,7 @@ JNIMD
     }
 
     build x86_64
+    (cd build-native/linux-x86_64 && ctest --output-on-failure)
     build aarch64 \
         -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
         -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++

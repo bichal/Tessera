@@ -3,8 +3,7 @@
 // The scalar build of the same source has its functions renamed (CMakeLists.txt), so both are linked here.
 // Every block has to come out the same: random texels, gradients, flat noise, opaque and with alpha.
 //
-//   cmake -S native -B build-native/test -DTESSERA_BUILD_TESTS=ON
-//   cmake --build build-native/test --target bc7enc_simd_test && ctest --test-dir build-native/test
+// `./gradlew buildNativeTesseraBridge` runs it, and so does CI on every platform it builds on.
 
 #include "bc7enc.h"
 

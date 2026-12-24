@@ -12,7 +12,7 @@ id = "tessera"
 name = "Tessera"
 group = "net.bichal.mods"
 package = "net.bichal.mods.tessera"
-version = "0.5.0"
+version = "0.6.0"
 authors = "Bichal"
 description = "Tessera: Minecraft's textures take less video memory, and look the same."
 side = "CLIENT"
@@ -22,30 +22,34 @@ issues = "https://github.com/bichal/Tessera/issues"
 # README and the sites use the same files.
 icon = "docs/media/logo.png"
 banner = "docs/media/banner.png"
+# Fabric: the settings open from Mod Menu (TesseraModMenu).
+mod_menu = true
 
 # Celeris is both a compile dependency and a required runtime mod (declared in
 # neoforge.mods.toml). bichal-build-logic resolves `artifact` ({mc} = the
 # Minecraft version being built) from mavenLocal() first, then from `maven`.
 # version: artifact version compiled against.
-# version_range: versions NeoForge accepts at runtime.
-# (No end-of-line comments: the build's TOML readers do not strip them.)
+# version_range: versions the loader accepts at runtime.
 [depends_on.celeris]
-version = "0.3.2"
-version_range = "[0.3.2,)"
+version = "0.5.0"
+version_range = "[0.5.0,)"
 artifact = "net.bichal.mods:celeris-{mc}"
 maven = "https://bichal.github.io/Celeris/maven"
 repo = "bichal/Celeris"
+# 0.5.0 is not released yet: CI builds Celeris's main branch. Remove this line once it is.
+ci_build_from_source = true
 
-# JNI bridge (native/, CMake), staged from natives/<os>/<arch>/ into the jar: bc7enc_rdo (BC7), icbc (BC1)
-# and ARM's astc-encoder (ASTC, with NEON on Apple Silicon and Linux AArch64). Android launchers run
-# on bionic libc, which cannot load these; they use the pure-Java encoders. CI
-# (bichal-build-logic mod-ci.yml): ci_prepare vendors both encoders before every native build;
-# ci_linux_script builds both Linux platforms in one Ubuntu 20.04 container (binaries load on
-# glibc 2.17+), Windows and macOS use CMake on their own runners.
+# JNI bridge (native/, CMake), staged from natives/<os>/<arch>/ into the jar: the encoders below, with
+# SIMD on every CPU. Without a library for the system (Android launchers run on bionic libc, which cannot load
+# these) the pure-Java encoders do the work. In CI, ci_linux_script builds both Linux platforms in one Ubuntu
+# 20.04 container; Windows and macOS use CMake on their own runners.
 [natives.tessera_bridge]
 cmake_dir = "native"
 platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64", "macos-aarch64", "macos-x86_64"]
 ci_linux_script = "native/build-linux.sh"
+jni_classes = "*"
+# Ubuntu 20.04's. CI refuses a Linux build that needs a newer one.
+glibc = "2.31"
 
 # Sources the bridge compiles but the repository does not carry: `bichal vendor` (and CI, before
 # the native build) fetches them at the pinned commit. From bc7enc_rdo only the BC7 block
@@ -128,13 +132,6 @@ report = "tessera-selftest.txt"
 timeout_minutes = 25
 client_options = ["onboardAccessibility:false", "narrator:0", "soundCategory_master:0.0", "renderDistance:2"]
 
-[compression]
-# BC7 quality preset 0-7 used by dev runs (tessera.compression.defaultQualityPreset).
-default_quality_preset = 3
-
-# modmenu_version: Mod Menu (Fabric) whose API the config-screen entrypoint compiles against
-# (compile only: not bundled, not required).
-
 # What each build claims to support (merged with the common TOML's block for
 # that version). Every game_versions entry passed the self-test in a real client
 # of that version (`bichal compat`). The 1.21.10
@@ -143,22 +140,18 @@ default_quality_preset = 3
 minecraft_version_range = "[1.21,1.21.5)"
 neo_version_range = "[21.0,21.5)"
 game_versions = ["1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4"]
-modmenu_version = "11.0.5"
 
 ["1.21.10"]
 minecraft_version_range = "[1.21.5,1.21.11)"
 neo_version_range = "[21.5,21.11)"
 game_versions = ["1.21.5", "1.21.6", "1.21.7", "1.21.8", "1.21.9", "1.21.10"]
-modmenu_version = "16.0.1"
 
 ["1.21.11"]
 minecraft_version_range = "[1.21.11,1.21.12)"
 neo_version_range = "[21.11,21.12)"
 game_versions = ["1.21.11"]
-modmenu_version = "17.0.1"
 
 ["26.1"]
 minecraft_version_range = "[26.1,26.4)"
 neo_version_range = "[26.1,26.4)"
 game_versions = ["26.1", "26.1.1", "26.1.2", "26.2", "26.3"]
-modmenu_version = "18.0.2"

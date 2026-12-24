@@ -195,8 +195,7 @@ else()
     endif()
 endif()
 
-# Output name matches what TesseraNativeBridge (java.lang.foreign side)
-# looks for on the classpath: libtessera_bridge.so / .dylib / tessera_bridge.dll
+# What JniCompressionBackend looks for: libtessera_bridge.so, libtessera_bridge.dylib or tessera_bridge.dll.
 set_target_properties(tessera_bridge PROPERTIES
     OUTPUT_NAME "tessera_bridge"
     PREFIX "${CMAKE_SHARED_LIBRARY_PREFIX}"
@@ -207,9 +206,9 @@ install(TARGETS tessera_bridge
     LIBRARY DESTINATION natives
 )
 
-# Native tests, off by default: see native/test/.
-option(TESSERA_BUILD_TESTS "Build the native tests" OFF)
-if(TESSERA_BUILD_TESTS)
+# Standalone C++ tests (no JVM), which ctest runs in the build directory: see native/test/.
+option(TESSERA_BUILD_TESTS "Build the native tests" ON)
+if(TESSERA_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     enable_testing()
     # The same source without its SIMD loops, renamed so both can be linked.
     add_library(bc7enc_scalar OBJECT ${VENDOR_DIR}/bc7enc.cpp)
