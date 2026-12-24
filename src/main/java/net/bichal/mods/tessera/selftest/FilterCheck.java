@@ -8,16 +8,10 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL21;
-import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GL33;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
@@ -45,16 +39,6 @@ final class FilterCheck {
                 texCoord0 = Rect.xy + Rect.zw * mix(corner, turned, Turned);
             }
             """;
-    private static final String FRAGMENT = """
-            #version 150
-            uniform sampler2D Sampler0;
-            in vec2 texCoord0;
-            out vec4 fragColor;
-            void main() {
-                fragColor = texture(Sampler0, texCoord0);
-            }
-            """;
-
     /** Pixels the sprite is drawn over, and whether it is turned by 45 degrees. */
     private record Shape(int width, int height, boolean turned) {
     }
@@ -74,16 +58,20 @@ final class FilterCheck {
         List<TextureAtlasSprite> sprites = Stream.iterate(0, i -> i + step).limit(SPRITES).filter(i -> i < all.size()).map(all::get).toList();
         int[][] ranges = ranges(sprites, width, height);
         boolean ok = true;
-        ByteBuffer plain = draw(FRAGMENT, glId, sprites, width, height);
+        ByteBuffer plain = draw(ShaderBench.FRAGMENT, glId, sprites, width, height);
+        if (plain == null) {
+            out.add("  the shader the filters are compared with does not compile or link");
+            return false;
+        }
         for (TextureFilter filter : TextureFilter.values()) {
             for (int anisotropy : new int[]{1, 8}) {
                 if (filter == TextureFilter.GAME && anisotropy == 1) {
                     continue;
                 }
                 String how = filter + (anisotropy > 1 ? " with " + anisotropy + "x anisotropy" : "");
-                String rewritten = AtlasShaders.rewrite(FRAGMENT, filter, anisotropy, 0.0F);
+                String rewritten = AtlasShaders.rewrite(ShaderBench.FRAGMENT, filter, anisotropy, 0.0F);
                 long start = System.nanoTime();
-                ByteBuffer drawn = rewritten.equals(FRAGMENT) ? null : draw(rewritten, glId, sprites, width, height);
+                ByteBuffer drawn = rewritten.equals(ShaderBench.FRAGMENT) ? null : draw(rewritten, glId, sprites, width, height);
                 if (drawn == null) {
                     out.add("  the shader rewritten for " + how + " does not compile or link");
                     ok = false;
@@ -121,7 +109,7 @@ final class FilterCheck {
             }
         }
         for (TextureView view : TextureView.values()) {
-            ByteBuffer drawn = draw(AtlasShaders.rewrite(FRAGMENT, TextureFilter.SMOOTH, 8, 0.0F, view), glId, sprites, width, height);
+            ByteBuffer drawn = draw(AtlasShaders.rewrite(ShaderBench.FRAGMENT, TextureFilter.SMOOTH, 8, 0.0F, view), glId, sprites, width, height);
             if (drawn == null) {
                 out.add("  the shader rewritten for the view " + view + " does not compile or link");
                 ok = false;
@@ -159,13 +147,9 @@ final class FilterCheck {
             ranges[s] = new int[]{255, 255, 255, 255, 0, 0, 0, 0};
         }
         int levels = Math.min(8, GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL)) + 1;
-        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
-        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
-        GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
         for (int level = 0; level < levels; level++) {
             int stride = width >> level;
-            ByteBuffer pixels = MemoryUtil.memAlloc(stride * (height >> level) * 4);
-            GL11.glGetTexImage(GL11.GL_TEXTURE_2D, level, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+            ByteBuffer pixels = Pixels.read(level, stride, height >> level);
             for (int s = 0; s < ranges.length; s++) {
                 TextureAtlasSprite sprite = sprites.get(s);
                 int padding = TesseraCompat.padding(sprite);
@@ -187,80 +171,21 @@ final class FilterCheck {
 
     /** Every sprite in every shape, each in its tile; null if the shader does not link. */
     private static ByteBuffer draw(String fragment, int atlas, List<TextureAtlasSprite> sprites, int width, int height) {
-        int program = GL20.glCreateProgram();
-        for (int type : new int[]{GL20.GL_VERTEX_SHADER, GL20.GL_FRAGMENT_SHADER}) {
-            int shader = GL20.glCreateShader(type);
-            GL20.glShaderSource(shader, type == GL20.GL_VERTEX_SHADER ? VERTEX : fragment);
-            GL20.glCompileShader(shader);
-            if (GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS) == 0) {
-                org.slf4j.LoggerFactory.getLogger("Tessera/SelfTest").error("{}\n{}", GL20.glGetShaderInfoLog(shader), fragment);
+        return ShaderBench.draw(VERTEX, fragment, SIDE, SIDE, program -> {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlas);
+            int rect = GL20.glGetUniformLocation(program, "Rect"), turned = GL20.glGetUniformLocation(program, "Turned");
+            for (int s = 0; s < sprites.size(); s++) {
+                TextureAtlasSprite sprite = sprites.get(s);
+                int padding = TesseraCompat.padding(sprite);
+                GL20.glUniform4f(rect, (float) (sprite.getX() + padding) / width, (float) (sprite.getY() + padding) / height,
+                        (float) sprite.contents().width() / width, (float) sprite.contents().height() / height);
+                for (int shape = 0; shape < SHAPES.size(); shape++) {
+                    int at = pixel(s, shape, 0, 0) / 4;
+                    GL20.glUniform1f(turned, SHAPES.get(shape).turned() ? 1 : 0);
+                    GL11.glViewport(at % SIDE, at / SIDE, SHAPES.get(shape).width(), SHAPES.get(shape).height());
+                    GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+                }
             }
-            GL20.glAttachShader(program, shader);
-            GL20.glDeleteShader(shader);
-        }
-        GL20.glLinkProgram(program);
-        if (GL20.glGetProgrami(program, GL20.GL_LINK_STATUS) == 0) {
-            GL20.glDeleteProgram(program);
-            return null;
-        }
-        int[] viewport = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        int previousProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM), array = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING),
-                framebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING), read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING),
-                active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE), pack = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
-        int[] toggles = {GL11.GL_BLEND, GL11.GL_DEPTH_TEST, GL11.GL_CULL_FACE, GL11.GL_SCISSOR_TEST};
-        boolean[] on = new boolean[toggles.length];
-        for (int i = 0; i < toggles.length; i++) {
-            on[i] = GL11.glIsEnabled(toggles[i]);
-            GL11.glDisable(toggles[i]);
-        }
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        int bound = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D), sampler = GL11.glGetInteger(GL33.GL_SAMPLER_BINDING);
-        int target = GL30.glGenRenderbuffers(), ours = GL30.glGenFramebuffers(), empty = GL30.glGenVertexArrays();
-        GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, target);
-        GL30.glRenderbufferStorage(GL30.GL_RENDERBUFFER, GL11.GL_RGBA8, SIDE, SIDE);
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, ours);
-        GL30.glFramebufferRenderbuffer(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL30.GL_RENDERBUFFER, target);
-        GL30.glBindVertexArray(empty);
-        GL20.glUseProgram(program);
-        GL20.glUniform1i(GL20.glGetUniformLocation(program, "Sampler0"), 0);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlas);
-        GL33.glBindSampler(0, 0);
-        int rect = GL20.glGetUniformLocation(program, "Rect"), turned = GL20.glGetUniformLocation(program, "Turned");
-        for (int s = 0; s < sprites.size(); s++) {
-            TextureAtlasSprite sprite = sprites.get(s);
-            int padding = TesseraCompat.padding(sprite);
-            GL20.glUniform4f(rect, (float) (sprite.getX() + padding) / width, (float) (sprite.getY() + padding) / height,
-                    (float) sprite.contents().width() / width, (float) sprite.contents().height() / height);
-            for (int shape = 0; shape < SHAPES.size(); shape++) {
-                int at = pixel(s, shape, 0, 0) / 4;
-                GL20.glUniform1f(turned, SHAPES.get(shape).turned() ? 1 : 0);
-                GL11.glViewport(at % SIDE, at / SIDE, SHAPES.get(shape).width(), SHAPES.get(shape).height());
-                GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
-            }
-        }
-        ByteBuffer drawn = MemoryUtil.memAlloc(SIDE * SIDE * 4).order(ByteOrder.LITTLE_ENDIAN);
-        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
-        GL11.glReadPixels(0, 0, SIDE, SIDE, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, drawn);
-
-        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, pack);
-        GL33.glBindSampler(0, sampler);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, bound);
-        GL13.glActiveTexture(active);
-        GL20.glUseProgram(previousProgram);
-        GL30.glBindVertexArray(array);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, framebuffer);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-        GL11.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        for (int i = 0; i < toggles.length; i++) {
-            if (on[i]) {
-                GL11.glEnable(toggles[i]);
-            }
-        }
-        GL30.glDeleteFramebuffers(ours);
-        GL30.glDeleteRenderbuffers(target);
-        GL30.glDeleteVertexArrays(empty);
-        GL20.glDeleteProgram(program);
-        return drawn;
+        });
     }
 }

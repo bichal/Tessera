@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.selftest;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
+import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.config.TextureView;
 import net.bichal.mods.tessera.selftest.ShaderBench.Rectangle;
@@ -35,7 +36,7 @@ final class StreamingCheck {
         int first = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL);
         boolean ok = first > 0;
         for (int level = 0; level <= first; level++) {
-            int have = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, level, GL11.GL_TEXTURE_WIDTH);
+            int have = Pixels.parameter(level, GL11.GL_TEXTURE_WIDTH);
             ok &= have == (level < first ? 0 : width >> first);
         }
         out.add(String.format("%s is streamed: its texture begins at level %d of %dx%d%s; %s", name, first, width, height,
@@ -46,6 +47,11 @@ final class StreamingCheck {
                         && Math.max(sprite.contents().width(), sprite.contents().height()) <= 256)
                 .sorted(Comparator.<TextureAtlasSprite>comparingInt(sprite -> -sprite.contents().width())
                         .thenComparing(sprite -> sprite.contents().name().toString())).toList();
+        if (all.isEmpty()) {
+            boolean freed = Config.get(Config.RELEASE_SPRITE_IMAGES);
+            out.add("  no sprite it could show has its image in memory: " + (freed ? "not compared" : "NOT as it should be"));
+            return ok && freed;
+        }
         List<TextureAtlasSprite> large = all.stream().filter(sprite -> sprite.contents().width() == all.get(0).contents().width()).toList();
         int step = Math.max(1, large.size() / (2 * SPRITES));
         List<TextureAtlasSprite> near = new ArrayList<>(), far = new ArrayList<>();
@@ -95,7 +101,7 @@ final class StreamingCheck {
                 out.add("  the shader for a streamed atlas and " + filter + " does not compile or link");
                 return false;
             }
-            double sharp = 0, blurred = 0, worst = 99;
+            double sharp = 0, blurred = 0, worst = Pixels.Error.SAME;
             int sharpCount = 0;
             for (int i = 0; i < drawn.size(); i++) {
                 TextureAtlasSprite sprite = drawn.get(i);

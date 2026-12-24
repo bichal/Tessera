@@ -6,13 +6,13 @@ import net.bichal.mods.tessera.compress.EntityMipmaps;
 import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.selftest.ShaderBench.Rectangle;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.SimpleTexture;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -33,23 +33,23 @@ final class EntityCheck {
         List<Integer> names = new ArrayList<>();
         int without = 0, compressed = 0, unmarked = 0;
         for (Map.Entry<?, ?> entry : TesseraCompat.loadedTextures(Minecraft.getInstance().getTextureManager()).entrySet()) {
-            if (!String.valueOf(entry.getKey()).contains("textures/entity/") || !(entry.getValue() instanceof net.minecraft.client.renderer.texture.SimpleTexture texture)
-                    || texture.getClass() != net.minecraft.client.renderer.texture.SimpleTexture.class) {
+            if (!String.valueOf(entry.getKey()).contains("textures/entity/") || !(entry.getValue() instanceof SimpleTexture texture)
+                    || texture.getClass() != SimpleTexture.class) {
                 continue;
             }
             int glId = TesseraCompat.glId(texture);
             TesseraCompat.bindTexture(glId);
-            int width = level(0, GL11.GL_TEXTURE_WIDTH), last = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL);
-            if (width < 64 || width > LARGEST || level(0, GL11.GL_TEXTURE_HEIGHT) > LARGEST) {
+            int width = Pixels.parameter(0, GL11.GL_TEXTURE_WIDTH), last = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL);
+            if (width < 64 || width > LARGEST || Pixels.parameter(0, GL11.GL_TEXTURE_HEIGHT) > LARGEST) {
                 continue;
             }
-            if (last < 3 || last > 12 || level(3, GL11.GL_TEXTURE_WIDTH) != width >> 3) {
+            if (last < 3 || last > 12 || Pixels.parameter(3, GL11.GL_TEXTURE_WIDTH) != width >> 3) {
                 without++;
             } else {
-                boolean blocks = level(0, GL13.GL_TEXTURE_COMPRESSED) != 0;
+                boolean blocks = Pixels.parameter(0, GL13.GL_TEXTURE_COMPRESSED) != 0;
                 compressed += blocks ? 1 : 0;
                 names.add(blocks ? 0 : names.size(), glId);
-                ByteBuffer mark = read(last, level(last, GL11.GL_TEXTURE_WIDTH), level(last, GL11.GL_TEXTURE_HEIGHT));
+                ByteBuffer mark = Pixels.read(last, Pixels.parameter(last, GL11.GL_TEXTURE_WIDTH), Pixels.parameter(last, GL11.GL_TEXTURE_HEIGHT));
                 unmarked += EntityMipmaps.isMark(mark.getInt(0)) ? 0 : 1;
                 MemoryUtil.memFree(mark);
             }
@@ -65,60 +65,57 @@ final class EntityCheck {
         List<ByteBuffer> levels = new ArrayList<>();
         for (int i = 0; i < names.size(); i++) {
             TesseraCompat.bindTexture(names.get(i));
-            int width = level(0, GL11.GL_TEXTURE_WIDTH), height = level(0, GL11.GL_TEXTURE_HEIGHT), x = i % COLUMNS * CELL, y = i / COLUMNS * LARGEST;
+            int width = Pixels.parameter(0, GL11.GL_TEXTURE_WIDTH), height = Pixels.parameter(0, GL11.GL_TEXTURE_HEIGHT), x = i % COLUMNS * CELL, y = i / COLUMNS * LARGEST;
             for (int level : new int[]{0, 2}) {
                 rectangles.add(new Rectangle(0, 0, 1, 1, level == 0 ? x : x + LARGEST, y, width >> level, height >> level, 1));
                 textures.add(names.get(i));
-                levels.add(read(level, width >> level, height >> level));
+                levels.add(Pixels.read(level, width >> level, height >> level));
             }
         }
-        for (TextureFilter filter : TextureFilter.values()) {
-            ByteBuffer drawn = ShaderBench.draw(ShaderBench.VERTEX, AtlasShaders.rewriteForEntities(ShaderBench.FRAGMENT, filter, 8), textures, SIDE, rectangles);
-            if (drawn == null) {
-                out.add("  the shader for entities and " + filter + " does not compile or link");
-                return false;
+        try {
+            for (TextureFilter filter : TextureFilter.values()) {
+                ok &= checkFilter(filter, rectangles, textures, levels, out);
             }
-            int changed = 0;
-            double[] sum = new double[2];
-            double worst = 99;
-            for (int i = 0; i < rectangles.size(); i++) {
-                Rectangle place = rectangles.get(i);
-                ByteBuffer level = levels.get(i);
-                boolean own = i % 2 == 0;
-                double psnr = ShaderBench.psnr(drawn, SIDE, place.x(), place.y(), place.width(), place.height(), (x, y) -> {
-                    int abgr = level.getInt((y * place.width() + x) * 4);
-                    return own ? cut(abgr) : abgr;
-                });
-                sum[i % 2] += psnr;
-                changed += own && psnr < 35 ? 1 : 0;
-                worst = own ? worst : Math.min(worst, psnr);
-            }
-            MemoryUtil.memFree(drawn);
-            // Of a cutout texture the drawn alpha is 0 or 255, that of the level in between: 20 dB is as close as some get.
-            boolean right = changed == 0 && sum[1] / names.size() > 24;
-            out.add(String.format("  %s: at their own size %.1f dB from themselves, %d changed; at a quarter %.1f dB from their third level (worst %.1f)%s",
-                    filter, sum[0] / names.size(), changed, sum[1] / names.size(), worst, right ? "" : " (NOT as they should be)"));
-            ok &= right;
+        } finally {
+            levels.forEach(MemoryUtil::memFree);
         }
-        levels.forEach(MemoryUtil::memFree);
         return ok;
+    }
+
+    /** Even rectangles are textures at their own size, odd ones the third level of the one before. */
+    private static boolean checkFilter(TextureFilter filter, List<Rectangle> rectangles, List<Integer> textures, List<ByteBuffer> levels,
+                                       List<String> out) {
+        ByteBuffer drawn = ShaderBench.draw(ShaderBench.VERTEX, AtlasShaders.rewriteForEntities(ShaderBench.FRAGMENT, filter, 8), textures, SIDE, rectangles);
+        if (drawn == null) {
+            out.add("  the shader for entities and " + filter + " does not compile or link");
+            return false;
+        }
+        int changed = 0, each = rectangles.size() / 2;
+        double[] sum = new double[2];
+        double worst = Pixels.Error.SAME;
+        for (int i = 0; i < rectangles.size(); i++) {
+            Rectangle place = rectangles.get(i);
+            ByteBuffer level = levels.get(i);
+            boolean own = i % 2 == 0;
+            double psnr = ShaderBench.psnr(drawn, SIDE, place.x(), place.y(), place.width(), place.height(), (x, y) -> {
+                int abgr = level.getInt((y * place.width() + x) * 4);
+                return own ? cut(abgr) : abgr;
+            });
+            sum[i % 2] += psnr;
+            changed += own && psnr < 35 ? 1 : 0;
+            worst = own ? worst : Math.min(worst, psnr);
+        }
+        MemoryUtil.memFree(drawn);
+        // Of a cutout texture the drawn alpha is 0 or 255, that of the level in between: 20 dB is as close as some get.
+        boolean right = changed == 0 && sum[1] / each > 24;
+        out.add(String.format("  %s: at their own size %.1f dB from themselves, %d changed; at a quarter %.1f dB from their third level (worst %.1f)%s",
+                filter, sum[0] / each, changed, sum[1] / each, worst, right ? "" : " (NOT as they should be)"));
+        return right;
     }
 
     /** Off by a little once compressed. */
     private static int cut(int abgr) {
         int alpha = abgr >>> 24;
         return alpha < 4 ? 0 : alpha > 251 ? abgr | 0xFF000000 : abgr;
-    }
-
-    private static int level(int level, int what) {
-        return GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, level, what);
-    }
-
-    private static ByteBuffer read(int level, int width, int height) {
-        ByteBuffer pixels = MemoryUtil.memAlloc(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
-        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
-        GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
-        GL11.glGetTexImage(GL11.GL_TEXTURE_2D, level, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
-        return pixels;
     }
 }

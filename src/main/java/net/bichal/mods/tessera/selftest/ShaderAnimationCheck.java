@@ -6,17 +6,16 @@ import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL21;
-import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GL33;
 import org.lwjgl.system.MemoryUtil;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,36 +39,26 @@ final class ShaderAnimationCheck {
                 gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
             }
             """;
-    private static final String FRAGMENT = """
-            #version 150
-            uniform sampler2D Sampler0;
-            in vec2 texCoord0;
-            out vec4 fragColor;
-            void main() {
-                fragColor = texture(Sampler0, texCoord0);
-            }
-            """;
-
     private ShaderAnimationCheck() {
     }
 
     /** The ways the game samples the atlas: directly, and from 1.21.11 on through two functions, taken from its own shader. */
     private static Map<String, String> fragments() {
-        Map<String, String> fragments = new java.util.LinkedHashMap<>();
-        fragments.put("texture", FRAGMENT);
-        TesseraSelfTest.resources("shaders/core", "/terrain.fsh").values().forEach(file -> {
+        Map<String, String> fragments = new LinkedHashMap<>();
+        fragments.put("texture", ShaderBench.FRAGMENT);
+        PackFiles.list("shaders/core", "/terrain.fsh").values().forEach(file -> {
             try (var in = file.open()) {
-                String terrain = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                String terrain = new String(in.readAllBytes(), StandardCharsets.UTF_8);
                 int from = terrain.indexOf("vec4 sampleNearest("), to = terrain.indexOf("void main");
                 for (String function : new String[]{"sampleNearest", "sampleRGSS"}) {
                     if (from >= 0 && terrain.contains("vec4 " + function + "(")) {
-                        fragments.put(function, FRAGMENT.replace("#version 150", "#version 330")
+                        fragments.put(function, ShaderBench.FRAGMENT.replace("#version 150", "#version 330")
                                 .replace("void main() {", terrain.substring(from, to) + "void main() {")
                                 .replace("texture(Sampler0, texCoord0)", function + "(Sampler0, texCoord0, 1.0 / vec2(textureSize(Sampler0, 0)))"));
                     }
                 }
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         });
         return fragments;
@@ -81,7 +70,7 @@ final class ShaderAnimationCheck {
         ShaderAnimations.Layout layout = ShaderAnimations.playingLayout();
         boolean ok = true;
         int frames = 0, badFrames = 0;
-        double worst = Double.POSITIVE_INFINITY;
+        double worst = Pixels.Error.SAME;
         int bottom = height;
         Map<Object, TextureAtlasSprite> sprites = new IdentityHashMap<>();
         for (TextureAtlasSprite sprite : animated) {
@@ -121,9 +110,10 @@ final class ShaderAnimationCheck {
                                       ShaderAnimations.Layout layout, Map<Object, TextureAtlasSprite> sprites,
                                       Map<TextureAtlasSprite, float[]> before, List<String> out) {
         int changed = 0, wrong = 0, blended = 0;
-        ByteBuffer drawn = draw(AtlasShaders.rewrite(fragment, null, 1, 0.0F), glId, width, bottom, height);
+        String rewritten = AtlasShaders.rewrite(fragment, null, 1, 0.0F);
+        ByteBuffer drawn = draw(rewritten, glId, width, bottom, height);
         ByteBuffer plain = draw(fragment, glId, width, bottom, height);
-        if (drawn == null || plain == null || AtlasShaders.rewrite(fragment, null, 1, 0.0F).equals(fragment)) {
+        if (drawn == null || plain == null || rewritten.equals(fragment)) {
             MemoryUtil.memFree(drawn);
             MemoryUtil.memFree(plain);
             out.add("  the rewritten shader (" + how + ") does not compile or link");
@@ -134,7 +124,7 @@ final class ShaderAnimationCheck {
             for (ShaderAnimations.Strip strip : layout.strips()) {
                 TextureAtlasSprite sprite = sprites.get(strip.sprite().contents());
                 float[] shown = ShaderAnimations.shown(sprite);
-                changed += java.util.Arrays.equals(shown, before.get(sprite)) ? 0 : 1;
+                changed += Arrays.equals(shown, before.get(sprite)) ? 0 : 1;
                 int frame = frameAt(strip, shown[0], shown[1]), next = frameAt(strip, shown[2], shown[3]);
                 blended += shown[4] > 0 ? 1 : 0;
                 double psnr = frame < 0 || next < 0 ? 0
@@ -145,7 +135,7 @@ final class ShaderAnimationCheck {
                             shown[4], next, psnr));
                 }
                 for (int y = 0; y < strip.height(); y++) {
-                    java.util.Arrays.fill(covered, (sprite.getY() + y) * width + sprite.getX(),
+                    Arrays.fill(covered, (sprite.getY() + y) * width + sprite.getX(),
                             (sprite.getY() + y) * width + sprite.getX() + strip.width(), true);
                 }
             }
@@ -178,10 +168,10 @@ final class ShaderAnimationCheck {
     /** A place in an image against a frame of a sprite, blended with another; the padding is left out. */
     private static double psnr(ByteBuffer pixels, int stride, int x0, int y0, TextureAtlasSprite sprite, int frame, int next, float weight) {
         if (!TesseraCompat.isOpen(sprite.contents().byMipLevel[0])) {
-            return Double.POSITIVE_INFINITY; // freed (releaseSpriteImages): nothing to compare with
+            return Pixels.Error.SAME; // freed (releaseSpriteImages): nothing to compare with
         }
         int padding = TesseraCompat.padding(sprite);
-        long sum = 0, count = 0;
+        Pixels.Error error = new Pixels.Error();
         for (int y = 0; y < sprite.contents().height(); y++) {
             for (int x = 0; x < sprite.contents().width(); x++) {
                 int a = TesseraCompat.spriteAbgr(sprite, frame, x, y), b = TesseraCompat.spriteAbgr(sprite, next, x, y);
@@ -193,80 +183,19 @@ final class ShaderAnimationCheck {
                 for (int shift = 0; shift < 32; shift += 8) {
                     // Colours count as much as they can be seen.
                     float one = shift == 24 ? 1 - weight : (a >>> 24) * (1 - weight) / alpha, other = shift == 24 ? weight : (b >>> 24) * weight / alpha;
-                    float d = (a >>> shift & 0xFF) * one + (b >>> shift & 0xFF) * other - (actual >>> shift & 0xFF);
-                    sum += Math.round(d * d);
+                    error.add((a >>> shift & 0xFF) * one + (b >>> shift & 0xFF) * other - (actual >>> shift & 0xFF));
                 }
-                count++;
             }
         }
-        return count == 0 || sum == 0 ? Double.POSITIVE_INFINITY : 10 * Math.log10(255.0 * 255.0 * count * 4 / sum);
+        return error.psnr();
     }
 
     /** The first {@code rows} rows of the atlas, one texel to one pixel, as a fragment shader draws them; null if it does not link. */
     private static ByteBuffer draw(String fragment, int atlas, int width, int rows, int height) {
-        int program = GL20.glCreateProgram();
-        for (int type : new int[]{GL20.GL_VERTEX_SHADER, GL20.GL_FRAGMENT_SHADER}) {
-            int shader = GL20.glCreateShader(type);
-            GL20.glShaderSource(shader, type == GL20.GL_VERTEX_SHADER ? VERTEX : fragment);
-            GL20.glCompileShader(shader);
-            GL20.glAttachShader(program, shader);
-            GL20.glDeleteShader(shader);
-        }
-        GL20.glLinkProgram(program);
-        if (GL20.glGetProgrami(program, GL20.GL_LINK_STATUS) == 0) {
-            GL20.glDeleteProgram(program);
-            return null;
-        }
-        int[] viewport = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        int previousProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM), array = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING),
-                framebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING), read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING),
-                active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE), pack = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
-        int[] toggles = {GL11.GL_BLEND, GL11.GL_DEPTH_TEST, GL11.GL_CULL_FACE, GL11.GL_SCISSOR_TEST};
-        boolean[] on = new boolean[toggles.length];
-        for (int i = 0; i < toggles.length; i++) {
-            on[i] = GL11.glIsEnabled(toggles[i]);
-            GL11.glDisable(toggles[i]);
-        }
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        int bound = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D), sampler = GL11.glGetInteger(GL33.GL_SAMPLER_BINDING);
-        int target = GL30.glGenRenderbuffers(), ours = GL30.glGenFramebuffers(), empty = GL30.glGenVertexArrays();
-        GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, target);
-        GL30.glRenderbufferStorage(GL30.GL_RENDERBUFFER, GL11.GL_RGBA8, width, rows);
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, ours);
-        GL30.glFramebufferRenderbuffer(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL30.GL_RENDERBUFFER, target);
-        GL11.glViewport(0, 0, width, rows);
-        GL30.glBindVertexArray(empty);
-        GL20.glUseProgram(program);
-        GL20.glUniform1i(GL20.glGetUniformLocation(program, "Sampler0"), 0);
-        GL20.glUniform1f(GL20.glGetUniformLocation(program, "Bottom"), (float) rows / height);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlas);
-        GL33.glBindSampler(0, 0);
-        GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
-        ByteBuffer drawn = MemoryUtil.memAlloc(width * rows * 4).order(ByteOrder.LITTLE_ENDIAN);
-        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
-        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
-        GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
-        GL11.glReadPixels(0, 0, width, rows, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, drawn);
-
-        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, pack);
-        GL33.glBindSampler(0, sampler);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, bound);
-        GL13.glActiveTexture(active);
-        GL20.glUseProgram(previousProgram);
-        GL30.glBindVertexArray(array);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, framebuffer);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-        GL11.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        for (int i = 0; i < toggles.length; i++) {
-            if (on[i]) {
-                GL11.glEnable(toggles[i]);
-            }
-        }
-        GL30.glDeleteFramebuffers(ours);
-        GL30.glDeleteRenderbuffers(target);
-        GL30.glDeleteVertexArrays(empty);
-        GL20.glDeleteProgram(program);
-        return drawn;
+        return ShaderBench.draw(VERTEX, fragment, width, rows, program -> {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlas);
+            GL20.glUniform1f(GL20.glGetUniformLocation(program, "Bottom"), (float) rows / height);
+            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+        });
     }
 }
