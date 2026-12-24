@@ -75,6 +75,18 @@ class Bc7DecoderTest {
         }
     }
 
+    /** Red and green vary by the same amount, one up and the other down. */
+    @Test
+    void oppositeColoursAreKeptApart() {
+        String[] rows = {"RRGG", "RGGG", "RRGG", "RGGG"};
+        ByteBuffer image = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (int i = 0; i < 16; i++) {
+            image.putInt(i * 4, rows[i / 4].charAt(i % 4) == 'R' ? 0xFF0000FF : 0xFF00FF00);
+        }
+        double psnr = psnr(image, Bc7Decoder.decode(SoftwareBc7Encoder.encode(image, 4, 4), 4, 4));
+        assertTrue(psnr > 45, psnr + " dB");
+    }
+
     private static void assertSameAsNative(ByteBuffer blocks, int width, int height) {
         ByteBuffer expected = JniCompressionBackend.decompressBc7(blocks, width, height);
         assertNotNull(expected);

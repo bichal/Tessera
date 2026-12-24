@@ -67,7 +67,9 @@ void fitLine(uint where, uint set, float alpha, out vec4 lo, out vec4 hi) {
         vec4 c = texelAt(i), d = (c - mean) * shareOf(c, alpha);
         cov += outerProduct(d, d);
     }
-    vec4 axis = vec4(cov[0][0], cov[1][1], cov[2][2], cov[3][3]) + vec4(0.0001, 0.0002, 0.0003, 0.0004 * alpha);
+    // From the row of the channel that varies most: the main axis is never at right angles to it.
+    vec4 axis = max(cov[0][0], cov[1][1]) > max(cov[2][2], cov[3][3]) ? (cov[0][0] > cov[1][1] ? cov[0] : cov[1])
+            : (cov[2][2] > cov[3][3] ? cov[2] : cov[3]);
     axis = cov * axis; axis /= max(length(axis), 1e-9);
     axis = cov * axis; axis /= max(length(axis), 1e-9);
     axis = cov * axis; axis /= max(length(axis), 1e-9);
@@ -139,7 +141,7 @@ float residual(float n, vec4 sum, vec4 squares, vec3 mixed) {
     vec4 variance = max(squares - sum * mean, 0.0);
     vec3 covary = mixed - vec3(sum.x * mean.y, sum.x * mean.z, sum.y * mean.z);
     mat3 cov = mat3(variance.x, covary.x, covary.y, covary.x, variance.y, covary.z, covary.y, covary.z, variance.z);
-    vec3 axis = variance.xyz + vec3(0.0001, 0.0002, 0.0003);
+    vec3 axis = variance.x > max(variance.y, variance.z) ? cov[0] : variance.y > variance.z ? cov[1] : cov[2]; // as above
     axis = cov * axis; axis /= max(max(abs(axis.x), abs(axis.y)), max(abs(axis.z), 1e-6));
     axis = cov * axis; axis /= max(max(abs(axis.x), abs(axis.y)), max(abs(axis.z), 1e-6));
     axis = cov * axis;

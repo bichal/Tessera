@@ -151,7 +151,8 @@ uvec2 encodeBc1(int effort, bool punch) {
         vec3 d = color[i] - mean;
         cov += outerProduct(d, d);
     }
-    vec3 axis = vec3(cov[0][0], cov[1][1], cov[2][2]) + vec3(0.0001, 0.0002, 0.0003);
+    // From the row of the channel that varies most: the main axis is never at right angles to it.
+    vec3 axis = cov[0][0] > max(cov[1][1], cov[2][2]) ? cov[0] : cov[1][1] > cov[2][2] ? cov[1] : cov[2];
     for (int k = 0; k < 8; k++) {
         axis = cov * axis;
         axis /= max(max(abs(axis.x), abs(axis.y)), max(abs(axis.z), 1e-6));

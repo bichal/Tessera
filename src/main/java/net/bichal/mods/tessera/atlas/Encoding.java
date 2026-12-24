@@ -17,7 +17,7 @@ public record Encoding(int quality, String encoder) {
     /** Bump when the compute shader's output changes. */
     private static final String COMPUTE = "g2";
     /** Bump when the output of the shaders of {@code everythingOnGpu} changes. */
-    private static final String ALL_ON_GPU = "p1";
+    private static final String ALL_ON_GPU = "p2";
 
     /** With which an atlas in this format is encoded now. */
     static Encoding current(Target target) {

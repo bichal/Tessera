@@ -89,7 +89,6 @@ public final class SoftwareBc7Encoder {
 
         // principalAxisEndpoints scratch
         private final float[] mean = new float[4], cov = new float[16], axis = new float[4], next = new float[4];
-        private final float[] lo = new float[4], hi = new float[4];
         private final int[] pal = new int[16 * 4];
 
         void encodeBlock() {
@@ -210,8 +209,6 @@ public final class SoftwareBc7Encoder {
         /** e0f/e1f: the extremes of the block's texels along the weighted principal axis. */
         private void principalAxisEndpoints(int first, int count) {
             Arrays.fill(cov, 0f);
-            Arrays.fill(lo, 255f);
-            Arrays.fill(hi, 0f);
             for (int c = 0; c < count; c++) {
                 float sum = 0, total = 0;
                 for (int i = 0; i < TEXELS; i++) {
@@ -223,7 +220,8 @@ public final class SoftwareBc7Encoder {
             }
             // Without alpha in the fit, hidden texels neither steer nor stretch the line.
             boolean colourOnly = first + count <= 3;
-            // Weighted covariance, then a few power iterations from the bounding-box diagonal.
+            // Weighted covariance, then a few power iterations from the row of the channel that
+            // varies most: the main axis is never at right angles to it.
             for (int i = 0; i < TEXELS; i++) {
                 float w = colourOnly ? colourWeight[i] : VISIBLE;
                 for (int c = 0; c < count; c++) {
@@ -231,18 +229,16 @@ public final class SoftwareBc7Encoder {
                     for (int d = c; d < count; d++) {
                         cov[c * 4 + d] += w * dc * (block[i * 4 + first + d] - mean[d]);
                     }
-                    if (w == VISIBLE) {
-                        lo[c] = Math.min(lo[c], block[i * 4 + first + c]);
-                        hi[c] = Math.max(hi[c], block[i * 4 + first + c]);
-                    }
                 }
             }
+            int widest = 0;
             for (int c = 0; c < count; c++) {
                 for (int d = 0; d < c; d++) {
                     cov[c * 4 + d] = cov[d * 4 + c];
                 }
-                axis[c] = hi[c] >= lo[c] ? hi[c] - lo[c] + 1 : 1;
+                widest = cov[c * 5] > cov[widest * 5] ? c : widest;
             }
+            System.arraycopy(cov, widest * 4, axis, 0, count);
             for (int iter = 0; iter < 4; iter++) {
                 float norm = 0;
                 for (int c = 0; c < count; c++) {
