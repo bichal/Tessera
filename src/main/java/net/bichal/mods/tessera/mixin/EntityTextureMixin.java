@@ -1,28 +1,42 @@
 package net.bichal.mods.tessera.mixin;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.EntityMipmaps;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.SimpleTexture;
-//? >=1.21.10 {
-/*import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Shadow;
-*///?}
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+//? <26.4 {
+import net.minecraft.client.renderer.texture.SimpleTexture;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+//?} else {
+/*import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import net.minecraft.client.renderer.texture.TextureProvider2d;
+import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.resources.Identifier;
+
+import java.util.function.Supplier;
+*///?}
+//? >=1.21.10 && <26.4 {
+/*import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
+*///?}
+//? <1.21.10 {
+import net.bichal.mods.tessera.compat.GlTextures;
+//?}
 
 /**
  * {@code entityMipmaps}: a texture the game makes of an image gets room for mip levels, and then the levels. Where the game
  * makes it in another way than expected, it stays without.
  */
+//? <26.4 {
 //? >=1.21.10 {
 /*@Mixin(net.minecraft.client.renderer.texture.ReloadableTexture.class)
 *///?} else if <1.21 {
@@ -62,7 +76,9 @@ public abstract class EntityTextureMixin {
         if (tessera$levels != null) {
             EntityMipmaps.close(tessera$levels); // the load before failed
         }
-        EntityMipmaps.forget((AbstractTexture) (Object) this);
+        //? <1.21.10 {
+        EntityMipmaps.forget(this);
+        //?}
         boolean simple = ((Object) this).getClass() == SimpleTexture.class;
         //? >=1.21.10 {
         /*String name = resourceId.toString();
@@ -110,8 +126,24 @@ public abstract class EntityTextureMixin {
     private void tessera$fillLevels(CallbackInfo ci) {
         NativeImage[] levels = tessera$levels;
         tessera$levels = null;
-        if (levels != null && !Health.guard(Module.ENTITIES, () -> EntityMipmaps.upload((AbstractTexture) (Object) this, levels))) {
+        if (levels != null && !Health.guard(Module.ENTITIES, () -> EntityMipmaps.upload(this, levels))) {
             EntityMipmaps.close(levels); // turned off meanwhile; closing them twice does nothing
         }
     }
 }
+//?} else {
+/*@Mixin(TextureProvider2d.class)
+public abstract class EntityTextureMixin {
+
+    @WrapOperation(method = "createTexture(Lnet/minecraft/client/renderer/texture/TextureContents;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/renderer/texture/TextureResources;",
+            require = 0, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/texture/TextureResources;from2dImage(Ljava/util/function/Supplier;Lcom/mojang/blaze3d/platform/NativeImage;Lcom/mojang/renderpearl/api/textures/GpuSampler;)Lnet/minecraft/client/renderer/texture/TextureResources;"))
+    private TextureResources tessera$load(Supplier<String> label, NativeImage image, GpuSampler sampler, Operation<TextureResources> original,
+                                          @Local(argsOnly = true) Identifier location) {
+        boolean simple = ((Object) this).getClass() == TextureProvider2d.class;
+        TextureResources loaded = simple ? Health.<TextureResources>guard(Module.ENTITIES,
+                () -> EntityMipmaps.load(location.toString(), label, image, sampler), null) : null;
+        return loaded != null ? loaded : original.call(label, image, sampler);
+    }
+}
+*///?}

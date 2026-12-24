@@ -2,7 +2,7 @@
 
 | Your setup | Tessera |
 |---|---|
-| **Minecraft** 1.20 to 1.21.11 and 26.1--26.3, NeoForge or Fabric (Fabric API); Forge on 1.20 and 1.20.1 |  Download the file made for your version |
+| **Minecraft** 1.20 to 1.21.11 and 26.1--26.4.1, NeoForge or Fabric (Fabric API); Forge on 1.20 and 1.20.1 |  Download the file made for your version |
 | **Windows**, **Linux** | Supported: BC1 / BC7 (PC graphics cards) or ASTC (ARM GPUs, if the driver has it) |
 | **macOS** (Apple Silicon, Intel) | Uses whichever of BC1, BC7 and ASTC the OpenGL driver offers; macOS's own OpenGL has no BC7 |
 | **Android launchers** (Pojav and similar) | Works with the pure-Java encoder: ASTC, where the OpenGL layer exposes it |
@@ -17,6 +17,7 @@
 | 1.21.5--1.21.10 | `tessera-<version>+1.21.10.jar` |
 | 1.21.11 | `tessera-<version>+1.21.11.jar` |
 | 26.1--26.3 | `tessera-<version>+26.1.jar` |
+| 26.4, 26.4.1 | `tessera-<version>+26.4.jar` |
 
 ## Celeris
 

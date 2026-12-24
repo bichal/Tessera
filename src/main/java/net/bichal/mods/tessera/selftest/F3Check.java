@@ -6,6 +6,11 @@ import net.bichal.mods.tessera.compat.ModCompat;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenProfile;
 *///?}
+//? if >=26.4 {
+/*import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.client.core.registries.ClientRegistries;
+import net.minecraft.resources.ResourceKey;
+*///?}
 //? if <1.21.11 {
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.minecraft.client.Minecraft;
@@ -40,7 +45,12 @@ final class F3Check {
     }
 
     private static boolean shown() throws ReflectiveOperationException {
-        //? if >=1.21.10 {
+        //? if >=26.4 {
+        /*var summary = ResourceKey.create(ClientRegistries.DEBUG_SCREEN_ENTRY, TesseraCompat.id("atlas_compression"));
+        return DebugScreenEntries.PROFILES.get(DebugScreenProfile.DEFAULT).containsKey(summary)
+                && BuiltInClientRegistries.DEBUG_SCREEN_ENTRY.containsKey(summary)
+                && BuiltInClientRegistries.DEBUG_SCREEN_ENTRY.containsKey(TesseraCompat.id("atlas_compression_breakdown"));
+        *///?} else if >=1.21.10 {
         /*try {
             return DebugScreenEntries.PROFILES.get(DebugScreenProfile.DEFAULT).containsKey(TesseraCompat.id("atlas_compression"))
                     && DebugScreenEntries.getEntry(TesseraCompat.id("atlas_compression")) != null

@@ -2,7 +2,7 @@
 
 <p align="center">
 <img src="https://img.shields.io/badge/Video_memory-up_to_--75%25-1f9d55?style=for-the-badge" alt="Up to 75% less video memory">
-<img src="https://img.shields.io/badge/Minecraft-1.20_--_26.3-3c8527?style=for-the-badge" alt="Minecraft 1.20 to 1.21.11 and 26.1 to 26.3">
+<img src="https://img.shields.io/badge/Minecraft-1.20_--_26.4-3c8527?style=for-the-badge" alt="Minecraft 1.20 to 1.21.11 and 26.1 to 26.4">
 <img src="https://img.shields.io/badge/NeoForge_and_Fabric-Client_only-e8710a?style=for-the-badge" alt="NeoForge and Fabric, client only">
 </p>
 <!-- publish:off -->
@@ -55,7 +55,7 @@ Block surfaces, texture filtering and mipmap streaming need OpenGL 4.2, so they 
 
 ## Requirements
 
-- **Minecraft** 1.20 to 1.21.11, or 26.1 to 26.3. Take the file made for your version.
+- **Minecraft** 1.20 to 1.21.11, or 26.1 to 26.4. Take the file made for your version.
 - **NeoForge, or Fabric** with Fabric API. Forge on 1.20 and 1.20.1.
 - **[Celeris](https://github.com/bichal/Celeris)**, a library, in the same `mods` folder. If it is missing or too old the game still starts, and Tessera offers to download it for you.
 - **Windows, Linux or macOS.** It also runs on Android launchers such as Pojav.
@@ -70,7 +70,7 @@ How much you save depends on your graphics card, because the blocks are most of 
 | Other Intel graphics | What has no animations, such as paintings: their OpenGL driver stalls when a compressed texture is updated | "Animation Frames in VRAM", the preset All GPU, or Vulkan on Minecraft 26.2 and later |
 | Macs, Android and ARM computers | The same as on NVIDIA, if the OpenGL driver has ASTC. If it does not, only paintings and the like, or nothing | There is no other way yet |
 
-That preset is very experimental. If the driver has none of the formats Tessera uses, the textures stay as they were. With Kerria installed, those with animations are left to it, the blocks among them.
+Both settings are experimental, the preset most of all. If the driver has none of the formats Tessera uses, the textures stay as they were. With Kerria installed, those with animations are left to it, the blocks among them.
 
 ## Learn more
 

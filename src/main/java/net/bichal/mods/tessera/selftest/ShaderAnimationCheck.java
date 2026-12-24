@@ -99,7 +99,7 @@ final class ShaderAnimationCheck {
         Map<TextureAtlasSprite, float[]> before = new IdentityHashMap<>();
         animated.forEach(sprite -> before.put(sprite, ShaderAnimations.shown(sprite)));
         for (int i = 0; i < TICKS; i++) {
-            atlas.tick();
+            atlas.cycleAnimationFrames();
         }
         for (Map.Entry<String, String> fragment : fragments().entrySet()) {
             ok &= checkDrawn(fragment.getKey(), fragment.getValue(), glId, width, bottom, height, layout, sprites, before, out);

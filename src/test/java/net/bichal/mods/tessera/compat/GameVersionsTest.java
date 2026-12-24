@@ -37,20 +37,20 @@ class GameVersionsTest {
 
     @Test
     void versionsNextToEachOtherAreOneRange() {
-        assertEquals("1.20–1.21.11, 26.1–26.3 (OpenGL)", GameVersions.OPENGL.worksOn());
-        assertEquals("26.2–26.3 (Vulkan)", GameVersions.OPENGL.doesNotWorkOn());
-        Feature holes = new Feature(Set.of("1.21.5", "1.21.8", "1.21.9", "1.21.11", "26.1", "26.3"), true);
-        assertEquals("1.20–1.21.4, 1.21.6–1.21.7, 1.21.10, 26.1.1–26.2", holes.worksOn());
-        assertEquals("1.21.5, 1.21.8–1.21.9, 1.21.11, 26.1, 26.3", holes.doesNotWorkOn());
+        assertEquals("1.20–1.21.11, 26.1–26.4.1 (OpenGL)", GameVersions.OPENGL.worksOn());
+        assertEquals("26.2–26.4.1 (Vulkan)", GameVersions.OPENGL.doesNotWorkOn());
+        Feature holes = new Feature(Set.of("1.21.5", "1.21.8", "1.21.9", "1.21.11", "26.1", "26.4.1"), true);
+        assertEquals("1.20–1.21.4, 1.21.6–1.21.7, 1.21.10, 26.1.1–26.4", holes.worksOn());
+        assertEquals("1.21.5, 1.21.8–1.21.9, 1.21.11, 26.1, 26.4.1", holes.doesNotWorkOn());
     }
 
     @Test
     void anUnknownVersionIsLikeTheOneBeforeIt() {
-        Feature notOnTheLast = new Feature(Set.of("26.3"), true);
+        Feature notOnTheLast = new Feature(Set.of("26.4.1"), true);
         assertTrue(notOnTheLast.worksOn("1.21.1"));
-        assertTrue(notOnTheLast.worksOn("26.2.1"));
-        assertFalse(notOnTheLast.worksOn("26.3"));
-        assertFalse(notOnTheLast.worksOn("26.3.1"));
+        assertTrue(notOnTheLast.worksOn("26.3.1"));
+        assertFalse(notOnTheLast.worksOn("26.4.1"));
+        assertFalse(notOnTheLast.worksOn("26.4.2"));
         assertTrue(GameVersions.compare("1.21.9", "1.21.10") < 0);
     }
 }

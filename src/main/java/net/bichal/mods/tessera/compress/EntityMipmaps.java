@@ -5,7 +5,14 @@ import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.config.Config;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+//? >=26.4 {
+/*import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import net.minecraft.client.renderer.texture.TextureResources;
+*///?}
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -17,6 +24,9 @@ import org.slf4j.LoggerFactory;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.WeakHashMap;
+//? >=26.4 {
+/*import java.util.function.Supplier;
+*///?}
 
 /**
  * {@code entityMipmaps}: the game gives the textures of mobs and armor no mip levels, so from afar they flicker. Here they
@@ -40,8 +50,8 @@ public final class EntityMipmaps {
     private static final int SMALLEST = 16;
 
     private static int made;
-    /** Which textures have them, and in which texture of OpenGL. */
-    private static final Map<AbstractTexture, Integer> OURS = new WeakHashMap<>();
+    /** Which textures have them ({@link GlTextures#gpuTexture}), and in which texture of OpenGL. */
+    private static final Map<Object, Integer> OURS = new WeakHashMap<>();
     private static long nanos;
     /** The game makes such textures in a way that is not known here: no use in making levels for them. */
     private static boolean noRoom;
@@ -121,17 +131,20 @@ public final class EntityMipmaps {
     }
 
     /** Whether a texture has levels of ours now, and no others. */
-    static boolean has(AbstractTexture texture, int glId) {
-        return OURS.getOrDefault(texture, 0) == glId;
+    static boolean has(Object texture, int glId) {
+        return OURS.getOrDefault(GlTextures.gpuTexture(texture), 0) == glId;
     }
 
-    /** The game is about to make the texture anew. */
-    public static void forget(AbstractTexture texture) {
-        OURS.remove(texture);
+    //? <1.21.10 {
+    /** The game is about to make the texture anew, which from 1.21.5 on is another object. */
+    public static void forget(Object texture) {
+        OURS.remove(GlTextures.gpuTexture(texture));
     }
+    //?}
 
+    //? <26.4 {
     /** The game has made the texture, with room for the levels. Closes them. */
-    public static void upload(AbstractTexture texture, NativeImage[] levels) {
+    public static void upload(Object texture, NativeImage[] levels) {
         try {
             int glId = GlTextures.glId(texture);
             int count = levels.length - 1;
@@ -150,11 +163,37 @@ public final class EntityMipmaps {
             }
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, count);
             made++;
-            OURS.put(texture, glId);
+            OURS.put(GlTextures.gpuTexture(texture), glId);
         } finally {
             close(levels);
         }
     }
+    //?} else {
+    /*/^*
+     * The texture the game is about to make of {@code image}, which it has read from a resource pack, with levels; or null for
+     * it to make its own.
+     ^/
+    public static TextureResources load(String location, Supplier<String> label, NativeImage image, GpuSampler sampler) {
+        NativeImage[] levels = make(location, image);
+        if (levels == null) {
+            return null;
+        }
+        try {
+            GpuDevice device = RenderSystem.getDevice();
+            GpuTexture texture = device.createTexture(label, GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, GpuFormat.RGBA8_UNORM,
+                    image.getWidth(), image.getHeight(), 1, levels.length);
+            TextureResources loaded = new TextureResources(texture, device.createTextureView(texture), sampler);
+            for (int level = 0; level < levels.length; level++) {
+                (level == 0 ? image : levels[level]).writeToGpuTexture(device.createCommandEncoder(), texture, level, 0, 0, 0);
+            }
+            made++;
+            OURS.put(GlTextures.gpuTexture(loaded), GlTextures.glId(loaded));
+            return loaded;
+        } finally {
+            close(levels);
+        }
+    }
+    *///?}
 
     public static void close(NativeImage[] levels) {
         for (NativeImage level : levels) {

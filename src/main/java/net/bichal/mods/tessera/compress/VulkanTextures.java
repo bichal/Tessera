@@ -5,8 +5,14 @@ package net.bichal.mods.tessera.compress;
 import net.bichal.mods.tessera.atlas.CompressedLevel;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+//? >=26.4 {
+/^import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+^///?}
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -160,8 +166,8 @@ public final class VulkanTextures {
         Object texture = null, view = null;
         try {
             // Everything that may not be there in some version comes before the first change.
-            Field textures = field(AbstractTexture.class, "texture"), views = field(AbstractTexture.class, "textureView"),
-                    mipViews = field(TextureAtlas.class, "mipViews");
+            Held held = Held.by(atlas);
+            Field mipViews = field(TextureAtlas.class, "mipViews");
             Object device = Vulkan.backend();
             Method createTexture = createTexture(device), createView = method(device, "createTextureView", 3);
             Object rgba = Arrays.stream(createTexture.getParameterTypes()[2].getEnumConstants())
@@ -178,12 +184,11 @@ public final class VulkanTextures {
                 write(texture, level.level(), 0, 0, level.width(), level.height(), level.compressedBlocks());
             }
             List<Object> before = new ArrayList<>(Arrays.asList((Object[]) mipViews.get(atlas)));
-            before.add(views.get(atlas));
-            before.add(textures.get(atlas)); // closed once the frames that use it are drawn
+            before.add(held.view());
+            before.add(held.texture()); // closed once the frames that use it are drawn
             // The game draws the frames of animations through these: never into a compressed atlas.
             mipViews.set(atlas, Array.newInstance(mipViews.getType().getComponentType(), 0));
-            views.set(atlas, view);
-            textures.set(atlas, texture);
+            held.replace(texture, view);
             before.forEach(VulkanTextures::close);
             TEXTURES.values().removeIf(VulkanTextures::isClosed);
             TEXTURES.put(--lastHandle, texture);
@@ -193,6 +198,63 @@ public final class VulkanTextures {
             close(view);
             close(texture);
             return 0;
+        }
+    }
+
+    /^* The image and the view of it that an atlas has. ^/
+    private interface Held {
+
+        Object texture();
+
+        Object view();
+
+        void replace(Object texture, Object view) throws ReflectiveOperationException;
+
+        static Held by(TextureAtlas atlas) throws ReflectiveOperationException {
+            //? >=26.4 {
+            /^Field field = field(TextureAtlas.class, "texture");
+            TextureResources held = atlas.getTexture();
+            return new Held() {
+                @Override
+                public Object texture() {
+                    return held.texture();
+                }
+
+                @Override
+                public Object view() {
+                    return held.textureView();
+                }
+
+                @Override
+                public void replace(Object texture, Object view) throws ReflectiveOperationException {
+                    TextureResources resources = new TextureResources((GpuTexture) texture, (GpuTextureView) view, held.sampler(), held.dumpModifier());
+                    field.set(atlas, resources);
+                    // The atlas tells the game's list of textures what it has, too.
+                    Minecraft.getInstance().getTextureManager().registerProvider(atlas.location(), new ExternalTextureProvider(resources));
+                }
+            };
+            ^///?} else {
+            Class<?> type = net.minecraft.client.renderer.texture.AbstractTexture.class;
+            Field textureField = field(type, "texture"), viewField = field(type, "textureView");
+            Object heldTexture = textureField.get(atlas), heldView = viewField.get(atlas);
+            return new Held() {
+                @Override
+                public Object texture() {
+                    return heldTexture;
+                }
+
+                @Override
+                public Object view() {
+                    return heldView;
+                }
+
+                @Override
+                public void replace(Object texture, Object view) throws ReflectiveOperationException {
+                    viewField.set(atlas, view);
+                    textureField.set(atlas, texture);
+                }
+            };
+            //?}
         }
     }
 

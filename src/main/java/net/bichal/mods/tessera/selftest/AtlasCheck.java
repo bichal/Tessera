@@ -355,7 +355,7 @@ final class AtlasCheck {
     private boolean checkAnimations(String name, TextureAtlas atlas, int glId, int width, int height,
                                     ByteBuffer before, List<TextureAtlasSprite> animated) {
         for (int i = 0; i < ANIMATION_TICKS; i++) {
-            atlas.tick();
+            atlas.cycleAnimationFrames();
         }
         GlTextures.bindTexture(glId);
         ByteBuffer after = Pixels.read(0, width, height);

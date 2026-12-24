@@ -2,8 +2,6 @@ package net.bichal.mods.tessera.compat;
 
 import net.bichal.mods.tessera.Tessera;
 import net.bichal.mods.tessera.mixin.TextureManagerAccessor;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL15;
@@ -17,10 +15,20 @@ import java.util.Map;
 //? <1.21.10 {
 import com.mojang.blaze3d.systems.RenderSystem;
 //?}
+//? <26.4 {
+import net.minecraft.client.renderer.texture.AbstractTexture;
+//?} else {
+/*import net.bichal.mods.tessera.mixin.TextureEntryAccessor;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureResources;
+*///?}
 
 /**
  * The game's textures as OpenGL sees them, on every version: by id up to 1.21.4, {@code GpuTexture}s after. From 1.21.11 on
  * an atlas is a render target, and its animation frames are drawn into it by GPU passes.
+ *
+ * <p>A texture is passed around here as an {@code Object}: the game's {@code AbstractTexture} up to 26.3. From 26.4 on there is
+ * none, and it is an atlas, what {@link #loadedTextures} has for a location, or the {@code TextureResources} of either.
  */
 public final class GlTextures {
 
@@ -101,16 +109,20 @@ public final class GlTextures {
     *///?}
 
     /**
-     * The game's object for a texture's storage (1.21.5+), the one its OpenGL code sees; null before.
+     * The game's object for a texture's storage, the one its OpenGL code sees: another one each time the texture is loaded.
+     * The texture itself up to 1.21.4, which has none.
      *
      * <p>Through reflection: these types moved from com.mojang.blaze3d to com.mojang.renderpearl in 26.3 (the 26.1 build
      * also runs there), and NeoForge's validation layer (dev runs) wraps them: getRealTexture() is the one underneath. Its
      * glId() kept its name. On Fabric the names are intermediary ones.
      */
-    public static Object gpuTexture(AbstractTexture texture) {
+    public static Object gpuTexture(Object texture) {
         //? >=1.21.10 {
         /*try {
+            //? <26.4 {
             Object gpu = method(AbstractTexture.class, "getTexture", "method_68004").invoke(texture);
+            //?} else
+            /^Object gpu = resources(texture).texture();^/
             for (int depth = 0; depth < 4; depth++) {
                 if (method(gpu.getClass(), "glId", "method_68427") != null) {
                     return gpu;
@@ -122,11 +134,18 @@ public final class GlTextures {
             throw new IllegalStateException("Tessera: no OpenGL texture for " + texture, e);
         }
         *///?} else
-        return null;
+        return texture;
     }
 
+    //? >=26.4 {
+    /*private static TextureResources resources(Object texture) {
+        return (TextureResources) (texture instanceof TextureAtlas atlas ? atlas.getTexture()
+                : texture instanceof TextureEntryAccessor entry ? entry.tessera$current() : texture);
+    }
+    *///?}
+
     /** OpenGL name of a texture. */
-    public static int glId(AbstractTexture texture) {
+    public static int glId(Object texture) {
         //? >=1.21.10 {
         /*Object gpu = gpuTexture(texture);
         try {
@@ -135,15 +154,15 @@ public final class GlTextures {
             throw new IllegalStateException("Tessera: no GL id for " + texture, e);
         }
         *///?} else
-        return texture.getId();
+        return ((AbstractTexture) texture).getId();
     }
 
     /** Binds a texture to GL_TEXTURE_2D through the game's state cache. */
     public static void bindTexture(int glId) {
         //? >=1.21.10 {
-        /*if (BIND_TEXTURE != null) {
+        /*if (Binding.HANDLE != null) {
             try {
-                BIND_TEXTURE.invokeExact(glId);
+                Binding.HANDLE.invokeExact(glId);
                 return;
             } catch (Throwable t) {
                 throw new IllegalStateException("Tessera: binding a texture failed", t);
@@ -155,24 +174,39 @@ public final class GlTextures {
     }
 
     //? >=1.21.10 {
-    /*// GlStateManager._bindTexture(int): com.mojang.blaze3d.opengl up to 26.2, com.mojang.renderpearl.backend.opengl after.
-    private static final java.lang.invoke.MethodHandle BIND_TEXTURE = bindTextureHandle();
+    /*/^* GlStateManager._bindTexture(int): com.mojang.blaze3d.opengl up to 26.2, com.mojang.renderpearl.backend.opengl after. ^/
+    private static final class Binding {
 
-    private static java.lang.invoke.MethodHandle bindTextureHandle() {
-        try {
-            String later = "com.mojang.renderpearl.backend.opengl.GlStateManager";
-            Class<?> state = Class.forName(TesseraCompat.hasClass(later) ? later : "com.mojang.blaze3d.opengl.GlStateManager");
-            return java.lang.invoke.MethodHandles.publicLookup().findStatic(state, "_bindTexture",
-                    java.lang.invoke.MethodType.methodType(void.class, int.class));
-        } catch (ReflectiveOperationException e) {
-            return null;
+        static final java.lang.invoke.MethodHandle HANDLE = find();
+
+        private static java.lang.invoke.MethodHandle find() {
+            java.lang.invoke.MethodHandles.Lookup lookup = java.lang.invoke.MethodHandles.publicLookup();
+            java.lang.invoke.MethodType type = java.lang.invoke.MethodType.methodType(void.class, int.class);
+            try {
+                //? >=26.4 {
+                /^Object device = GameDevice.behind("GlDevice");
+                Object state = method(device.getClass(), "stateManager").invoke(device);
+                Method bind = state.getClass().getMethod("_bindTexture", int.class);
+                bind.setAccessible(true);
+                return lookup.unreflect(bind).bindTo(state).asType(type);
+                ^///?} else {
+                String later = "com.mojang.renderpearl.backend.opengl.GlStateManager";
+                return lookup.findStatic(Class.forName(TesseraCompat.hasClass(later) ? later : "com.mojang.blaze3d.opengl.GlStateManager"),
+                        "_bindTexture", type);
+                //?}
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return null;
+            }
         }
     }
 
+    /^* The first of them there is, or null. From 26.4 on the classes of the game's OpenGL code are not public, though their methods are. ^/
     private static Method method(Class<?> type, String... names) {
         for (String name : names) {
             try {
-                return type.getMethod(name);
+                Method method = type.getMethod(name);
+                method.setAccessible(true);
+                return method;
             } catch (NoSuchMethodException ignored) {
                 // the next name
             }
@@ -197,8 +231,8 @@ public final class GlTextures {
         GL11.glPixelStorei(GL12.GL_UNPACK_SKIP_IMAGES, 0);
     }
 
-    /** Every texture the game has loaded, by location. */
-    public static Map<?, AbstractTexture> loadedTextures(net.minecraft.client.renderer.texture.TextureManager manager) {
+    /** Every texture the game has loaded, by location; from 26.4 on, also those it only knows how to load. */
+    public static Map<?, ?> loadedTextures(net.minecraft.client.renderer.texture.TextureManager manager) {
         return ((TextureManagerAccessor) manager).tessera$byPath();
     }
 }

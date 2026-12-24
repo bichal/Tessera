@@ -211,9 +211,10 @@ public final class ModesRun implements TesseraSelfTest.Run {
 
     /** What the block atlas takes on the GPU, with its mip levels; 0 with Vulkan, which cannot be asked. */
     private static long blockAtlasBytes() {
-        if (Vulkan.active() || !(Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS) instanceof TextureAtlas atlas)) {
+        if (Vulkan.active()) {
             return 0;
         }
+        Object atlas = GlTextures.loadedTextures(Minecraft.getInstance().getTextureManager()).get(TextureAtlas.LOCATION_BLOCKS);
         GlTextures.bindTexture(GlTextures.glId(atlas));
         long bytes = 0;
         for (int level = 0, levels = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL); level <= levels; level++) {

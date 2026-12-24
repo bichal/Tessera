@@ -21,22 +21,22 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.section.tessera.client.toml.title", "Configuración de Cliente de Tessera");
 
         // Categorías (Título, Tooltip y Botones de submenú)
-        addConfigCategory("compression", "Compresión", "Qué texturas se comprimen y con cuánta calidad.", "Ajustes de Compresión");
-        addConfigCategory("memory", "Memoria", "Memoria que el juego retiene sin usarla.", "Ajustes de Memoria");
-        addConfigCategory("animations", "Animaciones", "Cómo se mueven las texturas animadas una vez comprimidas y la memoria que cuesta.", "Ajustes de Animaciones");
-        addConfigCategory("mipmaps", "Mipmaps", "Las versiones pequeñas de las texturas que se dibujan de lejos.", "Ajustes de Mipmaps");
-        addConfigCategory("filtering", "Filtrado de Texturas", "Cómo leen los shaders las texturas de los bloques, y las de las criaturas con sus mipmaps.", "Ajustes de Filtrado de Texturas");
+        addCategory("compression", "Compresión", "Qué texturas se comprimen y con cuánta calidad.", "Ajustes de Compresión");
+        addCategory("memory", "Memoria", "Memoria que el juego retiene sin usarla.", "Ajustes de Memoria");
+        addCategory("animations", "Animaciones", "Cómo se mueven las texturas animadas una vez comprimidas y la memoria que cuesta.", "Ajustes de Animaciones");
+        addCategory("mipmaps", "Mipmaps", "Las versiones pequeñas de las texturas que se dibujan de lejos.", "Ajustes de Mipmaps");
+        addCategory("filtering", "Filtrado de Texturas", "Cómo leen los shaders las texturas de los bloques, y las de las criaturas con sus mipmaps.", "Ajustes de Filtrado de Texturas");
         add("tessera.configuration.quality", "Mipmaps");
         add("tessera.configuration.quality.tooltip", "Las versiones más pequeñas de las texturas que se dibujan de lejos.");
         add("tessera.configuration.cacheAndDebug", "Caché y F3");
         add("tessera.configuration.cacheAndDebug.tooltip", "Dónde se guardan en disco las texturas comprimidas y qué muestra la pantalla F3.");
-        addConfigCategory("surfaces", "Superficie de los Bloques", "Profundidad, variedad y bordes suaves para las texturas de los bloques.", "Ajustes de Superficie de los Bloques");
-        addConfigCategory("world", "Dibujo del Mundo", "Cómo se dibujan las secciones del mundo.", "Ajustes del Dibujo del Mundo");
-        addConfigCategory("vramBudget", "Límite de VRAM", "Cuánta VRAM puede usar Tessera para los atlas comprimidos y el banco de frames de animación.", "Ajustes de Límite de VRAM");
+        addCategory("surfaces", "Superficie de los Bloques", "Profundidad, variedad y bordes suaves para las texturas de los bloques.", "Ajustes de Superficie de los Bloques");
+        addCategory("world", "Dibujo del Mundo", "Cómo se dibujan las secciones del mundo.", "Ajustes del Dibujo del Mundo");
+        addCategory("vramBudget", "Límite de VRAM", "Cuánta VRAM puede usar Tessera para los atlas comprimidos y el banco de frames de animación.", "Ajustes de Límite de VRAM");
         add("tessera.configuration.gpu", "Rendimiento y VRAM");
         add("tessera.configuration.gpu.tooltip", "Cómo se dibuja el mundo, codificación en la GPU y cuánta memoria suya puede usar Tessera.");
-        addConfigCategory("cache", "Caché", "Ajustes de la ubicación del almacenamiento en disco.", "Ajustes de Caché");
-        addConfigCategory("debug", "Depuración", "Ajustes de visualización e información avanzada en la pantalla F3.", "Ajustes de Depuración");
+        addCategory("cache", "Caché", "Ajustes de la ubicación del almacenamiento en disco.", "Ajustes de Caché");
+        addCategory("debug", "Depuración", "Ajustes de visualización e información avanzada en la pantalla F3.", "Ajustes de Depuración");
 
         // Opciones de Compresión
         addConfigOption("compressionQuality", "Calidad de Compresión",

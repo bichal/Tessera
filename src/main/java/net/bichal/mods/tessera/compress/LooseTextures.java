@@ -12,8 +12,10 @@ import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+//? <26.4 {
 import net.minecraft.client.renderer.texture.SimpleTexture;
+//?} else
+/*import net.bichal.mods.tessera.mixin.TextureEntryAccessor;*/
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
@@ -78,7 +80,7 @@ public final class LooseTextures {
         }
     }
 
-    private static final Map<AbstractTexture, Seen> SEEN = new IdentityHashMap<>();
+    private static final Map<Object, Seen> SEEN = new IdentityHashMap<>();
     private static final ArrayDeque<Candidate> QUEUE = new ArrayDeque<>();
     private static final List<LooseReadback> JOBS = new ArrayList<>();
     /** Textures the GPU has been given (everythingOnGpu). */
@@ -95,7 +97,7 @@ public final class LooseTextures {
     }
 
     /** @param key what the game knows the texture by */
-    record Candidate(Object key, AbstractTexture texture, Seen seen) {
+    record Candidate(Object key, Object texture, Seen seen) {
 
         /** Its GL name, or 0 once the game has released it or loaded another in its place. */
         int glId() {
@@ -198,9 +200,9 @@ public final class LooseTextures {
 
     /** Looks for textures loaded since the last time, and queues those that have been around long enough. */
     private static void sweep() {
-        for (Map.Entry<?, AbstractTexture> entry
+        for (Map.Entry<?, ?> entry
                 : GlTextures.loadedTextures(Minecraft.getInstance().getTextureManager()).entrySet()) {
-            AbstractTexture texture = entry.getValue();
+            Object texture = entry.getValue();
             if (texture == null || !isStatic(texture)) {
                 continue;
             }
@@ -225,7 +227,7 @@ public final class LooseTextures {
     }
 
     /** 0 while the game has not loaded it (or it is not an OpenGL texture). */
-    private static int glIdOf(AbstractTexture texture) {
+    private static int glIdOf(Object texture) {
         try {
             return Math.max(0, GlTextures.glId(texture));
         } catch (RuntimeException e) {
@@ -235,13 +237,18 @@ public final class LooseTextures {
 
     // ---- which textures ----
 
-    /** The game's classes for one image of a resource pack, uploaded once. Not their subclasses: mods' own. */
+    /** The game's classes for one image of a resource pack, uploaded once. Not their subclasses: mods' own. From 26.4 on, those that load it. */
     private static final List<Class<?>> STATIC_CLASSES = Stream.<Supplier<Class<?>>>of(
+            //? >=26.4 {
+            /*() -> net.minecraft.client.renderer.texture.TextureProvider2d.class,
+            () -> net.minecraft.client.renderer.texture.CubemapTextureProvider.class
+            *///?} else {
             () -> SimpleTexture.class,
             //? <1.21.10 {
             () -> net.minecraft.client.renderer.texture.PreloadedTexture.class // up to 1.21.3
             //?} else
             /*() -> net.minecraft.client.renderer.texture.CubeMapTexture.class // from 1.21.6*/
+            //?}
     ).<Class<?>>mapMulti((type, out) -> {
         try {
             out.accept(type.get());
@@ -250,14 +257,22 @@ public final class LooseTextures {
         }
     }).toList();
 
-    static boolean isStatic(AbstractTexture texture) {
-        return STATIC_CLASSES.contains(texture.getClass());
+    /** @param texture one of {@link GlTextures#loadedTextures} */
+    public static boolean isStatic(Object texture) {
+        return STATIC_CLASSES.contains(kind(texture));
+    }
+
+    private static Class<?> kind(Object texture) {
+        //? >=26.4 {
+        /*return ((TextureEntryAccessor) texture).tessera$provider().getClass();
+        *///?} else
+        return texture.getClass();
     }
 
     /** The panorama from 1.21.6 on: its six sides in one texture. */
-    private static boolean isCubeMap(AbstractTexture texture) {
+    private static boolean isCubeMap(Object texture) {
         //? >=1.21.10 {
-        /*return texture.getClass() != SimpleTexture.class; // the other static class
+        /*return kind(texture) != STATIC_CLASSES.get(0); // the other static class
         *///?} else
         return false;
     }

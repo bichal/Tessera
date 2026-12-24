@@ -21,22 +21,22 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.section.tessera.client.toml.title", "Tessera Client Configuration");
 
         // Categories (Title, Tooltip and Submenu buttons)
-        addConfigCategory("compression", "Compression", "Which textures are compressed, and how well.", "Compression Settings");
-        addConfigCategory("memory", "Memory", "Memory the game holds without using it.", "Memory Settings");
-        addConfigCategory("animations", "Animations", "How animated textures move once they are compressed, and the memory it takes.", "Animation Settings");
-        addConfigCategory("mipmaps", "Mipmaps", "The smaller versions of textures that are drawn from afar.", "Mipmap Settings");
-        addConfigCategory("filtering", "Texture Filtering", "How the shaders read the textures of blocks, and of mobs with their mipmaps.", "Texture Filtering Settings");
+        addCategory("compression", "Compression", "Which textures are compressed, and how well.", "Compression Settings");
+        addCategory("memory", "Memory", "Memory the game holds without using it.", "Memory Settings");
+        addCategory("animations", "Animations", "How animated textures move once they are compressed, and the memory it takes.", "Animation Settings");
+        addCategory("mipmaps", "Mipmaps", "The smaller versions of textures that are drawn from afar.", "Mipmap Settings");
+        addCategory("filtering", "Texture Filtering", "How the shaders read the textures of blocks, and of mobs with their mipmaps.", "Texture Filtering Settings");
         add("tessera.configuration.quality", "Mipmaps");
         add("tessera.configuration.quality.tooltip", "The smaller versions of textures that are drawn from afar.");
         add("tessera.configuration.cacheAndDebug", "Cache and F3");
         add("tessera.configuration.cacheAndDebug.tooltip", "Where compressed textures are kept on disk, and what the F3 screen shows.");
-        addConfigCategory("surfaces", "Block Surfaces", "Depth, variety and soft borders for the textures of blocks.", "Block Surface Settings");
-        addConfigCategory("world", "World Drawing", "How the sections of the world are drawn.", "World Drawing Settings");
-        addConfigCategory("vramBudget", "VRAM Budget", "How much VRAM Tessera may use for compressed atlases and the animation frame bank.", "VRAM Budget Settings");
+        addCategory("surfaces", "Block Surfaces", "Depth, variety and soft borders for the textures of blocks.", "Block Surface Settings");
+        addCategory("world", "World Drawing", "How the sections of the world are drawn.", "World Drawing Settings");
+        addCategory("vramBudget", "VRAM Budget", "How much VRAM Tessera may use for compressed atlases and the animation frame bank.", "VRAM Budget Settings");
         add("tessera.configuration.gpu", "Performance and VRAM");
         add("tessera.configuration.gpu.tooltip", "How the world is drawn, encoding on the GPU, and how much of its memory Tessera may use.");
-        addConfigCategory("cache", "Cache", "Configure disk cache location for compiled BC7 texture blocks.", "Cache Settings");
-        addConfigCategory("debug", "Debug", "Configure debug overlay display and extended information on the F3 screen.", "Debug Settings");
+        addCategory("cache", "Cache", "Configure disk cache location for compiled BC7 texture blocks.", "Cache Settings");
+        addCategory("debug", "Debug", "Configure debug overlay display and extended information on the F3 screen.", "Debug Settings");
 
         // Compression Options
         addConfigOption("compressionQuality", "Compression Quality Preset",

@@ -26,7 +26,12 @@ public final class DataGenerators {
         eventBus.addListener(DataGenerators::gatherData);
     }
 
-    //? >=1.21.10 {
+    //? >=26.4 {
+    /*private static void gatherData(GatherDataEvent.Client event) {
+        event.addProvider(EnUsLanguageProvider::new);
+        event.addProvider(EsEsLanguageProvider::new);
+    }
+    *///?} else if >=1.21.10 {
     /*private static void gatherData(GatherDataEvent.Client event) {
         event.createProvider(EnUsLanguageProvider::new);
         event.createProvider(EsEsLanguageProvider::new);

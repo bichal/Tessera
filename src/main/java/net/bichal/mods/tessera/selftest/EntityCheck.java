@@ -3,10 +3,10 @@ package net.bichal.mods.tessera.selftest;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.EntityMipmaps;
+import net.bichal.mods.tessera.compress.LooseTextures;
 import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.selftest.ShaderBench.Rectangle;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.SimpleTexture;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
@@ -33,11 +33,10 @@ final class EntityCheck {
         List<Integer> names = new ArrayList<>();
         int without = 0, compressed = 0, unmarked = 0;
         for (Map.Entry<?, ?> entry : GlTextures.loadedTextures(Minecraft.getInstance().getTextureManager()).entrySet()) {
-            if (!String.valueOf(entry.getKey()).contains("textures/entity/") || !(entry.getValue() instanceof SimpleTexture texture)
-                    || texture.getClass() != SimpleTexture.class) {
+            if (!String.valueOf(entry.getKey()).contains("textures/entity/") || !LooseTextures.isStatic(entry.getValue())) {
                 continue;
             }
-            int glId = GlTextures.glId(texture);
+            int glId = GlTextures.glId(entry.getValue());
             GlTextures.bindTexture(glId);
             int width = Pixels.parameter(0, GL11.GL_TEXTURE_WIDTH), last = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL);
             if (width < 64 || width > LARGEST || Pixels.parameter(0, GL11.GL_TEXTURE_HEIGHT) > LARGEST) {
