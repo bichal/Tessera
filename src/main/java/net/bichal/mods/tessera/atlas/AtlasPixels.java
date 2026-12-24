@@ -1,0 +1,186 @@
+package net.bichal.mods.tessera.atlas;
+
+import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compress.ShaderAnimations;
+import net.bichal.mods.tessera.compress.backend.AtlasKernel;
+import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.util.ParallelWork;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.IntBuffer;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * An atlas put together from its sprites: its RGBA8 texels at the start of {@code pixels}, which may have room for the
+ * mip chain after them. No OpenGL; any thread, while the sprites' images are open.
+ *
+ * @param levels  how many mip levels are in place, the game's own as it made them for each sprite; 1 for the base alone
+ * @param address where {@code pixels} was allocated outside the JVM, to be freed by {@link #close}; 0
+ *                when the garbage collector owns it
+ */
+public record AtlasPixels(ByteBuffer pixels, int levels, long address) implements AutoCloseable {
+
+    /** At most this many sprites per parallel chunk when copying or digesting an atlas's sprites... */
+    private static final int SPRITES_PER_CHUNK = 16;
+    /** ...and a chunk closes once it holds this many texels, so atlases of a few large sprites split too. */
+    private static final int TEXELS_PER_CHUNK = 128 * 128;
+
+    /** The mip chain down to {@code maxLevel}: what is in place, or else made from the base. */
+    List<MipChainBuilder.MipLevel> chain(int width, int height, int maxLevel) {
+        return levels > 1 && levels == maxLevel + 1 ? MipChainBuilder.levelsOf(pixels, width, height, levels)
+                : MipChainBuilder.build(pixels, width, height, maxLevel);
+    }
+
+    /**
+     * Frees the texels now rather than at some later garbage collection (they take a third more than the
+     * uncompressed atlas). Nothing may read them, or a slice of them, afterwards.
+     */
+    @Override
+    public void close() {
+        MemoryUtil.nmemFree(address);
+    }
+
+    /**
+     * Chunk boundaries over {@code sprites}: chunk {@code g} covers {@code [b[g], b[g + 1])}, closing at
+     * {@link #SPRITES_PER_CHUNK} sprites or {@link #TEXELS_PER_CHUNK} texels, whichever comes first.
+     */
+    static int[] spriteChunks(TextureAtlasSprite[] sprites) {
+        int[] bounds = new int[sprites.length + 1];
+        int chunks = 0;
+        int count = 0;
+        long texels = 0;
+        for (int i = 0; i < sprites.length; i++) {
+            if (count == 0) {
+                bounds[chunks++] = i;
+            }
+            count++;
+            texels += (long) sprites[i].contents().width() * sprites[i].contents().height();
+            if (count >= SPRITES_PER_CHUNK || texels >= TEXELS_PER_CHUNK) {
+                count = 0;
+                texels = 0;
+            }
+        }
+        bounds[chunks] = sprites.length;
+        return Arrays.copyOf(bounds, chunks + 1);
+    }
+
+    /**
+     * Assembles one contiguous RGBA8 buffer for an entire atlas from its
+     * stitched sprites' pixel data, placed at each sprite's atlas position
+     * ({@code TextureAtlasSprite.getX()/getY()}): in the native bridge, in memory of its own with room for
+     * the mip chain, or in Java without it.
+     *
+     * @param regions     every sprite placed in this atlas by its own stitch pass
+     * @param atlasWidth  the atlas's own packed width (from {@code Preparations.width()})
+     * @param atlasHeight the atlas's own packed height (from {@code Preparations.height()})
+     * @param mipLevel    the deepest mip level the caller will build
+     * @param frames      the animations' frames to put in as well (only the native bridge can), or null
+     * @return the assembled atlas, to be closed once compressed; null when {@code frames} could not be put in
+     */
+    public static AtlasPixels assemble(Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight, int mipLevel,
+                                       ShaderAnimations.Layout frames) {
+        TextureAtlasSprite[] sprites = regions.toArray(new TextureAtlasSprite[0]);
+        AtlasPixels atlas = assembleNative(sprites, atlasWidth, atlasHeight, mipLevel, frames);
+        if (atlas == null && frames == null) {
+            atlas = new AtlasPixels(ByteBuffer.wrap(assembleInJava(sprites, atlasWidth, atlasHeight)), 1, 0L);
+        }
+        return atlas;
+    }
+
+    /** {@code null} without the native bridge, when it cannot read a sprite, or when there is no memory. */
+    private static AtlasPixels assembleNative(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight, int mipLevel,
+                                                 ShaderAnimations.Layout frames) {
+        long bytes = MipChainBuilder.chainBytes(atlasWidth, atlasHeight, mipLevel);
+        AtlasKernel.Sprites source = bytes > Integer.MAX_VALUE ? null : TesseraCompat.nativeSprites(sprites, frames);
+        if (source == null) {
+            return null;
+        }
+        AtlasPixels atlas;
+        if (Config.get(Config.GPU_COMPRESSION)) {
+            // The GPU path may still be reading an image after giving up on it (a timeout).
+            atlas = new AtlasPixels(ByteBuffer.allocateDirect((int) bytes), 1, 0L);
+        } else {
+            long address = MemoryUtil.nmemCalloc(1, bytes);
+            if (address == MemoryUtil.NULL) {
+                return null;
+            }
+            atlas = new AtlasPixels(MemoryUtil.memByteBuffer(address, (int) bytes), 1, address);
+        }
+        if (!AtlasKernel.assemble(source, atlas.pixels(), atlasWidth, atlasHeight)) {
+            atlas.close();
+            return null;
+        }
+        return assembleLevels(sprites, frames, atlas.pixels(), atlasWidth, atlasHeight, mipLevel)
+                ? new AtlasPixels(atlas.pixels(), mipLevel + 1, atlas.address()) : atlas;
+    }
+
+    /**
+     * Puts the game's own mip levels after the base. It does not just average texels: it keeps cutout textures, such
+     * as leaves, from thinning out with distance, and from 1.21.11 on a pack can choose how for each texture.
+     */
+    private static boolean assembleLevels(TextureAtlasSprite[] sprites, ShaderAnimations.Layout frames, ByteBuffer chain,
+                                          int width, int height, int mipLevel) {
+        int offset = 0;
+        for (int level = 1; level <= mipLevel; level++) {
+            if (width >> level < 1 || height >> level < 1) {
+                return false;
+            }
+            offset += (width >> level - 1) * (height >> level - 1) * 4;
+            int bytes = (width >> level) * (height >> level) * 4;
+            AtlasKernel.Sprites source = TesseraCompat.nativeSprites(sprites, frames, level);
+            if (source == null || !AtlasKernel.assemble(source, chain.slice(offset, bytes), width >> level, height >> level)) {
+                return false; // the box filter writes over whatever is there
+            }
+        }
+        return mipLevel > 0;
+    }
+
+    private static byte[] assembleInJava(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight) {
+        // Each sprite writes its own rectangle of the atlas, so groups of sprites are copied in
+        // parallel. A rectangle that does not fit is left out.
+        byte[] atlas = new byte[atlasWidth * atlasHeight * 4];
+        int[] chunks = spriteChunks(sprites);
+        ParallelWork.forEach(chunks.length - 1, group -> {
+            int[] row = new int[0];
+            // Rows go in with one bulk copy each: no per-texel stores, which are slow before the JIT compiles them.
+            IntBuffer atlasInts = ByteBuffer.wrap(atlas).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+            for (int i = chunks[group], end = chunks[group + 1]; i < end; i++) {
+                TextureAtlasSprite sprite = sprites[i];
+                int padding = TesseraCompat.padding(sprite);
+                int contentWidth = sprite.contents().width();
+                int contentHeight = sprite.contents().height();
+                int width = contentWidth + 2 * padding;
+                int height = contentHeight + 2 * padding;
+                int originX = sprite.getX();
+                int originY = sprite.getY();
+                if (originX < 0 || originY < 0 || originX + width > atlasWidth || originY + height > atlasHeight) {
+                    continue;
+                }
+                if (row.length < width) {
+                    row = new int[width];
+                }
+                int readY = -1;
+                for (int y = 0; y < height; y++) {
+                    int sy = Math.max(0, Math.min(contentHeight - 1, y - padding));
+                    if (sy != readY) {
+                        readY = sy;
+                        // The sprite row goes in the middle; its edge texels repeat over the padding.
+                        TesseraCompat.spriteRow(sprite, sy, row);
+                        System.arraycopy(row, 0, row, padding, contentWidth);
+                        for (int x = 0; x < padding; x++) {
+                            row[x] = row[padding];
+                            row[padding + contentWidth + x] = row[padding + contentWidth - 1];
+                        }
+                    }
+                    atlasInts.put((originY + y) * atlasWidth + originX, row, 0, width);
+                }
+            }
+        });
+        return atlas;
+    }
+}

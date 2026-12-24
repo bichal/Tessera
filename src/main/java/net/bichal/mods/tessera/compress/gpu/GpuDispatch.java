@@ -8,9 +8,15 @@ import org.slf4j.LoggerFactory;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Runs a BC7 encode on the GPU for any thread. The GL context belongs to the render thread, so a
@@ -38,11 +44,11 @@ public final class GpuDispatch {
     private static final long STEP_NANOS = 2_000_000L;
     /** Images on the GPU at once; the rest go to the CPU meanwhile. */
     private static final int MAX_JOBS = 1;
-    private static final java.util.concurrent.atomic.AtomicInteger JOBS = new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger JOBS = new AtomicInteger();
 
     /** Images encoded on the GPU, and GPU results sent back to the CPU by the spot check (for the self-test). */
-    private static final java.util.concurrent.atomic.AtomicLong ENCODED = new java.util.concurrent.atomic.AtomicLong();
-    private static final java.util.concurrent.atomic.AtomicLong REJECTED = new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong ENCODED = new AtomicLong();
+    private static final AtomicLong REJECTED = new AtomicLong();
 
     private GpuDispatch() {
     }
@@ -93,7 +99,7 @@ public final class GpuDispatch {
     /** The encode as a job advanced from this thread, a step per frame; {@code null} on any failure. */
     private static ByteBuffer runInSteps(Minecraft minecraft, GpuBc7Encoder encoder, ByteBuffer input,
                                          int width, int height, int quality) {
-        GpuBc7Encoder.Job job = onRenderThread(minecraft, () -> encoder.begin(input.duplicate(), width, height, quality));
+        GpuBc7Encoder.Job job = onRenderThread(minecraft, () -> encoder.begin(input.duplicate(), width, height, quality), GpuBc7Encoder.Job::release);
         if (job == null) {
             return null;
         }
@@ -101,7 +107,7 @@ public final class GpuDispatch {
             long lastProgress = System.nanoTime();
             int lastBack = 0;
             while (true) {
-                Boolean finished = onRenderThread(minecraft, job::advance);
+                Boolean finished = onRenderThread(minecraft, job::advance, tooLate -> { });
                 if (finished == null) {
                     return null;
                 }
@@ -127,8 +133,12 @@ public final class GpuDispatch {
         }
     }
 
-    /** Runs {@code step} on the render thread and waits for it; {@code null} if it threw or timed out. */
-    private static <T> T onRenderThread(Minecraft minecraft, java.util.function.Supplier<T> step) {
+    /**
+     * Runs {@code step} on the render thread and waits for it; {@code null} if it threw or timed out.
+     *
+     * @param unwanted gets, on the render thread, what {@code step} makes once nobody waits for it any more
+     */
+    private static <T> T onRenderThread(Executor renderThread, Supplier<T> step, Consumer<T> unwanted) {
         CompletableFuture<T> future = CompletableFuture.supplyAsync(() -> {
             try {
                 return step.get();
@@ -136,18 +146,26 @@ public final class GpuDispatch {
                 GpuCompression.disable("the GPU encoder threw " + t);
                 return null;
             }
-        }, minecraft);
+        }, renderThread);
+        return waitFor(future, renderThread, unwanted);
+    }
+
+    static <T> T waitFor(CompletableFuture<T> future, Executor renderThread, Consumer<T> unwanted) {
         try {
             return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
             GpuCompression.disable("the render thread did not run a GPU encode step within " + TIMEOUT_SECONDS + " s");
-            return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return null;
-        } catch (Exception e) {
+        } catch (ExecutionException e) {
             return null;
         }
+        future.thenAcceptAsync(late -> {
+            if (late != null) {
+                unwanted.accept(late);
+            }
+        }, renderThread);
+        return null;
     }
 
     private static ByteBuffer run(GpuBc7Encoder encoder, ByteBuffer rgba, int width, int height, int quality) {

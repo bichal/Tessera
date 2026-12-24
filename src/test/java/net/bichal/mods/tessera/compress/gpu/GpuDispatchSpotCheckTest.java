@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress.gpu;
 
+import net.bichal.mods.tessera.compress.backend.NativeBridge;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import org.junit.jupiter.api.Test;
 
@@ -8,7 +9,6 @@ import java.nio.ByteOrder;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** The per-image spot check GPU results go through before they are used, on CPU-encoded stand-ins. */
 class GpuDispatchSpotCheckTest {
@@ -17,7 +17,7 @@ class GpuDispatchSpotCheckTest {
 
     @Test
     void correctBlocksPass() {
-        assumeTrue(TesseraRuntime.isNativeActive(), "no tessera_bridge staged for this platform");
+        NativeBridge.assumeLoaded();
         ByteBuffer image = GpuEncoderCheck.testImageOf(W, H);
         ByteBuffer blocks = TesseraRuntime.backend().compressBc7(image.duplicate(), W, H, 0);
         assertNull(GpuDispatch.spotCheck(image, W, H, blocks));
@@ -25,7 +25,7 @@ class GpuDispatchSpotCheckTest {
 
     @Test
     void blocksThatLoseTheCutoutsAreRejected() {
-        assumeTrue(TesseraRuntime.isNativeActive(), "no tessera_bridge staged for this platform");
+        NativeBridge.assumeLoaded();
         ByteBuffer image = GpuEncoderCheck.testImageOf(W, H);
         ByteBuffer opaque = ByteBuffer.allocateDirect(image.remaining()).order(ByteOrder.LITTLE_ENDIAN);
         opaque.put(image.duplicate()).flip();
@@ -38,7 +38,7 @@ class GpuDispatchSpotCheckTest {
 
     @Test
     void shuffledBlocksAreRejected() {
-        assumeTrue(TesseraRuntime.isNativeActive(), "no tessera_bridge staged for this platform");
+        NativeBridge.assumeLoaded();
         ByteBuffer image = GpuEncoderCheck.testImageOf(W, H);
         ByteBuffer blocks = TesseraRuntime.backend().compressBc7(image.duplicate(), W, H, 0);
         int count = blocks.remaining() / 16;

@@ -1,9 +1,10 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedLevel;
 import net.bichal.mods.tessera.atlas.AtlasFormats.Alpha;
+import net.bichal.mods.tessera.atlas.CompressedAtlas;
+import net.bichal.mods.tessera.atlas.CompressedLevel;
+import net.bichal.mods.tessera.atlas.Encoding;
+import net.bichal.mods.tessera.atlas.Fingerprint;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.GpuFrames.Place;
@@ -25,6 +26,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -66,7 +68,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
      * @param stored its blocks from an earlier start: only the animations are left to do; or null to encode it, and
      *               keep it under {@code fingerprint}
      */
-    public record Known(AtlasCompressionDriver.Fingerprint fingerprint, Plan plan, CompressedAtlas stored) {
+    public record Known(Fingerprint fingerprint, Plan plan, CompressedAtlas stored) {
     }
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/GpuPipeline");
@@ -90,7 +92,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
     private Plan plan;
     private Target target;
     private GpuEncodeJob job;
-    private AtlasCompressionDriver.Encoding encoding;
+    private Encoding encoding;
     private GpuAnimations animations;
     private CompressedAtlas result;
     private int buffer;
@@ -230,7 +232,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
 
     private void begin(Target format) {
         target = format;
-        encoding = AtlasCompressionDriver.Encoding.onGpu();
+        encoding = Encoding.onGpu();
         double enough = target == Target.BC1_ALPHA ? CompressionPipeline.MIN_PUNCH_THROUGH_PSNR : exact ? 30.0 : 0.0;
         job = new GpuEncodeJob(glId, width, height, mipLevel + 1, target, exact, GpuBlocks.effort(target, encoding.quality()), enough);
         animate();
@@ -239,7 +241,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
     /** Starts on the frames of the animations, unless the shaders play them or there are none. */
     private void animate() {
         if (plan.animations() != null && animations == null) {
-            Map<SpriteContents, AnimationReader.Timeline> timelines = new java.util.IdentityHashMap<>();
+            Map<SpriteContents, AnimationReader.Timeline> timelines = new IdentityHashMap<>();
             plan.animations().forEach((state, sprite) -> timelines.put(sprite.contents(), AnimationReader.timeline(state)));
             GpuFrames own = GpuFrames.of(sprites, mipLevel,
                     TesseraCompat.GPU_ANIMATION ? timelines::get : AnimationReader::legacyTimeline);
@@ -256,7 +258,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
      * sprite's own, where the game has been playing the animation since it uploaded the atlas.
      */
     private void drawFrames() {
-        Map<SpriteContents, Place> byContents = new java.util.IdentityHashMap<>();
+        Map<SpriteContents, Place> byContents = new IdentityHashMap<>();
         frames.places.forEach(place -> byContents.put(place.contents(), place));
         GpuQuads quads = new GpuQuads();
         for (int level = 0; level <= mipLevel; level++) {

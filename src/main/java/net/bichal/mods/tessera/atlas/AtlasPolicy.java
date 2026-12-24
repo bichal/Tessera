@@ -1,10 +1,17 @@
 package net.bichal.mods.tessera.atlas;
 
-import net.bichal.mods.tessera.compat.Vulkan;
+import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.Vulkan;
+import net.bichal.mods.tessera.compress.CompressionPipeline;
+import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
+import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import org.lwjgl.opengl.GL11;
+import org.slf4j.LoggerFactory;
 
 import java.util.Collection;
+import java.util.Locale;
 
 /**
  * Which atlases Tessera compresses, and how their animated sprites are handled.
@@ -42,8 +49,8 @@ public final class AtlasPolicy {
 
     /** @param atlasName the atlas texture location, e.g. {@code minecraft:textures/atlas/gui.png} */
     public static boolean isCompressible(String atlasName) {
-        return isCompressible(atlasName, net.bichal.mods.tessera.config.Config.get(
-                net.bichal.mods.tessera.config.Config.COMPRESS_GUI_ATLAS));
+        return isCompressible(atlasName, Config.get(
+                Config.COMPRESS_GUI_ATLAS));
     }
 
     /** @param compressGui the {@code compressGuiAtlas} setting */
@@ -67,17 +74,17 @@ public final class AtlasPolicy {
      * written per frame region (BC1, BC7). ASTC and one-bit alpha are left out: the per-frame
      * encoders are BC1 and BC7, and mipmapped atlases never take one-bit alpha anyway.
      */
-    public static boolean mayCompressAnimated(net.bichal.mods.tessera.compress.CompressionPipeline.Target target) {
+    public static boolean mayCompressAnimated(CompressionPipeline.Target target) {
         boolean forced = Boolean.getBoolean("tessera.compressAnimated");
         boolean wanted = forced
-                || (net.bichal.mods.tessera.config.Config.get(net.bichal.mods.tessera.config.Config.COMPRESS_ANIMATED_ATLASES)
+                || (Config.get(Config.COMPRESS_ANIMATED_ATLASES)
                 && !integratedIntel());
-        if (net.bichal.mods.tessera.compress.gpu.GpuPipeline.enabled()) {
-            return wanted && !net.bichal.mods.tessera.compat.ModCompat.isKerriaLoaded(); // it encodes frames in any format
+        if (GpuPipeline.enabled()) {
+            return wanted && !ModCompat.isKerriaLoaded(); // it encodes frames in any format
         }
-        return wanted && !net.bichal.mods.tessera.compat.ModCompat.isKerriaLoaded()
-                && (target == net.bichal.mods.tessera.compress.CompressionPipeline.Target.BC1
-                || target == net.bichal.mods.tessera.compress.CompressionPipeline.Target.BC7);
+        return wanted && !ModCompat.isKerriaLoaded()
+                && (target == CompressionPipeline.Target.BC1
+                || target == CompressionPipeline.Target.BC7);
     }
 
     private static volatile Boolean intel;
@@ -97,13 +104,13 @@ public final class AtlasPolicy {
             return known;
         }
         try {
-            String vendor = String.valueOf(org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_VENDOR));
-            String renderer = String.valueOf(org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER));
-            boolean result = vendor.toLowerCase(java.util.Locale.ROOT).contains("intel")
-                    && !renderer.toLowerCase(java.util.Locale.ROOT).contains("arc");
+            String vendor = String.valueOf(GL11.glGetString(GL11.GL_VENDOR));
+            String renderer = String.valueOf(GL11.glGetString(GL11.GL_RENDERER));
+            boolean result = vendor.toLowerCase(Locale.ROOT).contains("intel")
+                    && !renderer.toLowerCase(Locale.ROOT).contains("arc");
             intel = result;
             if (result) {
-                org.slf4j.LoggerFactory.getLogger("Tessera").info(
+                LoggerFactory.getLogger("Tessera").info(
                         "Intel integrated GPU ({}): animated atlases stay uncompressed to avoid driver stalls; "
                                 + "-Dtessera.compressAnimated=true overrides", renderer);
             }

@@ -5,10 +5,10 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL21;
-import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL32;
 
 import java.nio.FloatBuffer;
+import java.util.Locale;
 
 /**
  * A texture encoded on the GPU, every mip level of it, from the texture itself to a buffer of blocks that a
@@ -231,7 +231,7 @@ public final class GpuEncodeJob {
         boolean exact = hidden == GpuBlocks.HIDDEN_EXACT;
         psnr = error == 0 ? Double.POSITIVE_INFINITY : 10 * Math.log10(255.0 * 255.0 * seen * (exact ? 4 : 3) / error);
         double mipPsnr = mipError == 0 ? Double.POSITIVE_INFINITY : 10 * Math.log10(255.0 * 255.0 * mipSeen * 4 / mipError);
-        detail = String.format(java.util.Locale.ROOT, "%.1f dB over %.0f texels, %.0f changed for good, %.0f blocks wrong",
+        detail = String.format(Locale.ROOT, "%.1f dB over %.0f texels, %.0f changed for good, %.0f blocks wrong",
                 psnr, seen, broken, unlike);
         // Written so that anything that is no number counts as broken.
         boolean changed = broken > (exact ? 0 : seen / 2000.0);

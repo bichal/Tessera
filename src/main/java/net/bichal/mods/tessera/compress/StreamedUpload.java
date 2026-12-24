@@ -1,12 +1,13 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.atlas.CompressedAtlas;
+import net.bichal.mods.tessera.atlas.CompressedLevel;
+import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedLevel;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL31;
@@ -23,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * {@code asyncUpload}: brings an atlas to the GPU without stopping the game for it, as engines do. Handing the blocks to
@@ -38,7 +40,7 @@ final class StreamedUpload {
     private static final int MIN_BYTES = 1 << 20;
     /** What one frame copies when it has to. */
     private static final int PIECE = 2 << 20;
-    private static final int TARGET = GL31.GL_COPY_WRITE_BUFFER; // nothing of the game's is bound there
+    private static final int TARGET = GL31.GL_COPY_WRITE_BUFFER; // for no more than the copy
 
     private final CompressedAtlas atlas;
     private final BooleanSupplier current;
@@ -76,39 +78,49 @@ final class StreamedUpload {
     }
 
     private void begin() {
-        GLCapabilities caps = GL.getCapabilities();
         buffer = GL15.glGenBuffers();
-        GL15.glBindBuffer(TARGET, buffer);
-        ByteBuffer mapped = null;
-        if (caps.OpenGL44 || caps.GL_ARB_buffer_storage) {
-            int access = GL30.GL_MAP_WRITE_BIT | GL44.GL_MAP_PERSISTENT_BIT | GL44.GL_MAP_COHERENT_BIT;
-            GL44.glBufferStorage(TARGET, bytes, access);
-            mapped = GL30.glMapBufferRange(TARGET, 0, bytes, access);
-        }
+        ByteBuffer mapped = bound(this::map);
         if (mapped == null) {
             GL15.glDeleteBuffers(buffer); // its storage may be immutable by now
             buffer = GL15.glGenBuffers();
-            GL15.glBindBuffer(TARGET, buffer);
-            GL15.glBufferData(TARGET, bytes, GL15.GL_STREAM_DRAW);
-        }
-        GL15.glBindBuffer(TARGET, 0);
-        if (mapped == null) {
+            bound(() -> {
+                GL15.glBufferData(TARGET, bytes, GL15.GL_STREAM_DRAW);
+                return null;
+            });
             piece(0);
             return;
         }
         long address = MemoryUtil.memAddress(mapped);
         CompletableFuture.runAsync(() -> copy(0, bytes, address), TesseraCompat.backgroundExecutor())
-                .whenComplete((done, failure) -> Minecraft.getInstance().execute(() -> Health.guard(Module.COMPRESSION, () -> {
-                    GL15.glBindBuffer(TARGET, buffer);
-                    boolean kept = GL15.glUnmapBuffer(TARGET);
-                    GL15.glBindBuffer(TARGET, 0);
+                .whenComplete((done, failure) -> Minecraft.getInstance().execute(() -> Health.always(Module.COMPRESSION, () -> {
+                    boolean kept = bound(() -> GL15.glUnmapBuffer(TARGET));
                     if (failure != null || !kept) {
                         LOGGER.debug("Writing {} to a mapped buffer failed; it is uploaded at once", atlas.atlasLocation(), failure);
-                        finish(false);
-                    } else {
-                        finish(true);
                     }
+                    finish(failure == null && kept);
                 })));
+    }
+
+    /** Its memory, to be written while the GPU has it; null where the driver cannot. */
+    private ByteBuffer map() {
+        GLCapabilities caps = GL.getCapabilities();
+        if (!caps.OpenGL44 && !caps.GL_ARB_buffer_storage) {
+            return null;
+        }
+        int access = GL30.GL_MAP_WRITE_BIT | GL44.GL_MAP_PERSISTENT_BIT | GL44.GL_MAP_COHERENT_BIT;
+        GL44.glBufferStorage(TARGET, bytes, access);
+        return GL30.glMapBufferRange(TARGET, 0, bytes, access);
+    }
+
+    /** Runs what works on the buffer that is bound, and binds the one that was before: it may be another mod's. */
+    private <T> T bound(Supplier<T> work) {
+        int before = GL11.glGetInteger(GL31.GL_COPY_WRITE_BUFFER); // the binding's own name has the same number
+        GL15.glBindBuffer(TARGET, buffer);
+        try {
+            return work.get();
+        } finally {
+            GL15.glBindBuffer(TARGET, before);
+        }
     }
 
     /** Copies the bytes from {@code from} to {@code to} of the chain to {@code address}. */
@@ -124,7 +136,7 @@ final class StreamedUpload {
     }
 
     private void piece(int done) {
-        if (!current.getAsBoolean()) {
+        if (!wanted()) {
             release();
             return;
         }
@@ -132,9 +144,13 @@ final class StreamedUpload {
         ByteBuffer part = MemoryUtil.memAlloc(to - done);
         try {
             copy(done, to, MemoryUtil.memAddress(part));
-            GL15.glBindBuffer(TARGET, buffer);
-            GL15.glBufferSubData(TARGET, done, part);
-            GL15.glBindBuffer(TARGET, 0);
+            bound(() -> {
+                GL15.glBufferSubData(TARGET, done, part);
+                return null;
+            });
+        } catch (Throwable e) {
+            release();
+            throw e;
         } finally {
             MemoryUtil.memFree(part);
         }
@@ -143,13 +159,18 @@ final class StreamedUpload {
         } else {
             // Not at once: the game goes on with its queue until it is empty, within the same frame.
             CompletableFuture.delayedExecutor(8, TimeUnit.MILLISECONDS)
-                    .execute(() -> Minecraft.getInstance().execute(() -> Health.guard(Module.COMPRESSION, () -> piece(to))));
+                    .execute(() -> Minecraft.getInstance().execute(() -> Health.always(Module.COMPRESSION, () -> piece(to))));
         }
+    }
+
+    /** Whether the atlas is still to be uploaded: it may have been loaded again, or compression turned off, since. */
+    private boolean wanted() {
+        return current.getAsBoolean() && Health.ok(Module.COMPRESSION);
     }
 
     private void finish(boolean fromBuffer) {
         try {
-            if (!current.getAsBoolean()) {
+            if (!wanted()) {
                 return;
             }
             if (!fromBuffer) {
@@ -162,8 +183,7 @@ final class StreamedUpload {
                 levels.add(new CompressedLevel(level.level(), level.width(), level.height(), null, buffer, offset, level.bytes()));
                 offset += level.bytes();
             }
-            then.accept(new CompressedAtlas(atlas.atlasLocation(), atlas.target(), levels, atlas.requestedMaxLevel(),
-                    atlas.retainedRgba(), atlas.encoding()));
+            then.accept(atlas.withLevels(levels));
         } finally {
             release();
         }

@@ -14,8 +14,14 @@ import java.nio.ByteOrder;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -105,7 +111,7 @@ public final class ReusedBlocks {
                 found[i] = part(levels, places[at], places[at + 1], places[at + 2] + 2 * padding, places[at + 3] + 2 * padding);
             }
         });
-        return Arrays.stream(found).filter(java.util.Objects::nonNull).toList();
+        return Arrays.stream(found).filter(Objects::nonNull).toList();
     }
 
     /** Null for one that has not even its first level in whole blocks. */
@@ -142,7 +148,7 @@ public final class ReusedBlocks {
             if (list == null) {
                 continue;
             }
-            java.util.Map<Long, Part> theirs = new java.util.HashMap<>();
+            Map<Long, Part> theirs = new HashMap<>();
             read(list).forEach(part -> theirs.put(part.low, part));
             List<Copy> copies = new ArrayList<>();
             for (Part part : missing) {
@@ -155,26 +161,24 @@ public final class ReusedBlocks {
                 continue;
             }
             List<AtlasCache.ChainLevel> levels = cache.readChain(file, target.cacheFormat()).orElse(null);
-            if (levels == null || !fits(levels, copies, target)) {
+            if (levels == null || !fits(levels, copies.stream().map(Copy::from).toList(), target)) {
                 continue;
             }
             chosen.add(new Other(levels, copies));
-            java.util.Set<Part> done = new java.util.HashSet<>();
+            Set<Part> done = new HashSet<>();
             copies.forEach(copy -> done.add(copy.to));
             missing.removeIf(done::contains);
         }
         return chosen;
     }
 
-    private static boolean fits(List<AtlasCache.ChainLevel> levels, List<Copy> copies, CompressionPipeline.Target target) {
-        for (AtlasCache.ChainLevel level : levels) {
-            if (level.blocks().remaining() != target.levelBytes(level.width(), level.height())) {
-                return false;
-            }
-        }
+    /** Whether everything that is to be copied is there: it goes from one address to another, and the file may be damaged. */
+    static boolean fits(List<AtlasCache.ChainLevel> levels, List<Part> parts, CompressionPipeline.Target target) {
         AtlasCache.ChainLevel base = levels.get(0);
-        return copies.stream().allMatch(copy -> copy.from.levels <= levels.size() && copy.from.x >= 0 && copy.from.y >= 0
-                && copy.from.x + copy.from.width <= base.width() && copy.from.y + copy.from.height <= base.height());
+        return AtlasChains.areMipLevels(levels, base.width(), base.height(), target)
+                && parts.stream().allMatch(part -> part.levels > 0 && part.levels <= levels.size()
+                && part.x >= 0 && part.y >= 0 && part.width > 0 && part.height > 0
+                && (long) part.x + part.width <= base.width() && (long) part.y + part.height <= base.height());
     }
 
     /**
@@ -189,7 +193,7 @@ public final class ReusedBlocks {
             return null;
         }
         ByteBuffer blocks = ByteBuffer.allocateDirect(columns * rows * blockBytes).order(ByteOrder.LITTLE_ENDIAN);
-        java.util.BitSet known = new java.util.BitSet(columns * rows);
+        BitSet known = new BitSet(columns * rows);
         for (Other other : others) {
             long from = MemoryUtil.memAddress(other.levels.get(level < other.levels.size() ? level : 0).blocks());
             for (Copy copy : other.copies) {
@@ -219,7 +223,7 @@ public final class ReusedBlocks {
     }
 
     /** Puts the blocks that are not known in an image of their own, one after the other, and what the encoder makes of them where they belong. */
-    private boolean encodeRest(MipChainBuilder.MipLevel texels, int columns, int rows, java.util.BitSet known, int missing,
+    private boolean encodeRest(MipChainBuilder.MipLevel texels, int columns, int rows, BitSet known, int missing,
                                ByteBuffer blocks, Function<MipChainBuilder.MipLevel, ByteBuffer> encoder) {
         int wide = Math.min(missing, 1024), high = (missing + wide - 1) / wide;
         ByteBuffer rest = MemoryUtil.memCalloc(wide * high, 64).order(ByteOrder.LITTLE_ENDIAN);
@@ -250,7 +254,7 @@ public final class ReusedBlocks {
     }
 
     /** Every stretch of unknown blocks within a row of either image. */
-    private static void each(java.util.BitSet known, int columns, int rows, int wide, Run run) {
+    private static void each(BitSet known, int columns, int rows, int wide, Run run) {
         int at = 0;
         for (int block = known.nextClearBit(0); block < columns * rows; ) {
             int end = known.nextSetBit(block), row = (block / columns + 1) * columns;

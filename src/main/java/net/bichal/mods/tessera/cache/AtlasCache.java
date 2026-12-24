@@ -1,8 +1,10 @@
 package net.bichal.mods.tessera.cache;
 
-import net.bichal.mods.tessera.util.TesseraHasher;
+import net.bichal.mods.tessera.compat.TesseraCompat;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
@@ -10,23 +12,38 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+/**
+ * What has been encoded, on disk: one file for each image with its mip levels, or for whatever else comes in levels, under
+ * a key that says what it was made of and how. The file name ends with the format. Any thread.
+ */
 public final class AtlasCache {
 
-    // TSR3 (TSR2 stored the blocks as they were): the payload may be compressed with CacheCodec.
-    private static final byte[] MAGIC = {'T', 'S', 'R', '3'};
-    // A whole mip chain in one entry, keyed by the atlas fingerprint instead of per-level pixels.
+    /** Part of every key, after a digest of what was encoded and before a {@code q} and the quality. */
+    public static final String CHAIN_KEY = "-chain-";
+
     private static final byte[] CHAIN_MAGIC = {'T', 'S', 'C', '1'};
     private static final byte[] NOTES_MAGIC = {'T', 'S', 'N', '1'};
-    private static final int ANY_QUALITY = -1;
-    private static final int HEADER_BYTES = MAGIC.length + Integer.BYTES * 7;
+    private static final int HEADER_BYTES = CHAIN_MAGIC.length + Integer.BYTES * 6, LEVEL_BYTES = Integer.BYTES * 3;
     private static final int PAYLOAD_RAW = 0;
     private static final int PAYLOAD_CELERIS = 1;
-    /** Part of the key of every whole-chain entry, and of no other. */
-    public static final String CHAIN_KEY = "-chain-";
-    private final Path cacheDirectory;
+    private static final int ANY_QUALITY = -1;
+    /** Names of entries, of files on their way to be one, and of the entries of single mip levels of old versions: nobody else's. */
+    private static final Pattern OURS = Pattern.compile("[0-9a-f]{32,}.*-(gui-)?q\\d.*(" + Arrays.stream(CompressedFormat.values())
+            .map(format -> Pattern.quote(format.extension)).collect(Collectors.joining("|")) + "|\\.tmp)");
 
+    private final Path cacheDirectory;
     /** False for one that finds nothing and keeps nothing. */
     private final boolean on;
 
@@ -46,9 +63,9 @@ public final class AtlasCache {
             blocks.put(i, (byte) (i * 37));
         }
         try {
-            write("check", CompressedFormat.BC7, 8, 8, 1, blocks.duplicate());
-            Optional<CachedAtlas> back = read("check", CompressedFormat.BC7);
-            return back.isPresent() && back.get().compressedBlocks().equals(blocks) ? null : "what the cache keeps comes back changed";
+            writeChain("check", CompressedFormat.BC7, 1, List.of(new ChainLevel(8, 8, blocks.duplicate())));
+            Optional<List<ChainLevel>> back = readChain("check", CompressedFormat.BC7, 1);
+            return back.isPresent() && back.get().get(0).blocks().equals(blocks) ? null : "what the cache keeps comes back changed";
         } catch (IOException e) {
             return "its folder cannot be written to (" + e.getClass().getSimpleName() + ")";
         } finally {
@@ -69,160 +86,6 @@ public final class AtlasCache {
         }
     }
 
-    /** Whether any entry of a single mip level is left, from the versions that wrote them. */
-    public boolean hasLevelEntries() {
-        if (!on || !Files.isDirectory(cacheDirectory)) {
-            return false;
-        }
-        try (java.util.stream.Stream<Path> files = Files.list(cacheDirectory)) {
-            return files.filter(Files::isRegularFile).map(file -> file.getFileName().toString())
-                    .anyMatch(name -> !name.contains(CHAIN_KEY) && !name.endsWith(".tmp"));
-        } catch (IOException | java.io.UncheckedIOException e) {
-            return false;
-        }
-    }
-
-    public String hashHex(ByteBuffer rgba8Direct, int length) {
-        ByteBuffer slice = rgba8Direct.duplicate();
-        slice.limit(slice.position() + length);
-        return TesseraHasher.hashContent(slice);
-    }
-
-    /**
-     * Reads a cached compressed atlas, scoped to a specific {@link CompressedFormat}.
-     *
-     * <p>The cache key is content-hash-based (see {@link #hashHex}), which only
-     * covers pixel data -- it says nothing about which GL format the caller
-     * wants that content encoded to. The same RGBA8 pixels can legitimately
-     * be requested as BC1 for one atlas bucket and BC7 for another (e.g. a
-     * sprite whose opaque/alpha classification differs between mod-added
-     * variants sharing identical pixels), so {@code format} is threaded
-     * through both the read and write paths and is checked against what's
-     * on disk before a hit is returned -- a format mismatch is treated as a
-     * cache miss, never as a silently-wrong-format hit.
-     */
-    public Optional<CachedAtlas> read(String hashHex, CompressedFormat format) throws IOException {
-        Path file = fileFor(hashHex, format);
-        if (!on || !Files.isRegularFile(file)) {
-            return Optional.empty();
-        }
-
-        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
-            if (channel.size() < HEADER_BYTES) {
-                return Optional.empty();
-            }
-
-            ByteBuffer header = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN);
-            while (header.hasRemaining()) {
-                if (channel.read(header) < 0) {
-                    // Truncated file, shorter than its own declared header
-                    // size -- treat as a miss rather than reading a
-                    // partially zero-filled header.
-                    return Optional.empty();
-                }
-            }
-            header.flip();
-
-            byte[] magic = new byte[MAGIC.length];
-            header.get(magic);
-            if (!java.util.Arrays.equals(magic, MAGIC)) {
-                return Optional.empty();
-            }
-
-            int formatOrdinal = header.getInt();
-            if (formatOrdinal != format.ordinal()) {
-                // Same content hash, different requested format (or a stale
-                // cache file from before format-tagging existed) -- treat as a
-                // miss rather than returning bytes in the wrong GL format.
-                return Optional.empty();
-            }
-
-            int width = header.getInt();
-            int height = header.getInt();
-            int qualityPreset = header.getInt();
-            int payloadLength = header.getInt();
-            int storedLength = header.getInt();
-            int encoding = header.getInt();
-
-            // Corrupt header guard: negative/oversized lengths would otherwise throw
-            // IllegalArgumentException from allocateDirect, or allocate garbage sizes.
-            if (payloadLength <= 0 || storedLength <= 0 || width <= 0 || height <= 0
-                    || (encoding != PAYLOAD_RAW && encoding != PAYLOAD_CELERIS)
-                    || (encoding == PAYLOAD_RAW && storedLength != payloadLength)
-                    || channel.size() < (long) HEADER_BYTES + storedLength) {
-                return Optional.empty();
-            }
-
-            ByteBuffer payload = ByteBuffer.allocateDirect(storedLength).order(ByteOrder.LITTLE_ENDIAN);
-            while (payload.hasRemaining()) {
-                if (channel.read(payload) < 0) {
-                    // Truncated mid-read (e.g. concurrent external
-                    // modification of the cache file) -- treat as a miss
-                    // rather than spinning forever or returning a
-                    // partially-filled buffer.
-                    return Optional.empty();
-                }
-            }
-            payload.flip();
-
-            if (encoding == PAYLOAD_CELERIS) {
-                payload = CacheCodec.decompress(payload, payloadLength);
-                if (payload == null) {
-                    return Optional.empty(); // does not decode: recompress and overwrite
-                }
-            }
-
-            touch(file); // refresh LRU position for prune()
-            return Optional.of(new CachedAtlas(width, height, qualityPreset, payload));
-        }
-    }
-
-    // False Positive
-    @SuppressWarnings("ResultOfMethodCallIgnored")
-    public void write(String hashHex, CompressedFormat format, int width, int height, int qualityPreset, ByteBuffer compressedBlocks) throws IOException {
-        if (!on) {
-            return;
-        }
-        Files.createDirectories(cacheDirectory);
-
-        int payloadLength = compressedBlocks.remaining();
-        // Block data is mostly runs of identical or empty blocks: store it compressed when that is smaller.
-        ByteBuffer packed = CacheCodec.compress(compressedBlocks);
-        ByteBuffer stored = packed != null ? packed : compressedBlocks.duplicate();
-        int storedLength = stored.remaining();
-        ByteBuffer header = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN);
-        header.put(MAGIC);
-        header.putInt(format.ordinal());
-        header.putInt(width);
-        header.putInt(height);
-        header.putInt(qualityPreset);
-        header.putInt(payloadLength);
-        header.putInt(storedLength);
-        header.putInt(packed != null ? PAYLOAD_CELERIS : PAYLOAD_RAW);
-        header.flip();
-
-        // Gathering write: header + payload straight from the (direct) block buffer,
-        // instead of first copying the whole payload into a heap staging buffer.
-        ByteBuffer[] parts = {header, stored};
-        long total = (long) HEADER_BYTES + storedLength;
-
-        Path tempFile = Files.createTempFile(cacheDirectory, hashHex, ".tmp");
-        try {
-            try (FileChannel channel = FileChannel.open(tempFile,
-                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-                long written = 0;
-                while (written < total) {
-                    written += channel.write(parts);
-                }
-            }
-            Files.move(tempFile, fileFor(hashHex, format), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            Files.deleteIfExists(tempFile);
-            throw e;
-        }
-    }
-
-
     /** One level of a cached chain: its size and its encoded blocks. */
     public record ChainLevel(int width, int height, ByteBuffer blocks) {
     }
@@ -231,26 +94,26 @@ public final class AtlasCache {
      * Reads a whole mip chain stored under an atlas fingerprint. Any mismatch (format, quality,
      * a damaged or truncated file) is a miss.
      */
-    public Optional<java.util.List<ChainLevel>> readChain(String key, CompressedFormat format, int qualityPreset) throws IOException {
+    public Optional<List<ChainLevel>> readChain(String key, CompressedFormat format, int qualityPreset) throws IOException {
         return readChain(fileFor(key, format), format, qualityPreset);
     }
 
     /** One of {@link #chains}, whose names say what they were encoded with. */
-    public Optional<java.util.List<ChainLevel>> readChain(Path file, CompressedFormat format) throws IOException {
+    public Optional<List<ChainLevel>> readChain(Path file, CompressedFormat format) throws IOException {
         return readChain(file, format, ANY_QUALITY);
     }
 
-    private Optional<java.util.List<ChainLevel>> readChain(Path file, CompressedFormat format, int qualityPreset) throws IOException {
+    private Optional<List<ChainLevel>> readChain(Path file, CompressedFormat format, int qualityPreset) throws IOException {
         if (!on || !Files.isRegularFile(file)) {
             return Optional.empty();
         }
         ByteBuffer all = readDirect(file);
-        if (all.remaining() < CHAIN_MAGIC.length + Integer.BYTES * 6) {
+        if (all.remaining() < HEADER_BYTES) {
             return Optional.empty();
         }
         byte[] magic = new byte[CHAIN_MAGIC.length];
         all.get(magic);
-        if (!java.util.Arrays.equals(magic, CHAIN_MAGIC)
+        if (!Arrays.equals(magic, CHAIN_MAGIC)
                 || all.getInt() != format.ordinal() || all.getInt() != qualityPreset && qualityPreset != ANY_QUALITY) {
             return Optional.empty();
         }
@@ -261,7 +124,7 @@ public final class AtlasCache {
         if (levelCount <= 0 || levelCount > 32 || payloadLength <= 0 || storedLength <= 0
                 || (encoding != PAYLOAD_RAW && encoding != PAYLOAD_CELERIS)
                 || (encoding == PAYLOAD_RAW && storedLength != payloadLength)
-                || all.remaining() < levelCount * Integer.BYTES * 3 + storedLength) {
+                || all.remaining() < (long) levelCount * LEVEL_BYTES + storedLength) {
             return Optional.empty();
         }
         int[] widths = new int[levelCount];
@@ -288,7 +151,7 @@ public final class AtlasCache {
                 return Optional.empty();
             }
         }
-        java.util.List<ChainLevel> levels = new java.util.ArrayList<>(levelCount);
+        List<ChainLevel> levels = new ArrayList<>(levelCount);
         int offset = 0;
         for (int i = 0; i < levelCount; i++) {
             // Views of the one payload buffer, which lives until the last level is uploaded.
@@ -305,12 +168,12 @@ public final class AtlasCache {
      *
      * @param most how many
      */
-    public java.util.List<Path> chains(CompressedFormat format, String like, int most) throws IOException {
+    public List<Path> chains(CompressedFormat format, String like, int most) throws IOException {
         if (!on || !Files.isDirectory(cacheDirectory)) {
-            return java.util.List.of();
+            return List.of();
         }
-        java.util.Map<Path, Long> used = new java.util.HashMap<>();
-        try (java.util.stream.Stream<Path> files = Files.list(cacheDirectory)) {
+        Map<Path, Long> used = new HashMap<>();
+        try (Stream<Path> files = Files.list(cacheDirectory)) {
             for (Path file : (Iterable<Path>) files::iterator) {
                 String name = file.getFileName().toString();
                 if (name.contains(like) && name.endsWith(format.fileExtension())) {
@@ -318,8 +181,8 @@ public final class AtlasCache {
                 }
             }
         }
-        return used.entrySet().stream().sorted(java.util.Map.Entry.<Path, Long>comparingByValue().reversed()).limit(most)
-                .map(java.util.Map.Entry::getKey).toList();
+        return used.entrySet().stream().sorted(Map.Entry.<Path, Long>comparingByValue().reversed()).limit(most)
+                .map(Map.Entry::getKey).toList();
     }
 
     /** What was stored after a chain with it, or null. The chain itself is not read. */
@@ -333,7 +196,7 @@ public final class AtlasCache {
             int length = end.getInt();
             byte[] magic = new byte[NOTES_MAGIC.length];
             end.get(magic);
-            if (!java.util.Arrays.equals(magic, NOTES_MAGIC) || length <= 0 || length > at) {
+            if (!Arrays.equals(magic, NOTES_MAGIC) || length <= 0 || length > at) {
                 return null;
             }
             ByteBuffer notes = ByteBuffer.allocate(length).order(ByteOrder.LITTLE_ENDIAN);
@@ -354,7 +217,10 @@ public final class AtlasCache {
     /** A whole file in a direct buffer; cut short if the file shrinks meanwhile. */
     private static ByteBuffer readDirect(Path file) throws IOException {
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
-            ByteBuffer all = ByteBuffer.allocateDirect(Math.toIntExact(channel.size())).order(ByteOrder.LITTLE_ENDIAN);
+            if (channel.size() > Integer.MAX_VALUE) {
+                throw new IOException(file.getFileName() + " is larger than any entry");
+            }
+            ByteBuffer all = ByteBuffer.allocateDirect((int) channel.size()).order(ByteOrder.LITTLE_ENDIAN);
             while (all.hasRemaining() && channel.read(all) >= 0) {
                 // until it is full or the file ends
             }
@@ -363,34 +229,34 @@ public final class AtlasCache {
     }
 
     /** One level to store: its size, and its bytes in as many pieces as they come in. */
-    public record ChainPart(int width, int height, java.util.List<ByteBuffer> pieces) {
+    public record ChainPart(int width, int height, List<ByteBuffer> pieces) {
     }
 
     /** Stores a whole mip chain under an atlas fingerprint (all levels in one file). */
-    public void writeChain(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainLevel> levels) throws IOException {
+    public void writeChain(String key, CompressedFormat format, int qualityPreset, List<ChainLevel> levels) throws IOException {
         writeChain(key, format, qualityPreset, levels, null);
     }
 
     /** @param notes to go after it, for {@link #readNotes}; null for none */
-    public void writeChain(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainLevel> levels, ByteBuffer notes)
+    public void writeChain(String key, CompressedFormat format, int qualityPreset, List<ChainLevel> levels, ByteBuffer notes)
             throws IOException {
         writeParts(key, format, qualityPreset, levels.stream()
-                .map(level -> new ChainPart(level.width(), level.height(), java.util.List.of(level.blocks()))).toList(), notes);
+                .map(level -> new ChainPart(level.width(), level.height(), List.of(level.blocks()))).toList(), notes);
     }
 
     /** {@link #writeChain} of levels in pieces; {@link #readChain} gives each level back whole. */
-    public void writeParts(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainPart> levels) throws IOException {
+    public void writeParts(String key, CompressedFormat format, int qualityPreset, List<ChainPart> levels) throws IOException {
         writeParts(key, format, qualityPreset, levels, null);
     }
 
-    private void writeParts(String key, CompressedFormat format, int qualityPreset, java.util.List<ChainPart> levels, ByteBuffer notes)
+    private void writeParts(String key, CompressedFormat format, int qualityPreset, List<ChainPart> levels, ByteBuffer notes)
             throws IOException {
         if (!on) {
             return;
         }
         Files.createDirectories(cacheDirectory);
         long total = 0;
-        java.util.List<ByteBuffer> blocks = new java.util.ArrayList<>();
+        List<ByteBuffer> blocks = new ArrayList<>();
         int[] lengths = new int[levels.size()];
         for (int i = 0; i < lengths.length; i++) {
             for (ByteBuffer piece : levels.get(i).pieces()) {
@@ -402,8 +268,8 @@ public final class AtlasCache {
         int payloadLength = Math.toIntExact(total);
         ByteBuffer packed = CacheCodec.compress(blocks, payloadLength);
         // Not smaller compressed: the levels go to the file as they are, one after the other.
-        java.util.List<ByteBuffer> parts = new java.util.ArrayList<>(packed != null ? java.util.List.of(packed) : blocks);
-        ByteBuffer header = ByteBuffer.allocate(CHAIN_MAGIC.length + Integer.BYTES * 6 + levels.size() * Integer.BYTES * 3)
+        List<ByteBuffer> parts = new ArrayList<>(packed != null ? List.of(packed) : blocks);
+        ByteBuffer header = ByteBuffer.allocate(HEADER_BYTES + levels.size() * LEVEL_BYTES)
                 .order(ByteOrder.LITTLE_ENDIAN);
         header.put(CHAIN_MAGIC);
         header.putInt(format.ordinal());
@@ -452,23 +318,23 @@ public final class AtlasCache {
     public void openFolder() {
         try {
             Files.createDirectories(cacheDirectory);
-            net.bichal.mods.tessera.compat.TesseraCompat.openFolder(cacheDirectory);
+            TesseraCompat.openFolder(cacheDirectory);
         } catch (IOException e) {
-            org.slf4j.LoggerFactory.getLogger("Tessera").warn("Could not open {}", cacheDirectory, e);
+            LoggerFactory.getLogger("Tessera/AtlasCache").warn("Could not open {}", cacheDirectory, e);
         }
     }
 
     /** What the entries take on disk. */
     public long sizeBytes() {
         long total = 0;
-        try (java.util.stream.Stream<Path> files = Files.list(cacheDirectory)) {
+        try (Stream<Path> files = Files.list(cacheDirectory)) {
             for (Path file : (Iterable<Path>) files::iterator) {
                 String name = file.getFileName().toString();
-                if (java.util.Arrays.stream(CompressedFormat.values()).anyMatch(format -> name.endsWith(format.extension))) {
+                if (OURS.matcher(name).matches()) {
                     total += Files.size(file);
                 }
             }
-        } catch (IOException | java.io.UncheckedIOException e) {
+        } catch (IOException | UncheckedIOException e) {
             return total; // no folder yet, or an entry just deleted
         }
         return total;
@@ -489,21 +355,21 @@ public final class AtlasCache {
         }
         record Entry(Path path, long size, long mtime) {
         }
-        java.util.List<Entry> entries = new java.util.ArrayList<>();
+        List<Entry> entries = new ArrayList<>();
         long now = System.currentTimeMillis();
         long total = 0L;
-        try (java.util.stream.Stream<Path> files = Files.list(cacheDirectory)) {
+        try (Stream<Path> files = Files.list(cacheDirectory)) {
             for (Path p : (Iterable<Path>) files::iterator) {
                 String name = p.getFileName().toString();
+                if (!OURS.matcher(name).matches()) {
+                    continue; // the player may have chosen a folder with other things in it
+                }
                 try {
                     long mtime = Files.getLastModifiedTime(p).toMillis();
                     if (name.endsWith(".tmp")) {
                         if (now - mtime > STALE_TMP_MILLIS) {
                             Files.deleteIfExists(p);
                         }
-                        continue;
-                    }
-                    if (java.util.Arrays.stream(CompressedFormat.values()).noneMatch(f -> name.endsWith(f.extension))) {
                         continue;
                     }
                     long size = Files.size(p);
@@ -519,7 +385,7 @@ public final class AtlasCache {
         if (total <= maxBytes) {
             return;
         }
-        entries.sort(java.util.Comparator.comparingLong(Entry::mtime));
+        entries.sort(Comparator.comparingLong(Entry::mtime));
         for (Entry e : entries) {
             if (total <= maxBytes) {
                 break;
@@ -535,7 +401,7 @@ public final class AtlasCache {
 
     private static void touch(Path file) {
         try {
-            Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()));
+            Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis()));
         } catch (IOException ignored) {
             // LRU ordering is best-effort.
         }
@@ -549,7 +415,7 @@ public final class AtlasCache {
      * Which GPU block-compression format a cached blob holds. Determines
      * both the on-disk file extension (so BC1/BC7 caches for the same
      * content hash never collide on the filesystem either) and the
-     * in-header discriminator checked by {@link #read}.
+     * in-header discriminator checked by {@link #readChain}.
      */
     public enum CompressedFormat {
         BC1(".bc1"),
@@ -568,8 +434,5 @@ public final class AtlasCache {
         public String fileExtension() {
             return extension;
         }
-    }
-
-    public record CachedAtlas(int width, int height, int qualityPreset, ByteBuffer compressedBlocks) {
     }
 }

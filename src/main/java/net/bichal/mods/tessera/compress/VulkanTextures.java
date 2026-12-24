@@ -1,8 +1,8 @@
 package net.bichal.mods.tessera.compress;
 
 //? >=26.1 {
-/*import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedLevel;
+/*import net.bichal.mods.tessera.atlas.CompressedAtlas;
+import net.bichal.mods.tessera.atlas.CompressedLevel;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -18,9 +18,12 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -88,7 +91,7 @@ public final class VulkanTextures {
             Class<?> names = Class.forName("org.lwjgl.vulkan.VkPhysicalDeviceFeatures");
             for (String name : new String[]{BC, ASTC}) {
                 if (has(device, name)) {
-                    long offset = names.getField(name.toUpperCase(java.util.Locale.ROOT)).getInt(null);
+                    long offset = names.getField(name.toUpperCase(Locale.ROOT)).getInt(null);
                     Constructor<?> constructor = feature.getConstructor(struct.getClass(), String.class, long.class);
                     features.add(constructor.newInstance(struct, name, offset));
                 }
@@ -154,13 +157,16 @@ public final class VulkanTextures {
             LOGGER.info("Atlas {} stays as it is: its smallest levels are not made of whole blocks of {}.", atlas.location(), compressed.target());
             return 0;
         }
+        Object texture = null, view = null;
         try {
+            // Everything that may not be there in some version comes before the first change.
+            Field textures = field(AbstractTexture.class, "texture"), views = field(AbstractTexture.class, "textureView"),
+                    mipViews = field(TextureAtlas.class, "mipViews");
             Object device = Vulkan.backend();
             Method createTexture = createTexture(device), createView = method(device, "createTextureView", 3);
             Object rgba = Arrays.stream(createTexture.getParameterTypes()[2].getEnumConstants())
                     .filter(constant -> constant.toString().equals("RGBA8_UNORM") || ((Enum<?>) constant).name().equals("RGBA8_UNORM")).findFirst().orElseThrow();
             CompressedLevel first = compressed.levels().get(0);
-            Object texture, view;
             format = wanted;
             try {
                 texture = createTexture.invoke(device, atlas.location() + " (" + compressed.target() + ")", USAGE, rgba, first.width(), first.height(), 1, levels);
@@ -171,24 +177,33 @@ public final class VulkanTextures {
             for (CompressedLevel level : compressed.levels()) {
                 write(texture, level.level(), 0, 0, level.width(), level.height(), level.compressedBlocks());
             }
-            Field textures = field(AbstractTexture.class, "texture"), views = field(AbstractTexture.class, "textureView"),
-                    mipViews = field(TextureAtlas.class, "mipViews");
-            Object before = textures.get(atlas), viewBefore = views.get(atlas), mipViewsBefore = mipViews.get(atlas);
-            textures.set(atlas, texture);
-            views.set(atlas, view);
+            List<Object> before = new ArrayList<>(Arrays.asList((Object[]) mipViews.get(atlas)));
+            before.add(views.get(atlas));
+            before.add(textures.get(atlas)); // closed once the frames that use it are drawn
             // The game draws the frames of animations through these: never into a compressed atlas.
             mipViews.set(atlas, Array.newInstance(mipViews.getType().getComponentType(), 0));
-            for (int i = 0; i < Array.getLength(mipViewsBefore); i++) {
-                ((AutoCloseable) Array.get(mipViewsBefore, i)).close();
-            }
-            ((AutoCloseable) viewBefore).close();
-            ((AutoCloseable) before).close(); // once the frames that use it are drawn
+            views.set(atlas, view);
+            textures.set(atlas, texture);
+            before.forEach(VulkanTextures::close);
             TEXTURES.values().removeIf(VulkanTextures::isClosed);
             TEXTURES.put(--lastHandle, texture);
             return lastHandle;
         } catch (Exception e) {
             LOGGER.warn("Atlas {} stays as it is: this version's Vulkan is not known", atlas.location(), e);
+            close(view);
+            close(texture);
             return 0;
+        }
+    }
+
+    /^* One of the game's images or views, or null. ^/
+    private static void close(Object resource) {
+        try {
+            if (resource != null) {
+                ((AutoCloseable) resource).close();
+            }
+        } catch (Exception e) {
+            LOGGER.warn("A Vulkan image could not be closed", e);
         }
     }
 
@@ -246,7 +261,7 @@ public final class VulkanTextures {
     }
 }
 *///?} else {
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
+import net.bichal.mods.tessera.atlas.CompressedAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 
 import java.nio.ByteBuffer;

@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress.gpu;
 
+import net.bichal.mods.tessera.compress.backend.NativeBridge;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import org.junit.jupiter.api.Test;
 
@@ -8,7 +9,6 @@ import java.nio.ByteOrder;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The startup check a GPU encoder must pass, exercised with stand-ins: the native CPU encoder as a
@@ -21,7 +21,7 @@ class GpuEncoderCheckTest {
 
     @Test
     void aCorrectEncoderPasses() {
-        assumeNative();
+        NativeBridge.assumeLoaded();
         GpuEncoderCheck.Result result = GpuEncoderCheck.run(
                 encoder((rgba, w, h, q) -> TesseraRuntime.backend().compressBc7(rgba, w, h, q)), DECODER);
         assertTrue(result.passed(), result.detail());
@@ -29,7 +29,7 @@ class GpuEncoderCheckTest {
 
     @Test
     void anEncoderThatDropsTheCutoutsFails() {
-        assumeNative();
+        NativeBridge.assumeLoaded();
         GpuEncoderCheck.Result result = GpuEncoderCheck.run(encoder((rgba, w, h, q) -> {
             ByteBuffer opaque = ByteBuffer.allocateDirect(rgba.remaining()).order(ByteOrder.LITTLE_ENDIAN);
             opaque.put(rgba.duplicate()).flip();
@@ -44,7 +44,7 @@ class GpuEncoderCheckTest {
 
     @Test
     void transposedBlocksFail() {
-        assumeNative();
+        NativeBridge.assumeLoaded();
         GpuEncoderCheck.Result result = GpuEncoderCheck.run(encoder((rgba, w, h, q) -> {
             ByteBuffer blocks = TesseraRuntime.backend().compressBc7(rgba, w, h, q);
             int bw = (w + 3) / 4, bh = (h + 3) / 4;
@@ -62,7 +62,7 @@ class GpuEncoderCheckTest {
 
     @Test
     void wrongSizeNullAndThrowingEncodersFail() {
-        assumeNative();
+        NativeBridge.assumeLoaded();
         assertFalse(GpuEncoderCheck.run(encoder((rgba, w, h, q) ->
                 ByteBuffer.allocateDirect(16).order(ByteOrder.LITTLE_ENDIAN)), DECODER).passed());
         assertFalse(GpuEncoderCheck.run(encoder((rgba, w, h, q) -> null), DECODER).passed());
@@ -89,9 +89,5 @@ class GpuEncoderCheckTest {
                 return encode.encode(rgba8, width, height, qualityPreset);
             }
         };
-    }
-
-    private static void assumeNative() {
-        assumeTrue(TesseraRuntime.isNativeActive(), "no tessera_bridge staged for this platform");
     }
 }

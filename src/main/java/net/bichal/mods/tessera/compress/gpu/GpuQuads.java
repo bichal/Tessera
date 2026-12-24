@@ -6,6 +6,7 @@ import org.lwjgl.opengl.GL31;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.FloatBuffer;
+import java.util.Arrays;
 
 /**
  * Rectangles to draw frames of animated sprites into, any number of them in one call: where, which frame and how
@@ -92,7 +93,7 @@ public final class GpuQuads {
 
     public void release() {
         GL11.glDeleteTextures(textures);
-        java.util.Arrays.fill(textures, 0);
+        Arrays.fill(textures, 0);
         MemoryUtil.memFree(data);
         data = null;
     }

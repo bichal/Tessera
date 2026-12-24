@@ -1,8 +1,10 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedLevel;
+import net.bichal.mods.tessera.atlas.AtlasChains;
+import net.bichal.mods.tessera.atlas.CompressedAtlas;
+import net.bichal.mods.tessera.atlas.CompressedLevel;
+import net.bichal.mods.tessera.atlas.Encoding;
+import net.bichal.mods.tessera.atlas.Fingerprint;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import org.lwjgl.opengl.GL15;
@@ -23,21 +25,21 @@ final class GpuStoreTask implements GpuPipeline.Task {
     /** At most this much per slice: the render thread waits for the copy. */
     private static final int PIECE = 1 << 20;
 
-    private final AtlasCompressionDriver.Fingerprint fingerprint;
+    private final Fingerprint fingerprint;
     private final CompressedAtlas atlas;
     private final boolean refused;
-    private final AtlasCompressionDriver.Encoding encoding;
+    private final Encoding encoding;
     private int buffer;
     private ByteBuffer blocks;
     private int done;
 
     /**
      * @param atlas   its levels all in one buffer, which this task deletes
-     * @param refused  see {@link AtlasCompressionDriver#storeChain}
+     * @param refused  see {@link AtlasChains#store}
      * @param encoding with the quality it was encoded at, which may have been changed since
      */
-    GpuStoreTask(AtlasCompressionDriver.Fingerprint fingerprint, CompressedAtlas atlas, boolean refused,
-                 AtlasCompressionDriver.Encoding encoding) {
+    GpuStoreTask(Fingerprint fingerprint, CompressedAtlas atlas, boolean refused,
+                 Encoding encoding) {
         this.fingerprint = fingerprint;
         this.atlas = atlas;
         this.refused = refused;
@@ -69,7 +71,7 @@ final class GpuStoreTask implements GpuPipeline.Task {
                 atlas.retainedRgba(), encoding);
         CompletableFuture.runAsync(() -> {
             try {
-                AtlasCompressionDriver.storeChain(fingerprint, chain, refused);
+                AtlasChains.store(fingerprint, chain, refused, null);
             } finally {
                 MemoryUtil.memFree(all);
             }

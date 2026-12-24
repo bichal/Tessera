@@ -5,19 +5,23 @@ import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.backend.CompressionBackend;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
-import net.bichal.mods.tessera.compress.software.Bc1PunchThrough;
-import net.bichal.mods.tessera.compress.software.ExactTransparency;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
 import net.bichal.mods.tessera.compress.gpu.GpuDispatch;
+import net.bichal.mods.tessera.compress.software.Bc1PunchThrough;
+import net.bichal.mods.tessera.compress.software.ExactTransparency;
 import net.bichal.mods.tessera.compress.software.TransparentTexelBleed;
+import org.lwjgl.opengl.EXTTextureCompressionS3TC;
+import org.lwjgl.opengl.GL42;
+import org.lwjgl.opengl.KHRTextureCompressionASTCLDR;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * BC7/BC1/ASTC encoding entry point. {@link #compressBlocking} encodes on the
+ * BC7/BC1/ASTC encoding entry point. {@link #encode} works on the
  * calling thread (callers run it off the render thread; a direct input may be changed): it applies alpha
  * bleeding (exact zeros for the GUI atlas instead, see {@link ExactTransparency}),
  * guarantees direct buffers in and out, and retries once on the pure-Java
@@ -97,11 +101,11 @@ public final class CompressionPipeline {
         /** OpenGL internal format for {@code glCompressedTexImage2D}. */
         public int glFormat() {
             return switch (this) {
-                case BC1 -> org.lwjgl.opengl.EXTTextureCompressionS3TC.GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
-                case BC7 -> org.lwjgl.opengl.GL42.GL_COMPRESSED_RGBA_BPTC_UNORM;
-                case ASTC_4X4 -> org.lwjgl.opengl.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_4x4_KHR;
-                case ASTC_6X6 -> org.lwjgl.opengl.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_6x6_KHR;
-                case BC1_ALPHA -> org.lwjgl.opengl.EXTTextureCompressionS3TC.GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
+                case BC1 -> EXTTextureCompressionS3TC.GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+                case BC7 -> GL42.GL_COMPRESSED_RGBA_BPTC_UNORM;
+                case ASTC_4X4 -> KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_4x4_KHR;
+                case ASTC_6X6 -> KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_6x6_KHR;
+                case BC1_ALPHA -> EXTTextureCompressionS3TC.GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
             };
         }
 
@@ -115,9 +119,18 @@ public final class CompressionPipeline {
         }
     }
 
+    /** Whose blocks they are. */
+    public enum Encoder {
+        GPU, NATIVE, SOFTWARE
+    }
+
+    /** @param blocks a direct little-endian buffer, as {@code glCompressedTexImage2D} takes it */
+    public record Encoded(ByteBuffer blocks, Encoder encoder) {
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/CompressionPipeline");
 
-    private static final java.util.concurrent.atomic.AtomicLong ENCODES = new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong ENCODES = new AtomicLong();
 
     private CompressionPipeline() {
     }
@@ -127,30 +140,24 @@ public final class CompressionPipeline {
         return ENCODES.get();
     }
 
-    /**
-     * Synchronous compression on the calling thread. Intended for callers that are
-     * already off the render thread (e.g. the split-atlas background stitch), where
-     * hopping through a worker pool and result queue would only add latency.
-     *
-     * <p>Guarantees: the input is handed to the backend as a direct buffer, the result
-     * is a direct little-endian buffer suitable for {@code glCompressedTexImage2D},
-     * and a native failure falls back to the pure-Java encoder once before giving up.
-     *
-     * @param mipLevel the level being encoded; the software ASTC encoder checks its quality on level 0 only
-     * @return direct buffer of BC blocks, or {@code null} if every backend failed
-     */
+    /** The blocks {@link #encode} makes on the CPU, or null. */
     public static ByteBuffer compressBlocking(String atlasKey, ByteBuffer rgba8, int width, int height,
                                               Target target, int qualityPreset, int mipLevel) {
-        return compressBlocking(atlasKey, rgba8, width, height, target, qualityPreset, mipLevel, false);
+        Encoded encoded = encode(atlasKey, rgba8, width, height, target, qualityPreset, mipLevel, false);
+        return encoded == null ? null : encoded.blocks();
     }
 
     /**
+     * Encodes one image on the calling thread. Where the native encoder fails, the pure-Java one tries once.
+     *
+     * @param mipLevel the level being encoded; the software ASTC encoder checks its quality on level 0 only
      * @param allowGpu whether BC7 may go to the experimental GPU encoder: only for atlases, which are
      *                 compressed while the game loads. A GPU encode holds the render thread until its
      *                 result is read back, so animation frames re-encoded during play stay on the CPU.
+     * @return null if no encoder could, or the format does not do for this image
      */
-    public static ByteBuffer compressBlocking(String atlasKey, ByteBuffer rgba8, int width, int height,
-                                              Target target, int qualityPreset, int mipLevel, boolean allowGpu) {
+    public static Encoded encode(String atlasKey, ByteBuffer rgba8, int width, int height,
+                                 Target target, int qualityPreset, int mipLevel, boolean allowGpu) {
         long requiredBytes = (long) width * height * 4L;
         if (width <= 0 || height <= 0 || rgba8.remaining() < requiredBytes) {
             LOGGER.error("Invalid RGBA input for atlas '{}': {}x{} needs {} bytes, buffer has {}",
@@ -172,10 +179,12 @@ public final class CompressionPipeline {
             TransparentTexelBleed.apply(input, width, height);
         }
         CompressionBackend backend = TesseraRuntime.backend();
+        Encoder encoder = TesseraRuntime.isNativeActive() ? Encoder.NATIVE : Encoder.SOFTWARE;
         ByteBuffer compressed;
         try {
             // null means the CPU.
             ByteBuffer gpu = tryGpu ? GpuDispatch.encodeBc7(input, width, height, qualityPreset) : null;
+            encoder = gpu != null ? Encoder.GPU : encoder;
             compressed = gpu != null ? gpu : encode(backend, target, input, width, height, qualityPreset,
                     bleedInEncoder, mipLevel == 0);
         } catch (Throwable t) {
@@ -184,6 +193,7 @@ public final class CompressionPipeline {
             compressed = null;
         }
         if (compressed == null && TesseraRuntime.isNativeActive()) {
+            encoder = Encoder.SOFTWARE;
             compressed = encode(TesseraRuntime.softwareBackend(), target, input, width, height, qualityPreset,
                     bleedInEncoder, mipLevel == 0);
         }
@@ -204,7 +214,7 @@ public final class CompressionPipeline {
             LOGGER.info("Atlas '{}' ({}x{}): {} block(s) re-encoded so transparent texels decode as exactly 0.",
                     atlasKey, width, height, fixed);
         }
-        return toDirect(compressed);
+        return new Encoded(toDirect(compressed), encoder);
     }
 
     private static ByteBuffer writableCopy(ByteBuffer buffer) {
@@ -220,7 +230,7 @@ public final class CompressionPipeline {
                                      int height, int quality, boolean bleed, boolean guardQuality) {
         return switch (target) {
             case BC7 -> backend.compressBc7(input, width, height, quality, bleed);
-            // BC1_ALPHA starts from the opaque encode; compressBlocking adds the alpha afterwards.
+            // BC1_ALPHA starts from the opaque encode; the alpha is added afterwards.
             case BC1, BC1_ALPHA -> backend.compressBc1(input, width, height, quality, bleed);
             case ASTC_4X4, ASTC_6X6 -> backend.supportsAstc()
                     ? backend.compressAstc(input, width, height, target.blockWidth(), target.blockHeight(), quality, guardQuality)

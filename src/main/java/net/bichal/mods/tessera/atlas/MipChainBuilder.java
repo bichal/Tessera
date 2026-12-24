@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * Builds the RGBA8 mip chain for an atlas with a 2x2 box filter, for when the game's own mip levels cannot be had
- * (see {@link AtlasCompressionDriver.AssembledAtlas}). Level 0 is the input buffer itself.
+ * (see {@link AtlasPixels}). Level 0 is the input buffer itself.
  * In a direct buffer with room for the whole chain (see {@link #chainBytes}) the native bridge writes
  * the deeper levels right after it; otherwise {@link BoxFilter#buildMipChain} makes them, as
  * new heap buffers with the same texels.

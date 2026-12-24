@@ -2,8 +2,10 @@ package net.bichal.mods.tessera.compress;
 
 import net.minecraft.client.renderer.texture.TextureAtlas;
 
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -39,8 +41,8 @@ public final class CompressedAtlases {
         KEPT_FOR_ANIMATIONS.put(atlas, rgbaBytes);
     }
 
-    public static java.util.List<TextureAtlas> keptForAnimations() {
-        return new java.util.ArrayList<>(KEPT_FOR_ANIMATIONS.keySet());
+    public static List<TextureAtlas> keptForAnimations() {
+        return new ArrayList<>(KEPT_FOR_ANIMATIONS.keySet());
     }
 
     /** Bytes the atlases kept for animations take as RGBA8888 (shown in F3 next to the compressed ones). */

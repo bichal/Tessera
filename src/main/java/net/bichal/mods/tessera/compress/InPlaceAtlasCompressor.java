@@ -1,12 +1,15 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.health.Health;
-import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.api.AtlasCompressEvent;
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver;
-import net.bichal.mods.tessera.atlas.AtlasCompressionDriver.CompressedAtlas;
+import net.bichal.mods.tessera.atlas.AtlasChains;
+import net.bichal.mods.tessera.atlas.AtlasEncoder;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
+import net.bichal.mods.tessera.atlas.AtlasPixels;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
+import net.bichal.mods.tessera.atlas.AtlasUpload;
+import net.bichal.mods.tessera.atlas.CompressedAtlas;
+import net.bichal.mods.tessera.atlas.Encoding;
+import net.bichal.mods.tessera.atlas.Fingerprint;
 import net.bichal.mods.tessera.atlas.ReusedBlocks;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
@@ -16,6 +19,8 @@ import net.bichal.mods.tessera.compress.GpuAtlasTask.Plan;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.SpriteLoader;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -157,21 +162,21 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
      */
     private void onGpu() {
         GpuAtlasTask.Known known = null;
-        AtlasCompressionDriver.Fingerprint fingerprint = AtlasKernel.available()
-                ? AtlasCompressionDriver.fingerprint(sprites, width, height, mipLevel, frames) : null;
+        Fingerprint fingerprint = AtlasKernel.available()
+                ? Fingerprint.of(sprites, width, height, mipLevel, frames) : null;
         if (fingerprint != null) {
             Plan plan = plan(fingerprint.alpha());
             if (plan == null) {
                 return;
             }
             CompressedAtlas stored = null;
-            for (AtlasCompressionDriver.Encoding encoding : new AtlasCompressionDriver.Encoding[]{
-                    AtlasCompressionDriver.Encoding.byNative(), AtlasCompressionDriver.Encoding.onGpu()}) {
+            for (Encoding encoding : new Encoding[]{
+                    Encoding.byNative(), Encoding.onGpu()}) {
                 if (stored == null) {
-                    stored = AtlasCompressionDriver.loadChain(name, plan.target(), fingerprint, mipLevel, false, encoding);
+                    stored = AtlasChains.load(name, plan.target(), fingerprint, mipLevel, false, encoding);
                 }
                 if (stored == null && plan.fallback() != null) {
-                    stored = AtlasCompressionDriver.loadChain(name, plan.fallback(), fingerprint, mipLevel, true, encoding);
+                    stored = AtlasChains.load(name, plan.fallback(), fingerprint, mipLevel, true, encoding);
                 }
             }
             if (stored != null && plan.animations() == null) {
@@ -198,8 +203,8 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private void onCpu() {
         // Sprite images may be closed once this reload completes, so everything that reads
         // them (the fingerprint, and the pixel assembly on a miss) stays synchronous.
-        AtlasCompressionDriver.Fingerprint fingerprint =
-                AtlasCompressionDriver.fingerprint(sprites, width, height, mipLevel, frames);
+        Fingerprint fingerprint =
+                Fingerprint.of(sprites, width, height, mipLevel, frames);
         if (fingerprint == null) {
             LOGGER.warn("Atlas {}: the frames of its animations could not be read; kept as RGBA8888.", name);
             return;
@@ -213,28 +218,24 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         // An atlas identical to one encoded on an earlier run comes straight off the disk cache. The chain of the
         // fallback format is cached apart, so it is only found for an atlas that was refused before.
         CompletableFuture<CompressedAtlas> job;
-        CompressedAtlas stored = AtlasCompressionDriver.loadChain(name, plan.target(), fingerprint, mipLevel, false);
+        CompressedAtlas stored = AtlasChains.load(name, plan.target(), fingerprint, mipLevel, false);
         if (stored == null && plan.fallback() != null) {
-            stored = AtlasCompressionDriver.loadChain(name, plan.fallback(), fingerprint, mipLevel, true);
+            stored = AtlasChains.load(name, plan.fallback(), fingerprint, mipLevel, true);
         }
         if (stored != null && retainFrom <= mipLevel) {
             // From the cache, but the deep levels' RGBA (for per-block frame patches) is rebuilt.
-            AtlasCompressionDriver.AssembledAtlas atlasPixels = AtlasCompressionDriver.assembleAtlasBuffer(
-                    sprites, width, height, mipLevel);
-            if (atlasPixels == null) {
-                return;
-            }
+            AtlasPixels atlasPixels = AtlasPixels.assemble(sprites, width, height, mipLevel, null);
             CompressedAtlas chain = stored;
             job = CompletableFuture.supplyAsync(() -> {
                 try (atlasPixels) {
-                    return chain.withRetained(AtlasCompressionDriver.retainedLevels(
+                    return chain.withRetained(AtlasEncoder.retainedLevels(
                             atlasPixels, width, height, mipLevel, retainFrom));
                 }
             }, TesseraCompat.backgroundExecutor());
         } else if (stored != null) {
             job = CompletableFuture.completedFuture(stored);
         } else {
-            AtlasCompressionDriver.AssembledAtlas atlasPixels = AtlasCompressionDriver.assembleAtlasBuffer(
+            AtlasPixels atlasPixels = AtlasPixels.assemble(
                     sprites, width, height, mipLevel, frames);
             if (atlasPixels == null) {
                 return;
@@ -246,18 +247,16 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 CompressedAtlas encoded;
                 boolean refused;
                 try (atlasPixels) {
-                    encoded = AtlasCompressionDriver.compress(
-                            name, plan.target(), atlasPixels, width, height, mipLevel, retainFrom, reuse);
-                    refused = encoded.levels().isEmpty() && plan.fallback() != null;
+                    encoded = AtlasEncoder.encode(name, plan.target(), atlasPixels, width, height, mipLevel, retainFrom, reuse);
+                    refused = !encoded.isComplete() && plan.fallback() != null;
                     if (refused) {
-                        encoded = AtlasCompressionDriver.compress(name, plan.fallback(), atlasPixels, width, height, mipLevel,
-                                Integer.MAX_VALUE, reuse);
+                        encoded = AtlasEncoder.encode(name, plan.fallback(), atlasPixels, width, height, mipLevel, Integer.MAX_VALUE, reuse);
                     }
                 }
                 // Written to the disk cache on its own task: the upload does not wait for zstd.
                 CompressedAtlas chain = encoded;
                 boolean inFallback = refused;
-                CompletableFuture.runAsync(() -> AtlasCompressionDriver.storeChain(fingerprint, chain, inFallback, reuse),
+                CompletableFuture.runAsync(() -> AtlasChains.store(fingerprint, chain, inFallback, reuse),
                         TesseraCompat.backgroundExecutor());
                 return encoded;
             }, TesseraCompat.backgroundExecutor());
@@ -265,11 +264,11 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
 
         if (AtlasShaders.isBlocks(name) && AtlasStreaming.wanted() && AtlasStreaming.ready()) {
             job.thenApplyAsync(whole -> {
-                AtlasStreaming.Prepared prepared = whole.levels().isEmpty() || !current() ? null : AtlasStreaming.prepare(whole, sprites, this::current);
+                SplitAtlas prepared = whole.levels().isEmpty() || !current() ? null : AtlasStreaming.prepare(whole, sprites, this::current);
                 return prepared != null ? prepared : whole;
             }, TesseraCompat.backgroundExecutor()).whenComplete((result, failure) -> {
-                AtlasStreaming.Prepared prepared = result instanceof AtlasStreaming.Prepared split ? split : null;
-                arrived(prepared != null ? prepared.rest : (CompressedAtlas) result, prepared, failure, plan);
+                SplitAtlas prepared = result instanceof SplitAtlas split ? split : null;
+                arrived(prepared != null ? prepared.rest() : (CompressedAtlas) result, prepared, failure, plan);
             });
             return;
         }
@@ -281,7 +280,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
      *
      * @param prepared what is streamed of it, or null
      */
-    private void arrived(CompressedAtlas compressed, AtlasStreaming.Prepared prepared, Throwable failure, Plan plan) {
+    private void arrived(CompressedAtlas compressed, SplitAtlas prepared, Throwable failure, Plan plan) {
         if (failure != null) {
             Health.fail(Module.COMPRESSION, name + " could not be compressed", failure);
         } else if (compressed != null && !compressed.levels().isEmpty()) {
@@ -304,15 +303,15 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     }
 
     /** @param prepared what is streamed of it, or null */
-    private void compressed(CompressedAtlas ready, Plan plan, GpuAnimations animations, AtlasStreaming.Prepared prepared) {
-        AtlasStreaming.Prepared streamed = null;
+    private void compressed(CompressedAtlas ready, Plan plan, GpuAnimations animations, SplitAtlas prepared) {
+        SplitAtlas streamed = null;
         try {
             // With Vulkan the atlas gets another image, and that a number of ours.
             int glId = Vulkan.active() ? VulkanTextures.replace(atlas, ready) : TesseraCompat.glId(atlas);
             streamed = prepared != null && AtlasStreaming.start(prepared, glId, TesseraCompat.gpuTexture(atlas)) ? prepared : null;
-            CompressedAtlas compressed = prepared != null && streamed == null ? prepared.whole : ready;
-            long resident = Vulkan.active() ? AtlasCompressionDriver.uploaded(compressed, glId != 0) : AtlasCompressionDriver.upload(glId, compressed);
-            if (resident < 0) {
+            CompressedAtlas compressed = prepared != null && streamed == null ? prepared.whole() : ready;
+            AtlasUpload.Footprint footprint = Vulkan.active() ? AtlasUpload.elsewhere(compressed, glId != 0) : AtlasUpload.toTexture(glId, compressed);
+            if (footprint == null) {
                 if (animations != null) {
                     animations.release();
                 }
@@ -323,7 +322,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             }
             CompressedAtlases.register(atlas, compressed.target());
             if (frames != null) {
-                ShaderAnimations.register(atlas, frames, TesseraCompat.animatedSprites(atlas), streamed == null ? 0 : streamed.first);
+                ShaderAnimations.register(atlas, frames, TesseraCompat.animatedSprites(atlas), streamed == null ? 0 : streamed.first());
                 SpriteImages.uploaded(atlas); // the animated ones' are not needed any more either
             } else if (animations != null) {
                 AtlasPlayer.start(animations);
@@ -334,12 +333,8 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 CompressedAnimationUploader.register(atlas, glId, compressed.target(), uploadedLevels,
                         plan.alignedLevel(), compressed.retainedRgba(), plan.animations());
             }
-            long uncompressed = 0L;
-            for (AtlasCompressionDriver.CompressedLevel level : compressed.levels()) {
-                uncompressed += (long) level.width() * level.height() * 4;
-            }
             AtlasCompressEvent.post(new AtlasCompressEvent.Post(
-                    atlas.location(), compressed.target().cacheFormat(), uncompressed - resident, resident));
+                    atlas.location(), compressed.target().cacheFormat(), footprint.saved(), footprint.resident()));
         } catch (Throwable t) {
             Health.fail(Module.COMPRESSION, name + " could not be uploaded", t);
             if (streamed != null) {

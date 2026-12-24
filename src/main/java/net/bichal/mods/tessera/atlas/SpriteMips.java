@@ -15,6 +15,7 @@ import java.nio.IntBuffer;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.DoubleUnaryOperator;
 
 /**
  * {@code mipmapFilter}: the mip levels of a sprite, made as game engines make them when they import a texture.
@@ -121,7 +122,7 @@ public final class SpriteMips {
         return now.weights();
     }
 
-    private static double[] taps(int count, java.util.function.DoubleUnaryOperator filter) {
+    private static double[] taps(int count, DoubleUnaryOperator filter) {
         double[] taps = new double[count];
         for (int i = 0; i < count; i++) {
             taps[i] = filter.applyAsDouble((i + 0.5) / 2); // in texels of the new level

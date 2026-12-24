@@ -1,7 +1,5 @@
 package net.bichal.mods.tessera.mixin;
 
-import net.bichal.mods.tessera.health.Health;
-import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
 import net.bichal.mods.tessera.compat.TesseraCompat;
@@ -11,9 +9,11 @@ import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
 import net.bichal.mods.tessera.compress.InPlaceAtlasCompressor;
 import net.bichal.mods.tessera.compress.LooseTextures;
-import net.bichal.mods.tessera.compress.TextureFiltering;
 import net.bichal.mods.tessera.compress.SpriteImages;
+import net.bichal.mods.tessera.compress.TextureFiltering;
 import net.bichal.mods.tessera.gui.DebugOverlay;
+import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.minecraft.client.renderer.texture.SpriteLoader;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -27,12 +27,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-
 /**
- * Compresses an atlas in place, right after vanilla's own {@code upload()}: the same texture and
- * atlas object, every {@code BakedQuad}, UV and vertex byte untouched. {@link InPlaceAtlasCompressor}
- * re-assembles the atlas's already placed pixels, or has the GPU read them, and re-uploads them
- * block-compressed with {@code glCompressedTexImage2D} into the same texture, respecifying its storage format.
+ * Compresses an atlas in place, right after vanilla's own {@code upload()}: the same atlas object,
+ * every {@code BakedQuad}, UV and vertex byte untouched. {@link InPlaceAtlasCompressor}
+ * re-assembles the atlas's already placed pixels, or has the GPU read them. With OpenGL the blocks go into the same
+ * texture, with {@code glCompressedTexImage2D}, which gives it another storage format. With Vulkan, where an image keeps
+ * its format, the atlas gets another image in place of the one the game made.
  *
  * <p>Static atlases are compressed with the smallest format their content allows (see
  * {@link AtlasFormats}). Atlases with animated sprites (the block atlas) are compressed too: every
