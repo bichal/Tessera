@@ -46,6 +46,8 @@ public final class SectionLayers {
 
     private static Boolean possible;
     private static int array;
+    /** A buffer with nothing to draw, for when the array has no section. */
+    private static int nothing;
     private static boolean bound;
     private static int indices;
 
@@ -60,10 +62,15 @@ public final class SectionLayers {
         bound = false;
     }
 
-    /** Leaves nothing of the last section in the array: a driver may take the next buffer of the same name for it. */
+    /**
+     * Leaves nothing of the last section in the array: a driver may take the next buffer of the same name for it, and draw from
+     * memory that is no longer there. With a buffer of its own rather than with none, which Intel's driver for Windows refuses
+     * (GL_INVALID_OPERATION), keeping the section's.
+     */
     public static void end() {
         if (bound) {
-            ARBVertexAttribBinding.glBindVertexBuffer(0, 0, 0L, 0);
+            ARBVertexAttribBinding.glBindVertexBuffer(0, nothing, 0L, DefaultVertexFormat.BLOCK.getVertexSize());
+            GlStateManager._glBindBuffer(GL15C.GL_ELEMENT_ARRAY_BUFFER, 0);
             bound = false;
         }
     }
@@ -108,13 +115,13 @@ public final class SectionLayers {
     public static boolean bind(VertexBuffer buffer) {
         // Another format is another mod's, whose attributes may be set up in a way of its own.
         if (!WorldDrawing.on() || buffer.getFormat() != DefaultVertexFormat.BLOCK || !possible()) {
-            bound = false;
+            end();
             return false;
         }
         SectionBuffer names = (SectionBuffer) buffer;
         if (!names.tessera$known()) {
+            end();
             buffer.bind();
-            bound = false;
             names.tessera$set(GL20C.glGetVertexAttribi(0, GL15C.GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING),
                     GL11C.glGetInteger(GL15C.GL_ELEMENT_ARRAY_BUFFER_BINDING));
             return true;
@@ -146,6 +153,10 @@ public final class SectionLayers {
 
     /** As the game sets a format up, with the attributes apart from the buffer they come from. */
     private static int create(VertexFormat format) {
+        nothing = GlStateManager._glGenBuffers();
+        GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, nothing);
+        GL15C.glBufferData(GL15C.GL_ARRAY_BUFFER, format.getVertexSize(), GL15C.GL_STATIC_DRAW);
+        GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, 0);
         int id = GlStateManager._glGenVertexArrays();
         GlStateManager._glBindVertexArray(id);
         List<VertexFormatElement> elements = format.getElements();
