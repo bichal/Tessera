@@ -43,14 +43,36 @@ record SplitAtlas(CompressedAtlas whole, CompressedAtlas rest, int first, Detail
     }
 
     /**
+     * {@code first}, or a level before it, so that every still texture is whole blocks at each of the levels left out: one that
+     * is not cannot be loaded, and a small one among large ones would be left with a texel or two.
+     *
+     * @param places x, y, width and height of each, or-ed together
+     */
+    static int wholeBlocks(int first, int[] places) {
+        for (int place : places) {
+            int most = Integer.numberOfTrailingZeros(place) - 1;
+            if (most > 0) { // else it is no whole blocks at any level
+                first = Math.min(first, most);
+            }
+        }
+        return first;
+    }
+
+    /** What {@link #wholeBlocks} needs to know about a sprite. */
+    private static int place(TextureAtlasSprite sprite) {
+        int padding = GameSprites.padding(sprite);
+        return sprite.getX() + padding | sprite.getY() + padding | sprite.contents().width() | sprite.contents().height();
+    }
+
+    /**
      * Splits an encoded atlas, or null when all of it is to be uploaded. Writes a file the size of what is left out: not
      * on the render thread.
      */
     static SplitAtlas of(CompressedAtlas atlas, Collection<TextureAtlasSprite> sprites) {
         Target target = atlas.target();
         List<TextureAtlasSprite> still = sprites.stream().filter(sprite -> !GameSprites.isAnimated(sprite.contents())).toList();
-        int first = firstLevel(still.stream().mapToInt(sprite -> Math.max(sprite.contents().width(), sprite.contents().height())).toArray(),
-                atlas.requestedMaxLevel());
+        int first = wholeBlocks(firstLevel(still.stream().mapToInt(sprite -> Math.max(sprite.contents().width(), sprite.contents().height())).toArray(),
+                atlas.requestedMaxLevel()), still.stream().mapToInt(SplitAtlas::place).toArray());
         if (first == 0 || target.blockWidth() != 4 || atlas.levels().size() != atlas.requestedMaxLevel() + 1
                 || atlas.levels().stream().anyMatch(level -> level.compressedBlocks() == null || !level.compressedBlocks().isDirect())) {
             LOGGER.info("{} is not streamed: its textures are not large enough, or it has no mipmaps.", atlas.atlasLocation());
@@ -62,15 +84,14 @@ record SplitAtlas(CompressedAtlas whole, CompressedAtlas rest, int first, Detail
                     left >> 20, AtlasStreaming.poolBytes() >> 20);
             return null;
         }
-        int align = 4 << first - 1; // whole blocks at each of the levels
         List<Tile> tiles = new ArrayList<>();
         long offset = 0;
         for (TextureAtlasSprite sprite : still) {
-            int padding = GameSprites.padding(sprite), x = sprite.getX() + padding, y = sprite.getY() + padding;
-            int width = sprite.contents().width(), height = sprite.contents().height();
-            if ((x | y | width | height) % align != 0 || tiles.size() == MAX_IDS) {
+            if (place(sprite) % 4 != 0 || tiles.size() == MAX_IDS) {
                 continue;
             }
+            int padding = GameSprites.padding(sprite), x = sprite.getX() + padding, y = sprite.getY() + padding;
+            int width = sprite.contents().width(), height = sprite.contents().height();
             long bytes = 0;
             for (int level = 0; level < first; level++) {
                 bytes += target.levelBytes(width >> level, height >> level);
@@ -78,6 +99,10 @@ record SplitAtlas(CompressedAtlas whole, CompressedAtlas rest, int first, Detail
             int size = Math.max(AtlasStreaming.UNIT, Integer.highestOneBit(2 * Math.max(width, height) - 1));
             tiles.add(new Tile(tiles.size() + 1, x, y, width, height, size, offset, (int) bytes));
             offset += bytes;
+        }
+        if (tiles.isEmpty()) {
+            LOGGER.info("{} is not streamed: none of its textures is made of whole blocks.", atlas.atlasLocation());
+            return null;
         }
         DetailFile detail;
         try {

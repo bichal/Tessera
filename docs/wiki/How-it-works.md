@@ -184,8 +184,9 @@ top; `#grass` gives it the biome's colour, and `""` takes a block off the list.
 ## Mipmap streaming
 
 A block of a 512x pack shows all of its texels only from closer than two blocks, and few blocks are that close. With
-`mipStreaming` the texture of the block atlas starts at the mip level where most sprites are 64 texels wide. The levels
-before that wait in a file, and a pool of `streamingPoolMb` has those of the sprites that are near:
+`mipStreaming` the texture of the block atlas starts at the mip level where most sprites are 64 texels wide, or one before
+it where smaller ones are in the same atlas. The levels before that wait in a file, and a pool of `streamingPoolMb` has
+those of the sprites that are near:
 
 - Every few ticks the vertex shaders note the sprites of the vertices that are close enough to need more detail, in a
   buffer that is read back once the GPU is through. Nothing has to know about models or other mods, and the fragment

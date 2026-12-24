@@ -98,6 +98,18 @@ class StreamingShadersTest {
         assertEquals(2, SplitAtlas.firstLevel(mixed, 4), "a few large ones are most of the area");
     }
 
+    /** A 1024x pack whose atlas also has the 16x textures of a mod. */
+    @Test
+    void smallTexturesAmongLargeOnesCanBeLoadedToo() {
+        int large = 1024 | 2048, small = 16 | 1024;
+        assertEquals(4, SplitAtlas.wholeBlocks(4, new int[]{large, large}));
+        int first = SplitAtlas.wholeBlocks(4, new int[]{large, small});
+        assertEquals(3, first);
+        assertEquals(0, (small >> first - 1) % 4, "whole blocks at the last level left out");
+        assertEquals(3, SplitAtlas.wholeBlocks(3, new int[]{large, 17}), "one of an odd size cannot be loaded at any level");
+        assertEquals(0, SplitAtlas.wholeBlocks(0, new int[]{small}));
+    }
+
     @Test
     void entityLevelsStopWhereAFaceIsTwoTexels() {
         assertEquals(3, EntityMipmaps.levels(64, 64)); // 32, 16, and the mark
