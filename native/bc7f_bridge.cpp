@@ -20,12 +20,6 @@ using namespace basist::bc7f;
 constexpr uint32_t kPartial = cPackBC7FlagDefaultPartiallyAnalytical & ~cPackBC7FlagPBitOptMode6;
 constexpr uint32_t kFull = cPackBC7FlagDefaultNonAnalytical & ~cPackBC7FlagPBitOptMode6;
 
-std::once_flag g_init;
-
-void Init() {
-    std::call_once(g_init, [] { basist::basisu_transcoder_init(); });
-}
-
 void ToPixels(basist::color_rgba* pixels, const uint8_t* rgba_block) {
     for (int i = 0; i < 16; i++) {
         pixels[i].set(rgba_block[i * 4], rgba_block[i * 4 + 1], rgba_block[i * 4 + 2], rgba_block[i * 4 + 3]);
@@ -34,6 +28,11 @@ void ToPixels(basist::color_rgba* pixels, const uint8_t* rgba_block) {
 
 }  // namespace
 
+void EnsureTables() {
+    static std::once_flag once;
+    std::call_once(once, [] { basist::basisu_transcoder_init(); });
+}
+
 uint32_t FlagsForPreset(int quality_preset) {
     // Preset 0 resolves the mode from block statistics and measures only the complex blocks;
     // the others measure every candidate (about twice the time, still a few ms per atlas).
@@ -41,14 +40,14 @@ uint32_t FlagsForPreset(int quality_preset) {
 }
 
 void EncodeBlock(uint8_t* out_block, const uint8_t* rgba_block, uint32_t flags) {
-    Init();
+    EnsureTables();
     basist::color_rgba pixels[16];
     ToPixels(pixels, rgba_block);
     fast_pack_bc7_auto_rgba(out_block, pixels, flags);
 }
 
 uint32_t BlockError(const uint8_t* block, const uint8_t* rgba_block) {
-    Init();
+    EnsureTables();
     basist::color_rgba pixels[16];
     ToPixels(pixels, rgba_block);
     return calc_sse(block, pixels);
@@ -85,13 +84,13 @@ bool Measure(const uint8_t* block, const uint8_t* rgba_block, Score& score) {
 }  // namespace
 
 uint32_t VisibleError(const uint8_t* block, const uint8_t* rgba_block) {
-    Init();
+    EnsureTables();
     Score score;
     return Measure(block, rgba_block, score) ? score.error : UINT32_MAX;
 }
 
 void RefineBlock(uint8_t* block, const uint8_t* rgba_block) {
-    Init();
+    EnsureTables();
     Score best;
     if (block[0] == 0 || !Measure(block, rgba_block, best)) {
         return;

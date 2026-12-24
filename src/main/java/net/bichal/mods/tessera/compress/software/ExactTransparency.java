@@ -120,7 +120,7 @@ public final class ExactTransparency {
         private final int[] idx = new int[16], colourIdx = new int[16], alphaIdx = new int[16];
         private final int[] stored = new int[5], colourStored = new int[5], alphaStored = new int[5];
         private final int[] tryIdx = new int[16], tryStored = new int[5], rec = new int[4];
-        private final long[] best = new long[2], candidate = new long[2];
+        private final long[] best = new long[2];
 
         long[] encode(int[] block) {
             for (int i = 0; i < 16; i++) {

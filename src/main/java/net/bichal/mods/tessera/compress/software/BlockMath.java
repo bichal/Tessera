@@ -61,7 +61,7 @@ final class BlockMath {
     }
 
     /**
-     * A component of {@code bits} bits (4 to 7) as 8, by repeating its upper ones, as every decoder of BC1 and BC7 does.
+     * A component of {@code bits} bits (4 to 8) as 8, by repeating its upper ones, as every decoder of BC1 and BC7 does.
      */
     static int expandFrom(int valueBits, int bits) {
         return (valueBits << (8 - bits)) | (valueBits >>> (2 * bits - 8));

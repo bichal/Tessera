@@ -160,9 +160,9 @@ public final class Bc7Decoder {
         }
         for (int i = 0; i < endpoints; i++) {
             for (int c = 0; c < 3; c++) {
-                e[i][c] = expand(e[i][c], cb);
+                e[i][c] = BlockMath.expandFrom(e[i][c], cb);
             }
-            e[i][3] = alphaBits > 0 ? expand(e[i][3], ab) : 255;
+            e[i][3] = alphaBits > 0 ? BlockMath.expandFrom(e[i][3], ab) : 255;
         }
 
         int[] subsetOf = new int[16];
@@ -226,10 +226,6 @@ public final class Bc7Decoder {
 
     static int interpolate(int e0, int e1, int weight) {
         return ((64 - weight) * e0 + weight * e1 + 32) >> 6;
-    }
-
-    private static int expand(int v, int bits) {
-        return bits == 8 ? v : (v << (8 - bits)) | (v >>> (2 * bits - 8));
     }
 
     /** {@code count} bits at bit {@code pos} of the 128-bit block. */

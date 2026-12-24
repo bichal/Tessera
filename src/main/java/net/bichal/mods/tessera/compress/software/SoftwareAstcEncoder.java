@@ -102,21 +102,18 @@ public final class SoftwareAstcEncoder {
         private final int texels;
         /** RGBA of each texel, 0..255. */
         private final int[] px;
-        private final double[] t;
         private final int[] w;
-        // Weight grids: {4x4 grid, and for 6x6 blocks the 5x5 grid}, each as bilinear infill.
+        /** Weight grids, each as bilinear infill: 4x4, and for 6x6 blocks 5x5 as well. */
+        private final Infill grid4, grid5;
         /** Error of what this worker wrote against the visible texels (squared, per sample), and the samples. */
         double squaredError;
         long samples;
-        private final Infill grid4;
-        private final Infill grid5;
 
         Encoder(int blockWidth, int blockHeight) {
             this.blockWidth = blockWidth;
             this.blockHeight = blockHeight;
             this.texels = blockWidth * blockHeight;
             this.px = new int[texels * 4];
-            this.t = new double[texels];
             this.w = new int[texels];
             this.grid4 = new Infill(blockWidth, blockHeight, 4, 4);
             this.grid5 = blockWidth == 6 ? new Infill(blockWidth, blockHeight, 5, 5) : null;

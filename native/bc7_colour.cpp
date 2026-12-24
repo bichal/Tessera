@@ -8,6 +8,7 @@
 
 #include "bc7_colour.h"
 
+#include "bc7f_bridge.h"
 #include "basisu_transcoder.h"
 #include "basisu_transcoder_internal.h"
 #include "basisu_transcoder_uastc.h"
@@ -16,7 +17,6 @@
 #include <cfloat>
 #include <cmath>
 #include <cstring>
-#include <mutex>
 
 namespace tessera_bc7 {
 
@@ -484,15 +484,10 @@ bool Measure(const uint8_t* encoded, const Texels& block, float& error, int& los
     return true;
 }
 
-void Init() {
-    static std::once_flag once;
-    std::call_once(once, [] { basist::basisu_transcoder_init(); });
-}
-
 }  // namespace
 
 float ColourError(const uint8_t* encoded, const uint8_t* rgba_block) {
-    Init();
+    tessera_bc7f::EnsureTables();
     Texels block;
     bool opaque;
     Read(rgba_block, block, opaque);
@@ -502,7 +497,7 @@ float ColourError(const uint8_t* encoded, const uint8_t* rgba_block) {
 }
 
 float ImproveColours(uint8_t* encoded, const uint8_t* rgba_block, float error, int partitions) {
-    Init();
+    tessera_bc7f::EnsureTables();
     Texels block;
     bool opaque;
     Read(rgba_block, block, opaque);
@@ -609,6 +604,7 @@ float ImproveColours(uint8_t* encoded, const uint8_t* rgba_block, float error, i
         if (Measure(alternative, block, alternative_error, alternative_lost) && alternative_error < error && alternative_lost <= lost) {
             std::memcpy(encoded, alternative, 16);
             error = alternative_error;
+            lost = alternative_lost;
         }
     }
     return error;

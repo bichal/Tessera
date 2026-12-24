@@ -262,7 +262,6 @@ public final class Bc1PunchThrough {
         private int candidateIndices;
         private int refinedHigh;
         private int refinedLow;
-        private final double[] weights = new double[BlockMath.BLOCK_TEXELS];
 
         /** Orders the endpoints for the mode, picks each texel's index; returns the squared error. */
         private long assign(int[] block, boolean[] visible, int high, int low, boolean fourColour) {
@@ -334,7 +333,6 @@ public final class Bc1PunchThrough {
                             case 1 -> 0.0;
                             default -> 0.5;
                         };
-                weights[i] = w;
                 double v = 1.0 - w;
                 aa += w * w;
                 ab += w * v;

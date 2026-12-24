@@ -83,7 +83,8 @@ target_compile_definitions(basisu_bc7f PRIVATE
 if(MSVC)
     target_compile_options(basisu_bc7f PRIVATE $<$<CONFIG:Release>:/O2> /fp:fast /bigobj /GR- /W0 /Gy)
 else()
-    target_compile_options(basisu_bc7f PRIVATE -O3 -ffast-math -fno-exceptions -fno-rtti -w
+    # Its authors ask for -fno-strict-aliasing: it reads blocks through pointers of other types.
+    target_compile_options(basisu_bc7f PRIVATE -O3 -ffast-math -fno-strict-aliasing -fno-exceptions -fno-rtti -w
         -ffunction-sections -fdata-sections)
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
         target_compile_options(basisu_bc7f PRIVATE -msse4.1)
@@ -159,8 +160,9 @@ if(MSVC)
             /fp:fast
     )
     # No /arch:AVX2: an AVX2-only binary loads fine on pre-AVX2 CPUs and then
-    # dies with an illegal-instruction fault the JVM cannot catch. x64 MSVC
-    # defaults to SSE2, which every x86_64 CPU supports.
+    # dies with an illegal-instruction fault the JVM cannot catch. MSVC itself keeps
+    # to SSE2 on x64; what is written with intrinsics (astcenc, bc1_encoder.cpp, the
+    # transcoder's popcount) needs SSE4.1 and POPCNT, the floor of the whole bridge.
     # No C++ exceptions cross the JNI boundary (every entry point returns a
     # plain status code), so unwinding support is disabled.
     string(REGEX REPLACE "/EH[sc]+" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")

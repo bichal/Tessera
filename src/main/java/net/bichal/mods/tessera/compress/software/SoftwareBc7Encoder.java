@@ -4,9 +4,7 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 
 /**
- * Pure-Java BC7 block encoder: the fallback when the native encoder is not
- * loaded, and what animated frames use on the render thread (where the native
- * encoder's per-call cost is too high).
+ * Pure-Java BC7 block encoder: the fallback when the native encoder is not loaded.
  *
  * <p>Single-subset modes only, no partitions and no rotation:
  * <ul>
@@ -81,7 +79,6 @@ public final class SoftwareBc7Encoder {
         private final int[] q0 = new int[5], q1 = new int[5];          // stored values, [4] = mode 6 p-bit
         private final int[] r0 = new int[4], r1 = new int[4];          // reconstructed 8-bit endpoints
         private final int[] best0 = new int[5], best1 = new int[5];
-        private final int[] bestR0 = new int[4], bestR1 = new int[4];
 
         // Mode 4/5 colour and alpha parts, kept while the other part is fitted.
         private final int[] colourIdx = new int[TEXELS], alphaIdx = new int[TEXELS];
@@ -198,8 +195,6 @@ public final class SoftwareBc7Encoder {
                     bestError = error;
                     System.arraycopy(q0, 0, best0, 0, 5);
                     System.arraycopy(q1, 0, best1, 0, 5);
-                    System.arraycopy(r0, 0, bestR0, 0, 4);
-                    System.arraycopy(r1, 0, bestR1, 0, 4);
                     System.arraycopy(idx, 0, bestIdx, 0, TEXELS);
                 }
                 if (pass == REFINE_PASSES || error == 0 || !leastSquares(first, count, weights)) {
@@ -403,19 +398,15 @@ public final class SoftwareBc7Encoder {
             int bestV = 0;
             float bestError = Float.MAX_VALUE;
             for (int v = Math.max(0, base - 1); v <= Math.min(max, base + 2); v++) {
-                float d = expand(v, bits) - e[c];
+                float d = BlockMath.expandFrom(v, bits) - e[c];
                 if (d * d < bestError) {
                     bestError = d * d;
                     bestV = v;
                 }
             }
             stored[c] = bestV;
-            rec[c] = expand(bestV, bits);
+            rec[c] = BlockMath.expandFrom(bestV, bits);
         }
-    }
-
-    static int expand(int v, int bits) {
-        return bits == 8 ? v : (v << (8 - bits)) | (v >>> (2 * bits - 8));
     }
 
     static void flip(int[] indices, int top) {

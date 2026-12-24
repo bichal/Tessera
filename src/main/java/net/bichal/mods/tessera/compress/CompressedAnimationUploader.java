@@ -41,17 +41,15 @@ import java.util.stream.IntStream;
  * 4x4-block-aligned regions, which {@link #alignedMipLevels} guarantees by
  * capping the atlas's compressed mip chain.
  *
- * <p>Everything encoded on the render thread uses the plain software encoder:
- * the native one costs about 5 ms per call whatever the size (its setup and
- * thread pool), and a tick can need over a hundred small encodes, which the
- * self-test measured at 100-800 ms per tick against under 1 ms in software.
+ * <p>A tick can need over a hundred small encodes, so the render thread does as few as it can, with
+ * {@link FrameEncoder#fast the fastest encoder}:
  * <ul>
  *   <li>Every frame is precoded: when the atlas is registered, each keyframe and each
  *       blended step of every animated sprite is encoded once in the background with the
  *       atlas's own encoder and quality ({@link AnimationPrecoder}). Steady-state cost is a
  *       lookup by which frame it is ({@link AnimationFrames#key}) and one small GPU upload per
  *       sprite and mip level; no pixel is read. A frame shown before the precode lands is
- *       encoded in software meanwhile, and replaced.</li>
+ *       encoded by the fast one meanwhile, and replaced.</li>
  *   <li>Deep mip levels (patched per frame change, mixed with neighbouring sprites) and frames
  *       other mods upload are looked up by content: each distinct image is encoded once,
  *       then only hashed.</li>
