@@ -5,6 +5,7 @@ import net.bichal.mods.tessera.compress.AnimationReader.Frame;
 import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 /**
  * What the frames of an animated sprite are and what they look like, shared by the precode and by
@@ -93,6 +94,11 @@ final class AnimationFrames {
     static boolean drawsBlend(Timeline timeline, int index, int subFrame) {
         int[] indices = timeline.indices();
         return BLEND == Blend.SHADER || subFrame > 0 && indices[index] != indices[(index + 1) % indices.length];
+    }
+
+    /** A region's place in its atlas, as a key. */
+    static long place(int x, int y) {
+        return (long) x << 32 | y & 0xFFFFFFFFL;
     }
 
     /** A frame on its own. */
@@ -261,7 +267,7 @@ final class AnimationFrames {
                 heights[level] = images[level].getHeight();
                 bytes += widths[level] * heights[level] * 4;
             }
-            ByteBuffer texels = ByteBuffer.allocateDirect(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            ByteBuffer texels = ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN);
             for (int level = from; level <= to; level++) {
                 TesseraCompat.copyImage(images[level], texels, offsets[level]);
             }
@@ -275,7 +281,7 @@ final class AnimationFrames {
 
         /** One level's texels, from the start of the buffer returned. */
         ByteBuffer level(int level) {
-            return texels.slice(offsets[level], widths[level] * heights[level] * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            return texels.slice(offsets[level], widths[level] * heights[level] * 4).order(ByteOrder.LITTLE_ENDIAN);
         }
     }
 }

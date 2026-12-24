@@ -89,13 +89,13 @@ class StreamingShadersTest {
 
     @Test
     void theAtlasBeginsWhereMostOfItHas64Texels() {
-        assertEquals(0, AtlasStreaming.firstLevel(sizes(1000, 16), 4));
-        assertEquals(1, AtlasStreaming.firstLevel(sizes(1000, 128), 4));
-        assertEquals(3, AtlasStreaming.firstLevel(sizes(1000, 512), 4));
-        assertEquals(2, AtlasStreaming.firstLevel(sizes(1000, 512), 2), "no further than there are levels");
+        assertEquals(0, SplitAtlas.firstLevel(sizes(1000, 16), 4));
+        assertEquals(1, SplitAtlas.firstLevel(sizes(1000, 128), 4));
+        assertEquals(3, SplitAtlas.firstLevel(sizes(1000, 512), 4));
+        assertEquals(2, SplitAtlas.firstLevel(sizes(1000, 512), 2), "no further than there are levels");
         int[] mixed = Arrays.copyOf(sizes(2000, 16), 2010);
         Arrays.fill(mixed, 2000, 2010, 256);
-        assertEquals(2, AtlasStreaming.firstLevel(mixed, 4), "a few large ones are most of the area");
+        assertEquals(2, SplitAtlas.firstLevel(mixed, 4), "a few large ones are most of the area");
     }
 
     @Test

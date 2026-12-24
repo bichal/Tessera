@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
 import java.util.Collection;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -89,7 +90,7 @@ abstract class AtlasPlayer {
      * {@link #resume}.
      */
     static AtlasPlayer pause(TextureAtlas atlas) {
-        AtlasPlayer paused = new AtlasPlayer(atlas, java.util.List.of(), Map.of()) {
+        AtlasPlayer paused = new AtlasPlayer(atlas, List.of(), Map.of()) {
             @Override
             boolean has(SpriteContents contents) {
                 return false;
@@ -196,7 +197,7 @@ abstract class AtlasPlayer {
         long start = TesseraSelfTest.ENABLED ? System.nanoTime() : 0L;
         flush();
         if (TesseraSelfTest.ENABLED) {
-            CompressedAnimationUploader.EncodeStats.addDraw(System.nanoTime() - start);
+            AnimationStats.addDraw(System.nanoTime() - start);
         }
     }
 }

@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
-import net.bichal.mods.tessera.compress.backend.AtlasKernel;
+import net.bichal.mods.tessera.compress.backend.NativeBridge;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.compress.software.ExactTransparency;
 import org.junit.jupiter.api.Test;
@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Which textures outside atlases are compressed, and what has to come back from their blocks. */
 class LooseTexturesTest {
@@ -43,9 +42,9 @@ class LooseTexturesTest {
 
     @Test
     void emptyTexelsStayEmptyAndTheOthersKeepTheirColour() {
-        assumeTrue(AtlasKernel.available(), "no tessera_bridge staged for this platform; run the native build first");
+        NativeBridge.assumeLoaded();
         ByteBuffer image = entityLike(5);
-        ByteBuffer blocks = LooseTextures.encodeFace(image, SIZE, SIZE, Target.BC7, 4);
+        ByteBuffer blocks = LooseEncoder.encodeFace(image, SIZE, SIZE, Target.BC7, 4);
         assertNotNull(blocks, "an ordinary entity texture is compressed");
         ByteBuffer decoded = TesseraRuntime.decodeBc7(blocks, SIZE, SIZE).order(ByteOrder.LITTLE_ENDIAN);
         for (int i = 0; i < SIZE * SIZE; i++) {
@@ -53,18 +52,18 @@ class LooseTexturesTest {
                 assertEquals(0, decoded.getInt(i * 4), "texel " + i);
             }
         }
-        assertTrue(LooseTextures.closeEnough(image, decoded, SIZE * SIZE));
+        assertTrue(LooseEncoder.closeEnough(image, decoded, SIZE * SIZE));
     }
 
     @Test
     void aTextureThatWouldNotLookTheSameIsLeftAlone() {
-        assumeTrue(AtlasKernel.available(), "no tessera_bridge staged for this platform; run the native build first");
+        NativeBridge.assumeLoaded();
         ByteBuffer image = image();
         Random random = new Random(3);
         for (int i = 0; i < SIZE * SIZE; i++) {
             image.putInt(i * 4, random.nextInt() | 0xFF000000);
         }
-        assertNull(LooseTextures.encodeFace(image, SIZE, SIZE, Target.BC7, 4));
+        assertNull(LooseEncoder.encodeFace(image, SIZE, SIZE, Target.BC7, 4));
     }
 
     @Test
@@ -74,13 +73,13 @@ class LooseTexturesTest {
             image.putInt(i * 4, i < SIZE ? 0xFF808080 : 0);
             decoded.putInt(i * 4, i < SIZE ? 0xFF888888 : 0); // 8 off in three channels: 31 dB
         }
-        assertFalse(LooseTextures.closeEnough(image, decoded, SIZE * SIZE));
+        assertFalse(LooseEncoder.closeEnough(image, decoded, SIZE * SIZE));
         for (int i = 0; i < SIZE; i++) {
             decoded.putInt(i * 4, 0xFF828282); // 2 off: 43 dB
         }
-        assertTrue(LooseTextures.closeEnough(image, decoded, SIZE * SIZE));
+        assertTrue(LooseEncoder.closeEnough(image, decoded, SIZE * SIZE));
         decoded.putInt((SIZE * SIZE - 1) * 4, 0x00000001);
-        assertFalse(LooseTextures.closeEnough(image, decoded, SIZE * SIZE), "an empty texel that is not");
+        assertFalse(LooseEncoder.closeEnough(image, decoded, SIZE * SIZE), "an empty texel that is not");
     }
 
     @Test
@@ -90,11 +89,11 @@ class LooseTexturesTest {
             image.putInt(i * 4, i % 2 == 0 ? 0xFF808080 : 0x00FFFFFF);
             decoded.putInt(i * 4, i % 2 == 0 ? 0xFF848484 : 0x00000000);
         }
-        assertTrue(LooseTextures.closeAsSeen(image, decoded, SIZE * SIZE), "the colour of what cannot be seen does not matter");
+        assertTrue(LooseEncoder.closeAsSeen(image, decoded, SIZE * SIZE), "the colour of what cannot be seen does not matter");
         for (int i = 1; i < SIZE * SIZE; i += 2) {
             decoded.putInt(i * 4, 0x40FFFFFF);
         }
-        assertFalse(LooseTextures.closeAsSeen(image, decoded, SIZE * SIZE), "that it can now be seen does");
+        assertFalse(LooseEncoder.closeAsSeen(image, decoded, SIZE * SIZE), "that it can now be seen does");
     }
 
     @Test

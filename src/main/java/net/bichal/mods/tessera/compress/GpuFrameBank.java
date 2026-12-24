@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
@@ -105,8 +106,8 @@ final class GpuFrameBank {
         GL43C.glCopyImageSubData(pages.get((int) (s >>> 48)), GL11.GL_TEXTURE_2D, 0,
                 (int) (s >>> 24) & 0xFFFFFF, (int) s & 0xFFFFFF, 0,
                 atlasId, GL11.GL_TEXTURE_2D, level, x, y, 0, w, h, 1);
-        if (net.bichal.mods.tessera.selftest.TesseraSelfTest.ENABLED) {
-            CompressedAnimationUploader.EncodeStats.bankCopies++;
+        if (TesseraSelfTest.ENABLED) {
+            AnimationStats.bankCopies++;
         }
         return true;
     }
@@ -124,8 +125,8 @@ final class GpuFrameBank {
         TesseraCompat.bindTexture(atlasId);
         long slot = ((long) position[0] << 48) | ((long) position[1] << 24) | position[2];
         slots.put(blocks, slot);
-        if (net.bichal.mods.tessera.selftest.TesseraSelfTest.ENABLED) {
-            CompressedAnimationUploader.EncodeStats.bankFills++;
+        if (TesseraSelfTest.ENABLED) {
+            AnimationStats.bankFills++;
         }
         return slot;
     }

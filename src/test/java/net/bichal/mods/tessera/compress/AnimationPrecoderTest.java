@@ -15,11 +15,13 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -134,7 +136,7 @@ class AnimationPrecoderTest {
         assertTrue(AtlasKernel.buildFrames(image, 8, 16, map, map, new int[]{0, 8, 0, 0}, new double[]{0.5}, 0, 0, out, hash));
         for (int[] corner : new int[][]{{0, 9, 0, 0}, {1, 0, 0, 0}, {-1, 0, 0, 0}, {0, 0, 0, 9}, {0, Integer.MAX_VALUE, 0, 0}}) {
             assertTrue(!AtlasKernel.buildFrames(image, 8, 16, map, map, corner, new double[]{0.5}, 0, 0, out, hash),
-                    java.util.Arrays.toString(corner));
+                    Arrays.toString(corner));
         }
         assertTrue(!AtlasKernel.buildFrames(image, 8, 17, map, map, new int[4], new double[]{0.5}, 0, 0, out, hash), "image too small");
         assertTrue(!AtlasKernel.buildFrames(image, 8, 16, map, map, new int[8], new double[2], 0, 0, out, new long[2]), "output too small");
@@ -252,7 +254,6 @@ class AnimationPrecoderTest {
         assertNull(AnimationPrecoder.load(cache, key, sprites, Target.BC7, 0, 5), "nothing stored yet");
         AnimationPrecoder.Result encoded = AnimationPrecoder.encode(sprites, Target.BC7, 0, 5);
         AnimationPrecoder.store(cache, key, encoded, Target.BC7, 0);
-        assertTrue(!cache.hasLevelEntries(), "not taken for an entry of the old layout");
 
         AnimationPrecoder.Result read = AnimationPrecoder.load(cache, key, sprites, Target.BC7, 0, 5);
         assertNotNull(read);
@@ -280,7 +281,7 @@ class AnimationPrecoderTest {
     void aCancelledPrecodeStopsAtTheNextBatch() {
         List<AnimationPrecoder.Sprite> sprites = List.of(sprite("one", 16, 16, 4, true, 3));
         int[] asked = {0};
-        assertThrows(java.util.concurrent.CancellationException.class,
+        assertThrows(CancellationException.class,
                 () -> AnimationPrecoder.encode(sprites, Target.BC7, 0, 5, () -> asked[0]++ == 1));
         assertEquals(2, asked[0]);
     }
