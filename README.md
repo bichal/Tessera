@@ -1,7 +1,7 @@
 ![Tessera](./docs/media/banner.png)
 
 <p align="center">
-<img src="https://img.shields.io/badge/Video_memory-up_to_--75%25%0A-1f9d55?style=for-the-badge" alt="Up to 75% less video memory">
+<img src="https://img.shields.io/badge/Video_memory-up_to_--75%25-1f9d55?style=for-the-badge" alt="Up to 75% less video memory">
 <img src="https://img.shields.io/badge/Minecraft-1.21_--_26.3-3c8527?style=for-the-badge" alt="Minecraft 1.21 to 1.21.11 and 26.1 to 26.3">
 <img src="https://img.shields.io/badge/NeoForge_and_Fabric-Client_only-e8710a?style=for-the-badge" alt="NeoForge and Fabric, client only">
 </p>
@@ -35,7 +35,7 @@ Tessera needs [Celeris](https://github.com/bichal/Celeris) too. Put both in your
 ## Requirements
 
 - Minecraft 1.21 to 1.21.11 and 26.1 to 26.3, NeoForge or Fabric (with Fabric API), on your own computer (client only).
-- Windows, Linux, or macOS on Apple Silicon. On Android launchers (Pojav and similar) it works without native code, with a simpler encoder. What gets compressed depends on the formats your graphics driver offers: Tessera checks at startup and leaves everything as vanilla if it offers none.
+- Windows, Linux or macOS. On Android launchers (Pojav and similar) it works without native code, with a simpler encoder. What gets compressed depends on the formats your graphics driver offers: Tessera checks at startup and leaves everything as vanilla if it offers none.
 
 ## Learn more
 

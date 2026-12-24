@@ -98,6 +98,15 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   for the GPU without an end if it stopped answering, and leaked an image when the render thread was too late to start it.
 - `asyncUpload` left its buffer behind when compression was turned off in the middle of an upload.
 - With Vulkan, an atlas that could not be replaced left the new image behind, or the game with half of the change.
+- F3 did not show Tessera's lines on Minecraft 1.21.5 to 1.21.9, nor on Fabric from 1.21.10 on unless they were turned on in
+  the debug options. The self-test looks for them now.
+- `everythingOnGpu`: an atlas that the GPU gave back to the CPU could be given a format whose animation frames the CPU does not
+  encode. When its animations failed, their textures were deleted twice, which could take those of others. An error in the
+  middle of the check of an atlas left the count of pixels running, and the game could not begin one of its own. The texture
+  with the frames of an animation could be wider than the GPU takes.
+- An empty `cacheDirectory` in the file put the disk cache in the game's folder.
+- The disk cache could not be written on a file system that does not replace files at once, as some network drives.
+- The filter that keeps a harmless message of the game (MC-293754) out of the log looked at the messages of every mod.
 - Compressed textures had texels of the wrong hue: grey pebbles in dirt were purple, and the specks of iron ore and the stone
   around them green and violet. The encoders only looked at the size of the error; blocks whose colours are visibly off are now
   encoded again by a search that keeps the hue. The textures are encoded anew once, on the next start.

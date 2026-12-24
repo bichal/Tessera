@@ -28,8 +28,9 @@ static void onCompress(AtlasCompressEvent.Pre event) {
 }
 ```
 
-Atlases with animated textures can only be BC1 or BC7: with another format they stay RGBA8888. On Minecraft 1.21 and
-1.21.1 the events of the very first load may not arrive, as NeoForge's bus does not deliver any until mods have loaded.
+Atlases with animated textures can only be BC1 or BC7, or what the GPU encodes with `everythingOnGpu`: with another format
+they stay RGBA8888. On Minecraft 1.21 and 1.21.1 the events of the very first load may not arrive, as NeoForge's bus does
+not deliver any until mods have loaded.
 
 `TesseraFeatures` says whether the native encoder is in use, and what the encoder is called.
 
@@ -55,7 +56,7 @@ src/main/java/net/bichal/mods/tessera/
   api/                  # AtlasCompressEvent, TesseraFeatures
   atlas/                # an atlas from its sprites to the GPU: layout, pixels, mip chain, encoding, disk cache keys, upload
   cache/                # the disk cache's files
-  client/               # settings screen, key bindings, notices
+  client/               # settings screen, notices
   compat/               # what differs between game versions, loaders and drivers
   compress/             # which encoder does what; animations, streaming, loose textures, and the shaders that are rewritten
   compress/backend/     # the native library and its Java stand-in
@@ -63,6 +64,7 @@ src/main/java/net/bichal/mods/tessera/
   compress/software/    # the pure-Java encoders
   config/               # the settings, declared once for both loaders
   gui/                  # F3
+  keybinds/             # F3+4 (NeoForge up to 1.21.4)
   health/               # turns off what fails, and blames crashes
   mixin/                # hooks into the game, all of them short
   selftest/             # the checks of a real game (see Building)
