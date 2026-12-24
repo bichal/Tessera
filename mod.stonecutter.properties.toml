@@ -30,12 +30,11 @@ mod_menu = true
 # Minecraft version being built) from mavenLocal() first, then from `maven`.
 # version: artifact version compiled against.
 # version_range: versions the loader accepts at runtime.
-# embed: it is inside Tessera's jar, so nobody has to install it. NeoForge prefers one in the mods folder,
-# even an older one: the dependency in neoforge.mods.toml says what to do then.
+# offer_download: without it Tessera is off, and the title screen offers to download it (RequiredMods).
 [depends_on.celeris]
 version = "0.5.0"
 version_range = "[0.5.0,)"
-embed = true
+offer_download = true
 artifact = "net.bichal.mods:celeris-{mc}"
 maven = "https://bichal.github.io/Celeris/maven"
 repo = "bichal/Celeris"
@@ -106,6 +105,7 @@ server_side = "unsupported"
 
 # github: README links to that repository become Celeris's page on each site.
 [publish.dependencies.celeris]
+type = "required"
 modrinth = "sQphaM3I"
 curseforge = "celeris"
 github = "bichal/Celeris"

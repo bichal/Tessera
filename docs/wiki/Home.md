@@ -9,7 +9,7 @@ Tessera makes Minecraft use less video memory. Start here.
 - [Developers](Developers.md): events for other mods, and where things are in the code
 - [Building](Building.md): from source, and the self-test
 
-[Celeris](https://github.com/bichal/Celeris), the library it uses, is inside Tessera's file since version 0.6.0. Older
-versions need it in the same `mods` folder.
+Tessera needs [Celeris](https://github.com/bichal/Celeris) in the same `mods` folder, and can
+[download it for you](Requirements-and-files.md#celeris).
 
 Found a bug? [Open an issue](https://github.com/bichal/Tessera/issues).

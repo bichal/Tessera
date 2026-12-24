@@ -58,9 +58,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Changed
 
-- Celeris is inside Tessera's jars, 0.5.0 or newer: nobody has to install it. A copy of 0.5.0 or newer in the `mods`
-  folder can stay there. On NeoForge an older one has to go, as NeoForge prefers it to the one inside: its error screen
-  says so.
+- Tessera needs Celeris 0.5.0 or newer. Without it the game starts anyway, with Tessera off, and a window on the title
+  screen has a button that downloads it from GitHub to the `mods` folder and one that opens its releases. Tessera only
+  takes the file it was built with, by its SHA-256.
 - The settings are declared once for both loaders, and have the same names, limits and comments in either file. On Fabric a
   file that cannot be read is kept as `tessera.properties.unreadable` instead of being written over, and a value that
   cannot be is named in the log.

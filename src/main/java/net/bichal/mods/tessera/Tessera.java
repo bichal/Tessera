@@ -15,6 +15,7 @@ import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.gui.KnownEngineBugLogFilter;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
+import net.bichal.mods.tessera.requiredmods.RequiredMods;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.minecraft.client.Minecraft;
@@ -55,6 +56,9 @@ public final class Tessera {
         warmUp.start();
 
         ModCompat.isKerriaLoaded();
+
+        //? if neoforge && <1.21.10
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.bichal.mods.tessera.keybinds.TesseraKeyBinds::onKeyInput);
 
         //? if fabric {
         /*net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> onClientTick());
@@ -149,6 +153,10 @@ public final class Tessera {
     private volatile Config.Loaded lastAppliedSettings;
 
     public Tessera(IEventBus modEventBus, ModContainer modContainer) {
+        if (RequiredMods.offerMissing()) {
+            return;
+        }
+
         modContainer.registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
 
         modContainer.registerExtensionPoint(

@@ -24,10 +24,10 @@ Modrinth and CurseForge. If one of the sites fails, the others still get theirs,
 uploads the files that are missing. The build logic's wiki explains
 [how a release works](https://github.com/bichal/BichalBuildLogic/blob/main/docs/wiki/Publishing.md).
 
-Celeris is inside Tessera's jars (`embed = true` under `[depends_on.celeris]`), so players do not wait for a site to
-approve it. A version of Tessera can still only be released once the version of Celeris it needs is: if the TOML has
+A version of Tessera can only be released once the version of Celeris it needs is: if the TOML has
 `ci_build_from_source = true`, release Celeris first, and take that line out. An alpha or beta can come out before, with the
-last alpha or beta of that Celeris: release one of it first.
+last alpha or beta of that Celeris: release one of it first. Neither has to wait for a site to approve Celeris, as Tessera
+downloads it from its GitHub release (`offer_download = true` under `[depends_on.celeris]`).
 
 ## This wiki
 

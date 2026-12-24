@@ -22,7 +22,9 @@
     "fabricloader": ">=0.16",
     "minecraft": "${fabric_minecraft_version_range}",
     "java": ">=21",
-    "fabric-api": "*",
+    "fabric-api": "*"
+  },
+  "recommends": {
     "celeris": "${celeris_fabric_version_range}"
   },
   "suggests": {

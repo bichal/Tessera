@@ -3,6 +3,7 @@
 	"minVersion": "0.8",
 	"package": "net.bichal.mods.tessera.mixin",
 	"compatibilityLevel": "${java}",
+	"plugin": "net.bichal.mods.tessera.requiredmods.RequiredModsPlugin",
 	"refmap": "tessera.refmap.json",
 	"client": [
 		"ClientLevelMixin",

@@ -15,9 +15,19 @@
 | 1.21.11 | `tessera-<version>+1.21.11.jar` |
 | 26.1--26.3 | `tessera-<version>+26.1.jar` |
 
-[Celeris](https://github.com/bichal/Celeris) is inside each of them. If other mods need it too, a copy of it can stay in
-the `mods` folder. On NeoForge that copy has to be of version 0.5.0 or newer, because NeoForge prefers it to the one
-inside: if the game stops and asks for a newer Celeris, delete the old file.
+## Celeris
+
+Tessera needs [Celeris](https://github.com/bichal/Celeris) in the same `mods` folder. The Modrinth and CurseForge apps
+install it with Tessera. If it is missing or too old, the game starts with Tessera off, and a window on the title screen has:
+
+- **Download**: gets the version Tessera was made with from Celeris's GitHub releases, checks that it is that very file, and
+  puts it in your `mods` folder. Then start the game again. An older Celeris can stay there: the newest one is used.
+- **See versions**: opens those [releases](https://github.com/bichal/Celeris/releases), to get it yourself.
+- **Play without Tessera**: goes on to the title screen.
+
+Tessera downloads nothing until you press the button.
+
+## JVM flags
 
 Tessera works without any setup. These JVM flags unlock Celeris's fastest code paths:
 
