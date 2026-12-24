@@ -21,7 +21,8 @@ Tessera needs [Celeris](https://github.com/bichal/Celeris) in the same `mods` fo
 install it with Tessera. If it is missing or too old, the game starts with Tessera off, and a window on the title screen has:
 
 - **Download**: gets the version Tessera was made with from Celeris's GitHub releases, checks that it is that very file, and
-  puts it in your `mods` folder. Then start the game again. An older Celeris can stay there: the newest one is used.
+  puts it in your `mods` folder. It takes the file for Windows, Linux or macOS, whichever you have, and the one for all of
+  them on any other system. Then start the game again. An older Celeris can stay there: the newest one is used.
 - **See versions**: opens those [releases](https://github.com/bichal/Celeris/releases), to get it yourself.
 - **Play without Tessera**: goes on to the title screen.
 
