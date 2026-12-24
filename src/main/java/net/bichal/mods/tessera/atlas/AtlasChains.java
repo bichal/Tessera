@@ -35,7 +35,9 @@ public final class AtlasChains {
     /** The disk cache, in the directory configured now. */
     public static synchronized AtlasCache cache() {
         if (cache == null) {
-            cache = new AtlasCache(Platform.gameDir().resolve(Config.get(Config.CACHE_DIRECTORY)), Health.ok(Module.CACHE));
+            String directory = Config.get(Config.CACHE_DIRECTORY);
+            // An empty name, which only the file can have, would put it in the game directory itself.
+            cache = new AtlasCache(Platform.gameDir().resolve(directory.isBlank() ? Config.CACHE_DIRECTORY.getDefault() : directory), Health.ok(Module.CACHE));
             // Once per session, or when the directory setting changes; a directory listing, negligible next to encoding.
             cache.prune(AtlasCache.configuredMaxBytes());
         }

@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.cache;
 
+import net.bichal.mods.celeris.util.AtomicFiles;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import org.slf4j.LoggerFactory;
 
@@ -9,8 +10,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
@@ -177,7 +178,11 @@ public final class AtlasCache {
             for (Path file : (Iterable<Path>) files::iterator) {
                 String name = file.getFileName().toString();
                 if (name.contains(like) && name.endsWith(format.fileExtension())) {
-                    used.put(file, Files.getLastModifiedTime(file).toMillis());
+                    try {
+                        used.put(file, Files.getLastModifiedTime(file).toMillis());
+                    } catch (NoSuchFileException gone) {
+                        // pruned meanwhile, as another game with the same folder may do
+                    }
                 }
             }
         }
@@ -254,7 +259,6 @@ public final class AtlasCache {
         if (!on) {
             return;
         }
-        Files.createDirectories(cacheDirectory);
         long total = 0;
         List<ByteBuffer> blocks = new ArrayList<>();
         int[] lengths = new int[levels.size()];
@@ -291,23 +295,16 @@ public final class AtlasCache {
                     .putInt(notes.remaining()).put(NOTES_MAGIC).flip());
         }
 
-        Path tempFile = Files.createTempFile(cacheDirectory, key, ".tmp");
-        try {
-            try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-                ByteBuffer[] sources = parts.toArray(new ByteBuffer[0]);
-                // A gathering write takes a limited number of buffers at a time, in order.
-                for (int first = 0; first < sources.length; ) {
-                    channel.write(sources, first, Math.min(sources.length - first, 1024));
-                    while (first < sources.length && !sources[first].hasRemaining()) {
-                        first++;
-                    }
+        AtomicFiles.write(fileFor(key, format), channel -> {
+            ByteBuffer[] sources = parts.toArray(new ByteBuffer[0]);
+            // A gathering write takes a limited number of buffers at a time, in order.
+            for (int first = 0; first < sources.length; ) {
+                channel.write(sources, first, Math.min(sources.length - first, 1024));
+                while (first < sources.length && !sources[first].hasRemaining()) {
+                    first++;
                 }
             }
-            Files.move(tempFile, fileFor(key, format), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            Files.deleteIfExists(tempFile);
-            throw e;
-        }
+        });
     }
 
     /** Default on-disk cap; override with {@code -Dtessera.cache.maxMB=N}. */

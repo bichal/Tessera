@@ -178,7 +178,8 @@ public final class ReusedBlocks {
         return AtlasChains.areMipLevels(levels, base.width(), base.height(), target)
                 && parts.stream().allMatch(part -> part.levels > 0 && part.levels <= levels.size()
                 && part.x >= 0 && part.y >= 0 && part.width > 0 && part.height > 0
-                && (long) part.x + part.width <= base.width() && (long) part.y + part.height <= base.height());
+                && (long) part.x + part.width <= base.width() && (long) part.y + part.height <= base.height()
+                && (part.x | part.y | part.width | part.height) % (4L << part.levels - 1) == 0);
     }
 
     /**
@@ -200,7 +201,7 @@ public final class ReusedBlocks {
                 if (copy.to.levels <= level) {
                     continue;
                 }
-                int theirColumns = other.levels.get(level).width() / 4, shift = level + 2;
+                int theirColumns = (other.levels.get(level).width() + 3) / 4, shift = level + 2;
                 int wide = copy.to.width >> shift, high = copy.to.height >> shift;
                 for (int row = 0; row < high; row++) {
                     int to = ((copy.to.y >> shift) + row) * columns + (copy.to.x >> shift);
