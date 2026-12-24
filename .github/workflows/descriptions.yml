@@ -26,7 +26,7 @@ permissions: {}
 
 jobs:
   descriptions:
-    uses: bichal/BichalBuildLogic/.github/workflows/mod-description.yml@dbadd11173a72cbaee8d6c793500fd66f4b7db32 # bichal-build-logic main, 2026-12-24 (no release tags yet)
+    uses: bichal/BichalBuildLogic/.github/workflows/mod-description.yml@ce007f5442940b0e30ec53424512937ff999a83e # bichal-build-logic main, 2026-12-24 (no release tags yet)
     # Reads the repository; Modrinth is updated with its own token.
     permissions:
       contents: read
