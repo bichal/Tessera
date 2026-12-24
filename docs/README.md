@@ -2,7 +2,7 @@
 
 | Path | Published to | When |
 |---|---|---|
-| `../README.md` | GitHub, and the Modrinth and CurseForge descriptions (minus `<!-- publish:off -->` blocks) | Modrinth: on each `v*` tag (README pushes only render it). CurseForge: paste the `descriptions` artifact (no API exists) |
+| `../README.md` | GitHub, and the Modrinth and CurseForge descriptions (minus `<!-- publish:off -->` blocks) | Modrinth: on the tag of each release (README pushes only render it). CurseForge: `bichal publish curseforge` puts it in the clipboard, to paste it (no API exists) |
 | `changelogs/<version>.md` | Changelog of that version on Modrinth, CurseForge and the GitHub release | On the `v<version>` tag (CI fails if the file is missing) |
 | `wiki/` | The [wiki](https://github.com/bichal/Tessera/wiki), which the README links to | By the Mods workflow of bichal-build-logic: with each *action: release*, or alone with *action: wiki* |
 | `media/` | Images used by the README (made absolute for Modrinth/CurseForge) | With the README |

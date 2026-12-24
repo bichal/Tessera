@@ -5,44 +5,84 @@
 <img src="https://img.shields.io/badge/Minecraft-1.20_--_26.3-3c8527?style=for-the-badge" alt="Minecraft 1.20 to 1.21.11 and 26.1 to 26.3">
 <img src="https://img.shields.io/badge/NeoForge_and_Fabric-Client_only-e8710a?style=for-the-badge" alt="NeoForge and Fabric, client only">
 </p>
+<!-- publish:off -->
+<!-- Only on GitHub: CurseForge wants links to other sites at the bottom of the page, after the description. -->
 <p align="center">
-<!-- publish:only modrinth -->
-<a href="https://www.curseforge.com/projects/1643537"><img src="https://img.shields.io/badge/Download_on-CurseForge-f16436?style=for-the-badge&logo=curseforge&logoColor=white" alt="Download on CurseForge"></a>
-<!-- /publish:only -->
-<!-- publish:only curseforge -->
 <a href="https://modrinth.com/mod/olpctCIW"><img src="https://img.shields.io/badge/Download_on-Modrinth-1bd96a?style=for-the-badge&logo=modrinth&logoColor=white" alt="Download on Modrinth"></a>
-<!-- /publish:only -->
-<!-- publish:only github -->
+<a href="https://www.curseforge.com/projects/1643537"><img src="https://img.shields.io/badge/Download_on-CurseForge-f16436?style=for-the-badge&logo=curseforge&logoColor=white" alt="Download on CurseForge"></a>
 <a href="https://github.com/bichal/Tessera/releases"><img src="https://img.shields.io/badge/Download_on-GitHub-24292f?style=for-the-badge&logo=github&logoColor=white" alt="Download on GitHub"></a>
-<!-- /publish:only -->
 </p>
+<!-- publish:on -->
 
-> **Tessera makes Minecraft use less video memory.** It shrinks the game's textures on your graphics card by up to **75%**, and the game looks exactly the same. Helpful with big resource packs, large modpacks, or a GPU without much memory.
+> **Tessera makes Minecraft's textures take up to 75% less video memory, and the game looks the same.** It helps most with high-resolution resource packs and large modpacks.
 
-## What it does
+![The same village without and with Tessera: 13.3 MB of textures become 3.3 MB](./docs/media/comparison.jpg)
 
-- Keeps the game's textures in a smaller format on your graphics card. The game looks the same. It picks the format your GPU takes: BC1 (with 1-bit alpha for cut-out textures) and BC7 on PC graphics cards, ASTC on ARM GPUs (Apple Silicon, Android).
-- Compresses the block atlas too, animated textures included: each animation frame is encoded once, when the game loads. With [Kerria](https://modrinth.com/mod/kerria-opt) installed, atlases with animated textures are left to Kerria.
-- Frees RAM too: the game keeps copies of the textures it has already sent to the graphics card, and Tessera drops the ones nothing reads again.
-- Works in the background, so loading textures does not freeze the game.
-- Leaves shaders and other visual mods working.
-- Can draw textures better, if you want: sharper mipmaps, and smooth, bilinear, bicubic and anisotropic filtering made for texture atlases, as game engines have them. Textures larger than you need can be made smaller as they load. The detail of high-resolution packs can be kept in VRAM only for what is near.
-- Shows the savings: press F3 to see how much video memory it saves.
-- Has its own settings screen, with presets. The default one, Balanced, is stable. The others go further, and say so when they are experimental: compress mobs and the GUI as well, let the shaders play the animations, or leave all of the work to your graphics card.
+Minecraft 1.21.1 with its own textures. The blocks of a 512x pack go from 1365 MB to 341.
 
-It needs [Celeris](https://github.com/bichal/Celeris), a library, in the same `mods` folder. If you do not have it, or yours is too old, Tessera says so on the title screen and can download it for you.
+## What you get by installing it
+
+- **Smaller textures in video memory.** Blocks, items, particles and paintings are kept in a compressed format that your graphics card reads directly. Animated ones too: each frame is compressed once.
+- **A faster world.** Drawing it takes less work for the processor: from 487 to 717 frames per second in Minecraft 1.21.1, on a laptop with an RTX 4080 and a render distance of 16. Sodium does this in its own way, so with it there is nothing left to do here.
+- **Less RAM.** The game keeps copies of textures it has already sent to the graphics card. Tessera frees the ones nothing reads again, 23 MB with a 128x pack of the blocks.
+- **Compression in the background.** The game does not freeze for it, and keeps the result on disk for the next start.
+
+F3 and the settings screen show how much you are saving. Shader packs and other visual mods keep working.
+
+## What you can turn on
+
+All of this is off at first. Turn it on in Tessera's settings, one by one or with a preset. Most of it is experimental, and the settings say which.
+
+### Block surfaces
+
+**Texture Relief** gives the textures of blocks depth, from 0 to 4. It guesses the depth from how light each pixel is, so some textures suit it better than others.
+
+![Texture Relief from 0 to 4 on a brick pillar](./docs/media/relief.jpg)
+
+**Ground Transitions** lets grass, dirt, sand and stone run into each other over the edge of the block. **Varied Textures** makes cobblestone, gravel and the like look a little different on every block.
+
+![Ground Transitions off and on](./docs/media/ground-transitions.jpg)
+
+### Everything else
+
+- **Texture filtering:** smooth, bilinear, bicubic and anisotropic, without textures bleeding into each other. Mobs and armour can have it too.
+- **Better mipmaps:** the smaller versions of textures that are drawn from afar, made as game engines do, so that they stay sharp.
+- **Mipmap streaming:** for packs of 256x and up. Only what is near you is in video memory in full detail, and the 341 MB of that 512x pack become 5, plus 64 for what is near.
+- **Smaller textures:** a limit to their size, or whatever fits in your video memory.
+- **More to compress:** mobs and the GUI as well, or all of the work on your graphics card instead of the processor.
+
+Block surfaces, texture filtering and mipmap streaming need OpenGL 4.2, so they do not work on macOS or with Vulkan. They are also off while a shader pack is in use.
 
 ## Requirements
 
-- Minecraft 1.20 to 1.21.11 and 26.1 to 26.3, NeoForge or Fabric (with Fabric API), and Forge on 1.20 and 1.20.1, on your own computer (client only).
-- Windows, Linux or macOS. On Android launchers (Pojav and similar) it works without native code, with a simpler encoder. What gets compressed depends on the formats your graphics driver offers: Tessera checks at startup and leaves everything as vanilla if it offers none.
+- **Minecraft** 1.20 to 1.21.11, or 26.1 to 26.3. Take the file made for your version.
+- **NeoForge, or Fabric** with Fabric API. Forge on 1.20 and 1.20.1.
+- **[Celeris](https://github.com/bichal/Celeris)**, a library, in the same `mods` folder. If it is missing or too old the game still starts, and Tessera offers to download it for you.
+- **Windows, Linux or macOS.** It also runs on Android launchers such as Pojav.
+
+Only you need it: servers and other players do not.
+
+How much you save depends on your graphics card, because the blocks are most of the total:
+
+| Graphics | What is compressed |
+|---|---|
+| NVIDIA, AMD, Intel Arc | Blocks, items, particles, paintings and the rest. Mobs and the GUI if you turn them on |
+| Other Intel graphics | Only what has no animations, such as paintings, and so not the blocks: their OpenGL driver is too slow at updating them. With Vulkan, on Minecraft 26.2 and later, the blocks too |
+| Macs and Android | Only what has no animations, in the formats the driver has |
+
+If the driver has none of the formats Tessera uses, the textures stay as they were. With Kerria installed, those with animations are left to it, the blocks among them.
 
 ## Learn more
 
-The **[Tessera wiki](https://github.com/bichal/Tessera/wiki)** has the settings, how it works, the memory numbers and
-the developer guide.
+The **[Tessera wiki](https://github.com/bichal/Tessera/wiki)** explains every setting, how it works and what the memory numbers mean. It also has a guide for developers.
 
 <p align="center">
+<!-- publish:only curseforge -->
+<a href="https://modrinth.com/mod/olpctCIW"><img src="https://img.shields.io/badge/Also_on-Modrinth-1bd96a?style=for-the-badge&logo=modrinth&logoColor=white" alt="Also on Modrinth"></a>
+<!-- /publish:only -->
+<!-- publish:only modrinth -->
+<a href="https://www.curseforge.com/projects/1643537"><img src="https://img.shields.io/badge/Also_on-CurseForge-f16436?style=for-the-badge&logo=curseforge&logoColor=white" alt="Also on CurseForge"></a>
+<!-- /publish:only -->
 <a href="https://github.com/bichal/Tessera/issues"><img src="https://img.shields.io/badge/Found_a_bug-Report_it-d73a4a?style=for-the-badge&logo=github&logoColor=white" alt="Report a bug"></a>
 <a href="https://github.com/bichal/Tessera/tree/main/docs/changelogs"><img src="https://img.shields.io/badge/Whats_new-Changelog-2f81f7?style=for-the-badge&logo=github&logoColor=white" alt="Changelog"></a>
 </p>
@@ -71,8 +111,6 @@ See [`LICENSE`](./LICENSE) for the full summary.
 Tessera is made by Bichal. If you use, modify, or redistribute Tessera, or build on it, keep this credit and name Bichal as the original author. This requirement is an additional term under section 7 of the AGPL-3.0.
 
 Want to use Tessera in a closed-source or commercial project? Contact Bichal for a separate commercial license.
-
-<!-- publish:on -->
 
 ---
 
