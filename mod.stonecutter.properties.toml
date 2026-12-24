@@ -14,7 +14,7 @@ group = "net.bichal.mods"
 package = "net.bichal.mods.tessera"
 version = "0.5.5"
 authors = "Bichal"
-description = "Tessera: Minecraft's textures take less video memory, and look the same."
+description = "Compresses Minecraft's textures to about a quarter of their video memory and draws the world with less CPU work. Optional sharper mipmaps, texture filtering and block relief. Client-side only."
 side = "CLIENT"
 issues = "https://github.com/bichal/Tessera/issues"
 # Packed into the jar by bichal-build-logic: icon (square) for the mod list of
