@@ -67,7 +67,7 @@ How much you save depends on your graphics card, because the blocks are most of 
 | Graphics | What is compressed | To have the blocks too |
 |---|---|---|
 | NVIDIA, AMD, Intel Arc | Blocks, items, particles, paintings and the rest. Mobs and the GUI if you turn them on | Nothing to do |
-| Other Intel graphics | What has no animations, such as paintings: their OpenGL driver stalls when a compressed texture is updated | Vulkan, on Minecraft 26.2 and later, or the preset All GPU |
+| Other Intel graphics | What has no animations, such as paintings: their OpenGL driver stalls when a compressed texture is updated | "Animation Frames in VRAM", the preset All GPU, or Vulkan on Minecraft 26.2 and later |
 | Macs, Android and ARM computers | The same as on NVIDIA, if the OpenGL driver has ASTC. If it does not, only paintings and the like, or nothing | There is no other way yet |
 
 That preset is very experimental. If the driver has none of the formats Tessera uses, the textures stay as they were. With Kerria installed, those with animations are left to it, the blocks among them.

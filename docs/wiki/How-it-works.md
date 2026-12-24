@@ -213,8 +213,9 @@ compressed blocks. `animationsInShader` does it as game engines such as Godot, U
   edges stay clean. Other textures drawn by the same shaders are told apart by their size.
 - The game blends the frames of some textures only, those that ask for it. With `smoothAnimations` the shader blends all of
   them. As frames are never encoded together, it costs no memory.
-- Intel's integrated GPUs, where `compressAnimatedAtlases` does nothing because their driver stalls when frames are
-  written into a compressed texture, can use it: no frame is written.
+- Intel's integrated GPUs, where `compressAnimatedAtlases` alone does nothing because their driver stalls when frames are
+  uploaded into a compressed texture, can use it: no frame is written. On an Iris Xe the uploads left 12 frames per second;
+  with the shaders, or with the frames copied from VRAM (`animationFramesInVram`), it runs as fast as with nothing compressed.
 - The game's own coordinates still point at the sprite's place, which holds its first frame. A shader Tessera does not
   see, from another mod, draws that one.
 

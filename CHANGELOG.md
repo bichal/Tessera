@@ -8,6 +8,10 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 ### Added
 
 - Minecraft 1.20 to 1.20.6, on NeoForge and Fabric. The file for 1.20 and 1.20.1 is for Forge as well.
+- Minecraft 26.4 and 26.4.1, on NeoForge and Fabric, with a file of their own.
+- With `animationFramesInVram` atlases with animations, the blocks among them, are compressed on Intel's integrated GPUs too.
+  Their OpenGL driver stalls when a frame is uploaded into a compressed texture (12 frames per second on an Iris Xe), but not
+  when it is copied from another one: 1100, as with nothing compressed.
 - `fasterWorld` (on by default): the world is drawn with less work for the processor, which is what limits the frame rate
   wherever the graphics card is not. On 1.20 to 1.21.4 its sections share one vertex array instead of having one each: 487 to
   717 frames per second on an RTX 4080 with 1.21.1. Later versions skip repeated binds, sections with nothing in them and
@@ -95,6 +99,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- `fasterWorld` on Intel's OpenGL driver for Windows, Minecraft 1.20 to 1.21.4 (0.5.5-beta.1 only): the driver refuses to take
+  the last section out of the vertex array they share, with an error for every layer of every frame. The array kept a buffer
+  that was gone after a reload, and the game crashed in the driver. A buffer of Tessera's own takes its place now.
 - Clearing old entries from the disk cache deleted any `.bc7`, `.bc1` or `.tmp` file in its folder, whoever had put it there:
   with `cacheDirectory` on a folder that has other files, those were at risk.
 - A damaged file in the disk cache could have blocks copied from outside of what was read, and crash the game. Sizes and

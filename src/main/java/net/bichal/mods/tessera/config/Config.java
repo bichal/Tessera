@@ -124,7 +124,8 @@ public final class Config {
             EXPERIMENTAL. Keeps the animation frames drawn in VRAM and copies them on the GPU instead of
             uploading them every tick (OpenGL 4.3; not on macOS). Takes up to 64 MB of VRAM per atlas, or
             twice animationMemoryMb if that is more. Whether it is faster depends on the driver. Always on
-            with gpuCompression.
+            with gpuCompression. On Intel's integrated GPUs, with OpenGL, the block atlas is compressed only with
+            this, animationsInShader or everythingOnGpu: their driver stalls at each upload.
             """);
     public static final Setting<Boolean> SMOOTH_ANIMATIONS = FILE.bool("animations.smoothAnimations", false, """
             EXPERIMENTAL. With animationsInShader, blends every animation's frames into each other, not only of

@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.atlas;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.Vulkan;
+import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -77,7 +78,7 @@ public final class AtlasPolicy {
         boolean forced = Boolean.getBoolean("tessera.compressAnimated");
         boolean wanted = forced
                 || (Config.get(Config.COMPRESS_ANIMATED_ATLASES)
-                && !integratedIntel());
+                && (!integratedIntel() || CompressedAnimationUploader.keepsFramesInVram(target)));
         return wanted && !ModCompat.isKerriaLoaded() && (onGpu || target.takesFrames());
     }
 
@@ -86,7 +87,9 @@ public final class AtlasPolicy {
     /**
      * Whether the GPU is an Intel one. Their drivers are slow at the small compressed sub-image uploads
      * animated atlases need every frame change (the render thread stalls in the driver while the GPU sits
-     * idle), so animated atlases stay RGBA8888 there unless {@code -Dtessera.compressAnimated=true}.
+     * idle: 12 frames per second on an Iris Xe, where copies from a texture run at the 1100 of the game alone),
+     * so animated atlases stay RGBA8888 there unless their frames are in VRAM already ({@code animationFramesInVram})
+     * or with {@code -Dtessera.compressAnimated=true}.
      * Not cached until a GL context answers.
      */
     private static boolean integratedIntel() {
@@ -107,7 +110,8 @@ public final class AtlasPolicy {
             intel = result;
             if (result) {
                 LoggerFactory.getLogger("Tessera").info(
-                        "Intel integrated GPU ({}): animated atlases stay uncompressed to avoid driver stalls; "
+                        "Intel integrated GPU ({}): animated atlases are compressed only with animationFramesInVram, "
+                                + "animationsInShader or everythingOnGpu, as its driver stalls at each upload of a frame; "
                                 + "-Dtessera.compressAnimated=true overrides", renderer);
             }
             return result;

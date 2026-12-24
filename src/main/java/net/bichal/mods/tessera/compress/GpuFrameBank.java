@@ -69,16 +69,18 @@ final class GpuFrameBank {
                 * target.bytesPerBlock();
     }
 
-    /** A bank for an atlas, or {@code null} where this context cannot copy compressed images (render thread). */
+    /** A bank for an atlas, or {@code null} where there can be none (render thread). */
     static GpuFrameBank create(String atlasName, CompressionPipeline.Target target) {
+        return possible(target) ? new GpuFrameBank(atlasName, target) : null;
+    }
+
+    /** Whether this context can copy compressed images of the format (render thread). */
+    static boolean possible(CompressionPipeline.Target target) {
         if (Vulkan.active() || target.blockWidth() != 4 || target.blockHeight() != 4 || !GpuCapabilities.detect().supported()) {
-            return null;
+            return false;
         }
         var caps = GL.getCapabilities();
-        if (!(caps.OpenGL42 || caps.GL_ARB_texture_storage)) {
-            return null;
-        }
-        return new GpuFrameBank(atlasName, target);
+        return caps.OpenGL42 || caps.GL_ARB_texture_storage;
     }
 
     /** VRAM held by every bank (render thread). */

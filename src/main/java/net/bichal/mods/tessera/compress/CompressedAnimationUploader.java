@@ -116,6 +116,15 @@ public final class CompressedAnimationUploader {
         return !hasAnimatedSprites || !GlTextures.GPU_ANIMATION || AnimationReader.AVAILABLE;
     }
 
+    private static boolean wantsFramesInVram() {
+        return Config.get(Config.GPU_COMPRESSION) || Config.get(Config.ANIMATION_FRAMES_IN_VRAM);
+    }
+
+    /** Whether frames of an atlas in {@code target} would be sent once and copied on the GPU from then on. */
+    public static boolean keepsFramesInVram(Target target) {
+        return wantsFramesInVram() && GpuFrameBank.possible(target);
+    }
+
     /**
      * Called after a successful compressed upload of {@code atlas}.
      *
@@ -124,8 +133,7 @@ public final class CompressedAnimationUploader {
     public static void register(TextureAtlas atlas, int glId, Target target, int maxUploadedLevel,
                                 int alignedLevel, Map<Integer, MipChainBuilder.MipLevel> deepLevels,
                                 Map<Object, TextureAtlasSprite> spritesByState) {
-        GpuFrameBank bank = Config.get(Config.GPU_COMPRESSION) || Config.get(Config.ANIMATION_FRAMES_IN_VRAM)
-                ? GpuFrameBank.create(atlas.location().toString(), target) : null;
+        GpuFrameBank bank = wantsFramesInVram() ? GpuFrameBank.create(atlas.location().toString(), target) : null;
         AtlasState state = new AtlasState(glId, target, alignedLevel, new DeepLevels(atlas, target, alignedLevel, maxUploadedLevel, deepLevels),
                 spritesByState, bank, new IdentityHashMap<>(), new IdentityHashMap<>(), new IdentityHashMap<>(), new AnimationPrecode());
         drop(COMPRESSED_ATLASES.put(atlas, state));

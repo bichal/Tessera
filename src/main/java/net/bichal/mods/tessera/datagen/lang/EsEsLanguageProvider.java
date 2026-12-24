@@ -78,7 +78,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         addConfigOption("animationMemoryMb", "Memoria de Animaciones",
                 "Memoria que pueden ocupar los pasos de mezcla de las texturas animadas de un atlas. Las texturas vanilla conservan todos los pasos con cualquier valor. Los paquetes de alta resolución se mezclan en menos pasos para no pasarse: uno de 128x necesita unos 100 para conservarlos todos. Un valor mayor gasta esa RAM de más y alarga el primer arranque.");
         addConfigOption("animationFramesInVram", "Frames de Animación en VRAM (Experimental)",
-                "EXPERIMENTAL: guarda los frames de las animaciones en la memoria de vídeo y los copia en la GPU en vez de subirlos en cada tick. Necesita OpenGL 4.3 (no disponible en macOS) y hasta 64 MB de VRAM por atlas, o el doble de la memoria de animaciones si es más. Que sea más rápido depende del driver.");
+                "EXPERIMENTAL: guarda los frames de las animaciones en la memoria de vídeo y los copia en la GPU en vez de subirlos en cada tick. Necesita OpenGL 4.3 (no disponible en macOS) y hasta 64 MB de VRAM por atlas, o el doble de la memoria de animaciones si es más. Que sea más rápido depende del driver. En las gráficas integradas de Intel los bloques solo se comprimen con esto, o si los shaders reproducen las animaciones.");
 
         // Opciones de Mipmaps y Filtrado
         addConfigOption("mipmapFilter", "Filtro de Mipmaps",
