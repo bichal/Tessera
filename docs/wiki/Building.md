@@ -64,7 +64,10 @@ different there.
 | `-PselftestScreen=true` | opens the settings screen and all of its sections, instead of checking the atlases |
 | `-PselftestDump=<folder>` | writes every compressed atlas there, as it was and as it came out, in raw RGBA |
 | `-PselftestWorld=<commands file>` | builds a world to take screenshots of, instead of checking the atlases |
+| `-PselftestModes=true` | how long frames take with each way of handling the animated blocks, instead of checking the atlases. Up to 1.21.1, and from 26.1 on |
 
 In your own game, `-Dtessera.formats=astc` and `-Dtessera.compatMode=true` do what the two properties of that name do.
+`-Dtessera.selftest=true -Dtessera.selftest.modes=true` compares the ways of handling the animated blocks on your graphics
+card, and closes the game after some minutes. It opens a world of its own and does not change your settings file.
 
 [Back to Home](Home.md)

@@ -20,7 +20,8 @@ import java.util.List;
  *   <li>{@link OpenGlRun}, unless asked for another: every texture Tessera has touched, read back through OpenGL;</li>
  *   <li>{@link VulkanRun}, the same when the game draws with Vulkan, where they cannot be read back;</li>
  *   <li>{@link ScreenRun} ({@code -Dtessera.selftest.screen=true}): the settings screen;</li>
- *   <li>{@link WorldShot} ({@code -Dtessera.selftest.world=<file>}): nothing; a world to photograph.</li>
+ *   <li>{@link WorldShot} ({@code -Dtessera.selftest.world=<file>}): nothing; a world to photograph;</li>
+ *   <li>{@link ModesRun} ({@code -Dtessera.selftest.modes=true}): nothing; how fast each way of animating the blocks is.</li>
  * </ul>
  */
 public final class TesseraSelfTest {
@@ -50,7 +51,7 @@ public final class TesseraSelfTest {
             return;
         }
         if (run == null) {
-            run = WorldShot.COMMANDS != null ? new WorldShot() : ScreenRun.WANTED ? new ScreenRun()
+            run = WorldShot.COMMANDS != null ? new WorldShot() : ScreenRun.WANTED ? new ScreenRun() : ModesRun.WANTED ? new ModesRun()
                     : Vulkan.active() ? new VulkanRun() : new OpenGlRun();
         }
         try {

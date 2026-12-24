@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.mixin;
 
 import net.bichal.mods.tessera.compress.SceneView;
+import net.bichal.mods.tessera.selftest.ModesRun;
 import net.minecraft.client.renderer.LevelRenderer;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
@@ -51,5 +52,6 @@ public abstract class SceneViewMixin {
     @Inject(method = {"renderLevel", "render"}, at = @At("RETURN"), require = 0)
     private void tessera$end(CallbackInfo ci) {
         SceneView.end();
+        ModesRun.frame();
     }
 }

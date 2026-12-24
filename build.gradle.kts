@@ -53,6 +53,7 @@ val selftestOptions = mapOf(
     "Dump" to "tessera.selftest.dump",            // <dir>: every compressed atlas there, original and decoded, raw RGBA
     "Streaming" to "tessera.selftest.streaming",  // true: with this pack the block atlas has to be streamed (mipStreaming)
     "Screen" to "tessera.selftest.screen",        // true: the settings screen and its sections, instead of the atlases
+    "Modes" to "tessera.selftest.modes",          // true: how long frames take with each way of animating the blocks
     "World" to "tessera.selftest.world",          // <commands file>: a showcase world to photograph, instead of the atlases
 )
 val selftestProperties: Map<String, String> =

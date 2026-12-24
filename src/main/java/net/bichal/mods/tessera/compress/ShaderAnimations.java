@@ -67,6 +67,11 @@ public final class ShaderAnimations {
         return known && !Health.failed(Module.SHADERS);
     }
 
+    /** Reads the setting again. Only right before everything is loaded again, shaders and textures alike. */
+    public static void settingChanged() {
+        enabled = null;
+    }
+
     // ---- where the frames go ----
 
     /** A sprite as laid out: its padded top left corner in the atlas. */
