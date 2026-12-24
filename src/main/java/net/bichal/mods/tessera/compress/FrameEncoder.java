@@ -46,6 +46,9 @@ final class FrameEncoder {
 
     /** Encodes an image (bleeds {@code rgba} in place): the native encoder, else the pure-Java one, at its fastest. */
     static ByteBuffer encode(ByteBuffer rgba, int width, int height, Target target, int quality) {
+        if (target != Target.BC7 && target != Target.BC1) {
+            throw new IllegalArgumentException("frames are not encoded in " + target); // AtlasPolicy.mayCompressAnimated
+        }
         if (TesseraRuntime.isNativeActive() && rgba.isDirect()) {
             try {
                 ByteBuffer blocks = target == Target.BC7

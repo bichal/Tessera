@@ -27,8 +27,6 @@ public final class GpuCompression {
         UNVERIFIABLE,
         /** The encoder failed its startup check this session. */
         FAILED,
-        /** The encoder passed its startup check; atlases are not routed to it yet, so they stay on the CPU. */
-        CHECKED,
         /** Encoding atlases on the GPU. */
         ACTIVE
     }
@@ -40,8 +38,6 @@ public final class GpuCompression {
 
     /** The GPU encoder of this build. */
     private static final GpuBc7Encoder ENCODER = new ComputeBc7Encoder();
-    /** Whether atlas compression sends BC7 to the GPU encoder (see {@link GpuDispatch}); if not, a passed check is {@link State#CHECKED}. */
-    private static final boolean ROUTED = true;
 
     private static volatile Status status = new Status(State.OFF, "");
     /** Outcome of the startup check, run at most once per session. */
@@ -87,9 +83,6 @@ public final class GpuCompression {
         if (!status.equals(previous) && status.state() != State.OFF) {
             if (status.state() == State.ACTIVE) {
                 LOGGER.info("GPU compression active: {} ({})", ENCODER.name(), status.detail());
-            } else if (status.state() == State.CHECKED) {
-                LOGGER.info("GPU encoder {} passed its startup check ({}); atlases are still encoded on the CPU "
-                        + "in this build", ENCODER.name(), status.detail());
             } else {
                 LOGGER.warn("GPU compression requested but not used, atlases are encoded on the CPU: {}",
                         status.detail());
@@ -118,7 +111,7 @@ public final class GpuCompression {
             Health.report(Module.GPU, checkResult.detail(), null);
             return new Status(State.FAILED, "startup check failed: " + checkResult.detail());
         }
-        return new Status(ROUTED ? State.ACTIVE : State.CHECKED, checkResult.detail() + ", "
+        return new Status(State.ACTIVE, checkResult.detail() + ", "
                 + String.format("%.1f ms", checkResult.nanos() / 1e6) + " for the test image");
     }
 
@@ -132,7 +125,6 @@ public final class GpuCompression {
             case UNSUPPORTED -> cpu + " §7(GPU unsupported)§r";
             case UNVERIFIABLE -> cpu + " §7(GPU: cannot check)§r";
             case FAILED -> cpu + " §c(GPU check failed)§r";
-            case CHECKED -> cpu + " §7(GPU check passed, not used yet)§r";
         };
     }
 }

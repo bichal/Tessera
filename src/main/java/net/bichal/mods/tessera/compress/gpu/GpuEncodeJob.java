@@ -234,12 +234,12 @@ public final class GpuEncodeJob {
         detail = String.format(Locale.ROOT, "%.1f dB over %.0f texels, %.0f changed for good, %.0f blocks wrong",
                 psnr, seen, broken, unlike);
         // Written so that anything that is no number counts as broken.
-        boolean changed = broken > (exact ? 0 : seen / 2000.0);
-        if (seen > 0 && !(psnr >= BROKEN_PSNR && unlike <= 2 + blocks / 1000.0 && (!changed || target == Target.BC1_ALPHA))) {
+        boolean changed = !(broken <= (exact ? 0 : seen / 2000.0));
+        if (seen != 0 && !(psnr >= BROKEN_PSNR && unlike <= 2 + blocks / 1000.0 && (!changed || target == Target.BC1_ALPHA))) {
             return Verdict.BROKEN;
         }
-        if (mipsAsSeen && mipPsnr < minMipPsnr) {
-            return mipPsnr < BROKEN_PSNR ? Verdict.BROKEN : Verdict.POOR;
+        if (mipsAsSeen && !(mipPsnr >= minMipPsnr)) {
+            return mipPsnr >= BROKEN_PSNR ? Verdict.POOR : Verdict.BROKEN;
         }
         // One bit of alpha is too little for a texture with more, whoever asked for it.
         return seen == 0 || psnr >= minPsnr && !changed ? Verdict.GOOD : Verdict.POOR;

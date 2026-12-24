@@ -261,29 +261,30 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
     private void drawFrames() {
         Map<SpriteContents, Place> byContents = new IdentityHashMap<>();
         frames.places.forEach(place -> byContents.put(place.contents(), place));
-        GpuQuads quads = new GpuQuads();
-        for (int level = 0; level <= mipLevel; level++) {
-            quads.clear();
-            for (ShaderAnimations.Strip strip : layout.strips()) {
-                Place place = byContents.get(strip.sprite().contents());
-                for (int i = -1; i < strip.frames().length; i++) {
-                    int frame = i < 0 ? 0 : strip.frames()[i];
-                    int x = i < 0 ? strip.sprite().x() : strip.at()[i * 2], y = i < 0 ? strip.sprite().y() : strip.at()[i * 2 + 1];
-                    quads.add(x >> level, y >> level, strip.width() >> level, strip.height() >> level,
-                            place.x(frame, level), place.y(frame, level), 0, 0, -1.0F,
-                            place.padding() >> level, Math.max(1, place.contents().width() >> level),
-                            Math.max(1, place.contents().height() >> level), 0, level);
+        try (GpuQuads quads = new GpuQuads()) {
+            for (int level = 0; level <= mipLevel; level++) {
+                quads.clear();
+                for (ShaderAnimations.Strip strip : layout.strips()) {
+                    Place place = byContents.get(strip.sprite().contents());
+                    for (int i = -1; i < strip.frames().length; i++) {
+                        int frame = i < 0 ? 0 : strip.frames()[i];
+                        int x = i < 0 ? strip.sprite().x() : strip.at()[i * 2], y = i < 0 ? strip.sprite().y() : strip.at()[i * 2 + 1];
+                        quads.add(x >> level, y >> level, strip.width() >> level, strip.height() >> level,
+                                place.x(frame, level), place.y(frame, level), 0, 0, -1.0F,
+                                place.padding() >> level, Math.max(1, place.contents().width() >> level),
+                                Math.max(1, place.contents().height() >> level), 0, level);
+                    }
+                }
+                if (quads.count() > 0) {
+                    quads.upload();
+                    int w = Math.max(1, width >> level), h = Math.max(1, height >> level);
+                    GpuBlocks.drawTo(glId, level, w, h);
+                    quads.draw(GpuBlocks.copy(), frames.texture, frames.levels(), 0, 0, quads.count(), 0, w, h);
                 }
             }
-            if (quads.count() > 0) {
-                quads.upload();
-                int w = Math.max(1, width >> level), h = Math.max(1, height >> level);
-                GpuBlocks.drawTo(glId, level, w, h);
-                quads.draw(GpuBlocks.copy(), frames.texture, frames.levels(), 0, 0, quads.count(), 0, w, h);
-            }
+        } finally {
+            GpuBlocks.detach();
         }
-        GpuBlocks.detach();
-        quads.release();
     }
 
     /**
@@ -291,7 +292,14 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
      * between sprites, which is empty, does not count.
      */
     private void probe() {
-        GpuQuads quads = new GpuQuads();
+        try (GpuQuads quads = new GpuQuads()) {
+            probe(quads);
+        } finally {
+            GpuBlocks.detach();
+        }
+    }
+
+    private void probe(GpuQuads quads) {
         for (TextureAtlasSprite sprite : sprites) {
             int padding = GameSprites.padding(sprite);
             quads.add(sprite.getX(), sprite.getY(), sprite.contents().width() + 2 * padding,
@@ -306,20 +314,25 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
         queries = new int[]{GL15.glGenQueries(), GL15.glGenQueries()};
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
         int nothing = GpuBlocks.texture(GL30.GL_R8, width, PROBE_ROWS, 1, GL11.GL_RED, GL11.GL_UNSIGNED_BYTE);
-        GpuProgram program = GpuBlocks.probe();
-        for (int ask = 0; ask < 2; ask++) {
-            program.use();
-            program.set("uAsk", ask);
-            GL15.glBeginQuery(GL15.GL_SAMPLES_PASSED, queries[ask]);
-            for (int row = 0; row < height; row += PROBE_ROWS) {
-                GpuBlocks.drawTo(nothing, 0, width, PROBE_ROWS);
-                quads.draw(program, glId, mipLevel + 1, 0, 0, quads.count(), row, width, PROBE_ROWS);
+        try {
+            GpuProgram program = GpuBlocks.probe();
+            for (int ask = 0; ask < 2; ask++) {
+                program.use();
+                program.set("uAsk", ask);
+                GL15.glBeginQuery(GL15.GL_SAMPLES_PASSED, queries[ask]);
+                try {
+                    for (int row = 0; row < height; row += PROBE_ROWS) {
+                        GpuBlocks.drawTo(nothing, 0, width, PROBE_ROWS);
+                        quads.draw(program, glId, mipLevel + 1, 0, 0, quads.count(), row, width, PROBE_ROWS);
+                    }
+                } finally {
+                    GL15.glEndQuery(GL15.GL_SAMPLES_PASSED); // the game could begin none of its own
+                }
             }
-            GL15.glEndQuery(GL15.GL_SAMPLES_PASSED);
+        } finally {
+            GpuBlocks.detach();
+            GL11.glDeleteTextures(nothing);
         }
-        GpuBlocks.detach();
-        GL11.glDeleteTextures(nothing);
-        quads.release();
     }
 
     /** What the queries found, or null while the GPU has not got there. */

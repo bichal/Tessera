@@ -147,7 +147,7 @@ final class GpuFrames {
             row = Math.max(row, align(place.imageHeight(), grid));
         }
         int high = y + row;
-        if (high >> firstLevel > GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE)
+        if (Math.max(wide, high) >> firstLevel > GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE)
                 || (long) (wide >> firstLevel) * (high >> firstLevel) * 4 > MAX_BYTES) {
             return null;
         }

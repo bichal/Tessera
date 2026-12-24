@@ -202,9 +202,7 @@ public final class GpuPipeline {
         if (task != null) {
             String wrong = null;
             boolean finished = false, unsuitable = false;
-            for (int i = 0; i < 16 && GL11.glGetError() != GL11.GL_NO_ERROR; i++) {
-                LOGGER.trace("an error from before");
-            }
+            GlState.clearErrors();
             try (GlState state = new GlState()) {
                 finished = task.advance(budget);
                 int error = GL11.glGetError();

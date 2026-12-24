@@ -120,6 +120,7 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
             if (source == 0) {
                 throw new IllegalStateException("the GPU encode was released");
             }
+            GlState.clearErrors();
             Bindings before = Bindings.save();
             try {
                 GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, blocks);

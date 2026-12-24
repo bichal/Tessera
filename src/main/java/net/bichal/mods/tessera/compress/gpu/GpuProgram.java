@@ -26,6 +26,8 @@ public final class GpuProgram {
     private final boolean inBackground;
     private int id;
     private boolean linked;
+    /** What the driver said when it did not take it. */
+    private String refused;
 
     /** @param output the fragment shader's output variable */
     GpuProgram(String name, String vertex, String fragment, String output) {
@@ -49,6 +51,9 @@ public final class GpuProgram {
         if (linked) {
             return true;
         }
+        if (refused != null) {
+            throw new IllegalStateException(refused);
+        }
         if (inBackground && GL20.glGetProgrami(id, COMPLETION_STATUS) == GL11.GL_FALSE) {
             return false;
         }
@@ -58,7 +63,8 @@ public final class GpuProgram {
                 log.append('\n').append(GL20.glGetShaderInfoLog(shader));
             }
             delete();
-            throw new IllegalStateException("shader " + name + " does not compile: " + log.toString().strip());
+            refused = "shader " + name + " does not compile: " + log.toString().strip();
+            throw new IllegalStateException(refused);
         }
         for (int shader : shaders) {
             GL20.glDeleteShader(shader);

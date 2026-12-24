@@ -24,13 +24,13 @@ public enum Module {
     }, "InPlaceAtlasCompressor", "AtlasPixels", "Fingerprint", "AtlasEncoder", "AtlasUpload", "CompressionPipeline",
             "JniCompressionBackend", "SoftwareCompressionBackend", "AtlasKernel", "TesseraRuntime", "StreamedUpload", "VulkanTextures", "AtlasFormats", "MipChainBuilder"),
     ANIMATIONS(off -> off.put(Config.COMPRESS_ANIMATED_ATLASES, false), "CompressedAnimationUploader", "DeepLevels", "FrameEncoder",
-            "AnimationWorker", "AnimationPrecode", "AnimationFrames", "AnimationReader", "AnimationPrecoder"),
+            "AnimationWorker", "AnimationPrecode", "AnimationFrames", "AnimationReader", "AnimationPrecoder", "AtlasPlayer"),
     GPU(off -> {
         off.put(Config.EVERYTHING_ON_GPU, false);
         off.put(Config.GPU_COMPRESSION, false);
         off.put(Config.ANIMATION_FRAMES_IN_VRAM, false);
-    }, "GpuPipeline", "GpuEncodeJob", "GpuBlocks", "GpuProgram", "GpuAnimations", "GpuAtlasTask", "GpuStoreTask", "GpuFrames", "GpuFrameBank",
-            "GpuBc7Encoder", "GpuCompression", "AtlasPlayer"),
+    }, "GpuPipeline", "GpuEncodeJob", "GpuBlocks", "GpuProgram", "GpuQuads", "GlState", "GpuAnimations", "GpuAtlasTask", "GpuStoreTask", "GpuFrames",
+            "GpuFrameBank", "GpuBc7Encoder", "ComputeBc7Encoder", "GpuEncoderCheck", "GpuDispatch", "GpuCapabilities", "GpuCompression"),
     LAYOUT(off -> {
         off.put(Config.ARRANGE_ATLASES, false);
         off.put(Config.TRIM_ATLASES, false);

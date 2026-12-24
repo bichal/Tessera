@@ -12,7 +12,7 @@ import java.util.Arrays;
  * Rectangles to draw frames of animated sprites into, any number of them in one call: where, which frame and how
  * (frames.vsh reads them from a texture). Render thread.
  */
-public final class GpuQuads {
+public final class GpuQuads implements AutoCloseable {
 
     private static final int FLOATS = 16;
     /** Quads per row of the texture. */
@@ -91,7 +91,8 @@ public final class GpuQuads {
         GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, number);
     }
 
-    public void release() {
+    @Override
+    public void close() {
         GL11.glDeleteTextures(textures);
         Arrays.fill(textures, 0);
         MemoryUtil.memFree(data);

@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ModuleTest {
@@ -26,6 +27,19 @@ class ModuleTest {
                     assertTrue(names.contains(name), module + " names " + name + ", which is no class");
                 }
             }
+        }
+    }
+
+    /** A crash in one that no module has would come back at every start. */
+    @Test
+    void everythingThatUsesTheGpuOnItsOwnBelongsToThatModule() throws IOException {
+        Path sources = Path.of(System.getProperty("user.dir"));
+        while (!Files.isDirectory(sources.resolve("src/main/java"))) {
+            sources = sources.getParent();
+        }
+        try (var files = Files.list(sources.resolve("src/main/java/net/bichal/mods/tessera/compress/gpu"))) {
+            files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(".java"))
+                    .forEach(name -> assertEquals(Module.GPU, Module.owner(name.replace(".java", "")), name));
         }
     }
 

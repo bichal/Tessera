@@ -15,6 +15,7 @@ import net.bichal.mods.tessera.compress.CompressionPipeline;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.compress.TextureFiltering;
+import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -115,7 +116,7 @@ final class AtlasCheck {
         boolean wholeBlocks = CompressedAtlases.keptForAnimations().stream().filter(AtlasCheck::isBlocks)
                 .allMatch(atlas -> CompressedAnimationUploader.alignedMipLevels(0,
                         CompressedAnimationUploader.animatedRects(GameSprites.textures(atlas))) == 0);
-        if (blocksFormat != null && AtlasPolicy.mayCompressAnimated(blocksFormat) && wholeBlocks
+        if (blocksFormat != null && AtlasPolicy.mayCompressAnimated(blocksFormat, GpuPipeline.enabled()) && wholeBlocks
                 && compressed.keySet().stream().noneMatch(AtlasCheck::isBlocks)) {
             out.add("the block atlas was not compressed");
             ok = false;
@@ -323,6 +324,9 @@ final class AtlasCheck {
         ByteBuffer original = MemoryUtil.memCalloc(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
         try {
             for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
+                if (!GameSprites.isOpen(sprite.contents().byMipLevel[0])) {
+                    continue; // freed (releaseSpriteImages): it stays black
+                }
                 int padding = GameSprites.padding(sprite);
                 for (int y = 0; y < sprite.contents().height(); y++) {
                     for (int x = 0; x < sprite.contents().width(); x++) {
@@ -349,7 +353,7 @@ final class AtlasCheck {
 
     /** Ticks the atlas (as the client does every tick) and checks the animated sprites. */
     private boolean checkAnimations(String name, TextureAtlas atlas, int glId, int width, int height,
-                                           ByteBuffer before, List<TextureAtlasSprite> animated) {
+                                    ByteBuffer before, List<TextureAtlasSprite> animated) {
         for (int i = 0; i < ANIMATION_TICKS; i++) {
             atlas.tick();
         }

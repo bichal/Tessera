@@ -20,7 +20,7 @@ public abstract class RenderSectionMixin implements SectionContent {
     private volatile boolean tessera$empty;
 
     @Inject(method = "reset", at = @At("RETURN"), require = 0)
-    private void tessera$reset(CallbackInfo ci) {
+    private synchronized void tessera$reset(CallbackInfo ci) {
         tessera$empty = false;
     }
 

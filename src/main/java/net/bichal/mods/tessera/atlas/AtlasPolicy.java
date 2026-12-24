@@ -4,7 +4,6 @@ import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
-import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.opengl.GL11;
@@ -73,18 +72,16 @@ public final class AtlasPolicy {
      * Kerria (which writes frames as RGBA8888) is not installed, and the format has 4x4 blocks
      * written per frame region (BC1, BC7). ASTC and one-bit alpha are left out: the per-frame
      * encoders are BC1 and BC7, and mipmapped atlases never take one-bit alpha anyway.
+     *
+     * @param onGpu whether the GPU encodes the atlas, which it can do with frames in any format
      */
-    public static boolean mayCompressAnimated(CompressionPipeline.Target target) {
+    public static boolean mayCompressAnimated(CompressionPipeline.Target target, boolean onGpu) {
         boolean forced = Boolean.getBoolean("tessera.compressAnimated");
         boolean wanted = forced
                 || (Config.get(Config.COMPRESS_ANIMATED_ATLASES)
                 && !integratedIntel());
-        if (GpuPipeline.enabled()) {
-            return wanted && !ModCompat.isKerriaLoaded(); // it encodes frames in any format
-        }
         return wanted && !ModCompat.isKerriaLoaded()
-                && (target == CompressionPipeline.Target.BC1
-                || target == CompressionPipeline.Target.BC7);
+                && (onGpu || target == CompressionPipeline.Target.BC1 || target == CompressionPipeline.Target.BC7);
     }
 
     private static volatile Boolean intel;
@@ -104,8 +101,10 @@ public final class AtlasPolicy {
             return known;
         }
         try {
-            String vendor = String.valueOf(GL11.glGetString(GL11.GL_VENDOR));
-            String renderer = String.valueOf(GL11.glGetString(GL11.GL_RENDERER));
+            String vendor = GL11.glGetString(GL11.GL_VENDOR), renderer = GL11.glGetString(GL11.GL_RENDERER);
+            if (vendor == null || renderer == null) {
+                return false;
+            }
             boolean result = vendor.toLowerCase(Locale.ROOT).contains("intel")
                     && !renderer.toLowerCase(Locale.ROOT).contains("arc");
             intel = result;

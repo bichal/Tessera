@@ -85,15 +85,21 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
 
     // ---- what to do with it ----
 
-    /** The format for this atlas and how its animations go on, or null to leave it as the game uploaded it. */
     @Override
     public Plan plan(AtlasFormats.Alpha alpha) {
+        return plan(alpha, true);
+    }
+
+    /**
+     * The format for this atlas and how its animations go on, or null to leave it as the game uploaded it.
+     *
+     * @param onGpu whether the GPU encodes it: the CPU takes over the atlases that are not for the GPU, whatever the settings say
+     */
+    private Plan plan(AtlasFormats.Alpha alpha, boolean onGpu) {
         if (animated && frames == null && alpha == AtlasFormats.Alpha.OPAQUE && !AtlasPolicy.animationFramesOpaque(sprites)) {
             // Only frame 0 was looked at; a later frame with transparency needs a format with alpha.
             alpha = AtlasFormats.Alpha.BLENDED;
         }
-        boolean onGpu = GpuPipeline.enabled();
-
         // Default format by content and driver: BC1 / ASTC 6x6 when every texel is opaque, BC1 with
         // one-bit alpha when every texel is opaque or transparent and there are no mip levels, BC7 /
         // ASTC 4x4 otherwise (keeps alpha). Listeners may cancel or pick another one.
@@ -135,7 +141,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 // must stay block aligned; past that level their blocks are encoded with what is around them.
                 alignedLevel = CompressedAnimationUploader.alignedMipLevels(mipLevel, CompressedAnimationUploader.animatedRects(sprites));
             }
-            String keptBecause = frames == null && !AtlasPolicy.mayCompressAnimated(target)
+            String keptBecause = frames == null && !AtlasPolicy.mayCompressAnimated(target, onGpu)
                     ? (ModCompat.isKerriaLoaded() ? "Kerria writes its frames" : "animated atlases are not compressed with " + target)
                     : !CompressedAnimationUploader.canAnimate(true) ? "animation states cannot be read"
                     : states == null ? "animation states do not match its animated sprites"
@@ -167,7 +173,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         Fingerprint fingerprint = AtlasKernel.available()
                 ? Fingerprint.of(sprites, width, height, mipLevel, frames) : null;
         if (fingerprint != null) {
-            Plan plan = plan(fingerprint.alpha());
+            Plan plan = plan(fingerprint.alpha(), true);
             if (plan == null) {
                 return;
             }
@@ -211,7 +217,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             LOGGER.warn("Atlas {}: the frames of its animations could not be read; kept as RGBA8888.", name);
             return;
         }
-        Plan plan = plan(fingerprint.alpha());
+        Plan plan = plan(fingerprint.alpha(), false);
         if (plan == null) {
             return;
         }

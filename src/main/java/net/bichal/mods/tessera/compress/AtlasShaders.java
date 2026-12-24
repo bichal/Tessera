@@ -38,7 +38,11 @@ public final class AtlasShaders {
     /** A shader about to be compiled; returns the source to compile. Render thread. */
     public static String rewrite(String source) {
         String patched = Health.guard(Module.SHADERS, () -> rewriteForSettings(source), source);
-        return patched.equals(source) || ShaderCheck.accepted(List.of(source), List.of(patched)) ? patched : source;
+        if (patched.equals(source) || !ShaderCheck.accepted(List.of(source), List.of(patched))) {
+            return source;
+        }
+        inUse(source);
+        return patched;
     }
 
     private static String rewriteForSettings(String source) {
@@ -62,7 +66,24 @@ public final class AtlasShaders {
      */
     public static Map<Object, String> rewriteProgram(Map<Object, String> sources) {
         Map<Object, String> patched = Health.guard(Module.SHADERS, () -> rewriteProgramForSettings(sources), sources);
-        return patched == sources || ShaderCheck.accepted(List.copyOf(sources.values()), List.copyOf(patched.values())) ? patched : sources;
+        if (patched == sources || !ShaderCheck.accepted(List.copyOf(sources.values()), List.copyOf(patched.values()))) {
+            return sources;
+        }
+        sources.forEach((shader, source) -> {
+            if (!patched.get(shader).equals(source)) {
+                inUse(source);
+            }
+        });
+        return patched;
+    }
+
+    /** The game gets what Tessera made of this shader. */
+    private static void inUse(String source) {
+        if (source.contains("gl_Position")) {
+            verticesRewritten = true;
+        } else {
+            rewritten = true;
+        }
     }
 
     private static Map<Object, String> rewriteProgramForSettings(Map<Object, String> sources) {
@@ -105,7 +126,6 @@ public final class AtlasShaders {
             return source;
         }
         String patched = AnimationShaders.patchVertices(source, setup(false, null), ShaderUnits.IMAGE_UNIT, sampler);
-        verticesRewritten |= patched != null;
         return patched == null ? source : patched;
     }
 
@@ -156,11 +176,7 @@ public final class AtlasShaders {
             return source;
         }
         String patched = AnimationShaders.patch(source, setup(animations, filter), sampler);
-        if (patched == null) {
-            return source;
-        }
-        rewritten = true;
-        return patched;
+        return patched == null ? source : patched;
     }
 
     /** Whether any shader has been rewritten since the game started. */

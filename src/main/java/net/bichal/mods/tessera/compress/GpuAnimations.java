@@ -372,12 +372,14 @@ final class GpuAnimations extends AtlasPlayer {
 
     @Override
     void flush() {
+        if (released) {
+            return; // it failed, and the textures are about to be loaded again
+        }
         try {
             showNext();
         } catch (RuntimeException e) {
             GpuPipeline.disable("showing the frames of " + atlas.location() + " failed: " + e.getMessage());
             release();
-            Arrays.fill(next, null);
             net.minecraft.client.Minecraft.getInstance().reloadResourcePacks();
         }
     }
@@ -385,7 +387,7 @@ final class GpuAnimations extends AtlasPlayer {
     private void showNext() {
         Rows rows = new Rows();
         List<Run> stored = new ArrayList<>(), blended = new ArrayList<>();
-        for (int i = 0; i < next.length && !released; i++) {
+        for (int i = 0; i < next.length; i++) {
             Frame frame = next[i];
             if (frame == null) {
                 continue;
@@ -534,6 +536,10 @@ final class GpuAnimations extends AtlasPlayer {
 
     @Override
     void release() {
+        if (released) {
+            return; // OpenGL may have given its names to others since
+        }
+        released = true;
         ALL.remove(this);
         try (GlState state = new GlState()) {
             GpuBlocks.detach();
@@ -543,10 +549,7 @@ final class GpuAnimations extends AtlasPlayer {
                 }
             }
             frames = blends = deepFrames = null;
-            if (!released) {
-                released = true;
-                quads.release();
-            }
+            quads.close();
             GL11.glDeleteTextures(new int[]{stillTarget, blendTarget, deep, deepTarget});
             GL15.glDeleteBuffers(stills);
             GL15.glDeleteBuffers(deepBuffers);

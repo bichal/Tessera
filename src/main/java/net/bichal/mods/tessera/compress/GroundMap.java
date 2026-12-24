@@ -47,6 +47,8 @@ public final class GroundMap {
 
     private static boolean running;
     private static int missing = SECTIONS;
+    /** Whether all of it was there once, in this world: until then the texture may hold anything. */
+    private static boolean whole;
     private static Map<Block, Ground> grounds = Map.of();
     private static final Map<BlockState, Boolean> OPENINGS = new IdentityHashMap<>();
     private static int texture;
@@ -86,9 +88,7 @@ public final class GroundMap {
         });
         grounds = found;
         running = true;
-        missing = SECTIONS;
-        Arrays.fill(HAS, Long.MIN_VALUE);
-        CHANGED.clear();
+        forget();
         if (texture == 0) {
             bindEmpty();
         }
@@ -99,9 +99,17 @@ public final class GroundMap {
         }
     }
 
+    /** Nothing in the texture is of use any more. */
+    private static void forget() {
+        whole = false;
+        missing = SECTIONS;
+        Arrays.fill(HAS, Long.MIN_VALUE);
+        CHANGED.clear();
+    }
+
     static void stop() {
         running = false;
-        missing = SECTIONS;
+        forget();
         grounds = Map.of();
         level = null;
         OPENINGS.clear();
@@ -109,7 +117,7 @@ public final class GroundMap {
 
     /** Whether nearly all that is around the camera is in the texture; what has been there before may be until then. */
     static boolean ready() {
-        return running && missing <= MISSING;
+        return running && whole && missing <= MISSING;
     }
 
     static void bindEmpty() {
@@ -157,8 +165,7 @@ public final class GroundMap {
         }
         if (level != minecraft.level) {
             level = minecraft.level;
-            Arrays.fill(HAS, Long.MIN_VALUE);
-            CHANGED.clear();
+            forget();
         }
         BlockPos camera = minecraft.getCameraEntity().blockPosition();
         int firstX = (camera.getX() >> 4) - COLUMNS / 2 + (camera.getX() >> 3 & 1), firstZ = (camera.getZ() >> 4) - COLUMNS / 2 + (camera.getZ() >> 3 & 1);
@@ -183,6 +190,7 @@ public final class GroundMap {
                 }
             }
         }
+        whole |= missing == 0;
         for (int i = 0; i < AGAIN && left == NEW; i++) {
             turn = (turn + 1) % SECTIONS;
             write(firstX + turn % COLUMNS, firstY + turn / (COLUMNS * COLUMNS), firstZ + turn / COLUMNS % COLUMNS);

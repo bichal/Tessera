@@ -9,6 +9,8 @@ import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GL33;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Everything the GPU pipeline changes in OpenGL, as it was: the game and other mods keep their own notes of that
@@ -17,6 +19,8 @@ import org.lwjgl.opengl.GL33;
  * array without attributes. Render thread.
  */
 public final class GlState implements AutoCloseable {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/GpuPipeline");
 
     /** Texture units the pipeline uses, from the first. */
     static final int UNITS = 2;
@@ -85,6 +89,13 @@ public final class GlState implements AutoCloseable {
     public static boolean canDraw() {
         int current = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         return current == 0 || GL20.glGetProgrami(current, GL20.GL_DELETE_STATUS) == GL11.GL_FALSE;
+    }
+
+    /** Forgets the errors of others, which would be taken for those of what comes next. */
+    static void clearErrors() {
+        for (int i = 0; i < 16 && GL11.glGetError() != GL11.GL_NO_ERROR; i++) {
+            LOGGER.trace("an error from before");
+        }
     }
 
     /** Rows of pixels one after the other, from the start. */
