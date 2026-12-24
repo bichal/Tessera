@@ -1,13 +1,10 @@
 package net.bichal.mods.tessera.gui;
 
-import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Marker;
-import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.filter.AbstractFilter;
-import org.apache.logging.log4j.message.Message;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -46,30 +43,10 @@ public final class KnownEngineBugLogFilter extends AbstractFilter {
                 + " (https://bugs.mojang.com/browse/MC/issues/MC-293754)");
     }
 
-    private static Result decide(String formattedMessage) {
-        if (formattedMessage != null && formattedMessage.contains(KNOWN_BENIGN_MESSAGE)) {
-            return Result.DENY;
-        }
-        return Result.NEUTRAL;
-    }
-
     @Override
-    public Result filter(org.apache.logging.log4j.core.LogEvent event) {
-        return decide(event.getMessage() == null ? null : event.getMessage().getFormattedMessage());
-    }
-
-    @Override
-    public Result filter(Logger logger, Level level, Marker marker, String msg, Object... params) {
-        return decide(msg);
-    }
-
-    @Override
-    public Result filter(Logger logger, Level level, Marker marker, Object msg, Throwable t) {
-        return decide(msg == null ? null : msg.toString());
-    }
-
-    @Override
-    public Result filter(Logger logger, Level level, Marker marker, Message msg, Throwable t) {
-        return decide(msg == null ? null : msg.getFormattedMessage());
+    public Result filter(LogEvent event) {
+        // The nearest configuration is usually that of every logger.
+        return GL_DEBUG_LOGGER_NAME.equals(event.getLoggerName()) && event.getMessage() != null
+                && event.getMessage().getFormattedMessage().contains(KNOWN_BENIGN_MESSAGE) ? Result.DENY : Result.NEUTRAL;
     }
 }

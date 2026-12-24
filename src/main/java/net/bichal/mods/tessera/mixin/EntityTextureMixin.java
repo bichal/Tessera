@@ -108,8 +108,8 @@ public abstract class EntityTextureMixin {
     private void tessera$fillLevels(CallbackInfo ci) {
         NativeImage[] levels = tessera$levels;
         tessera$levels = null;
-        if (levels != null) {
-            Health.guard(Module.ENTITIES, () -> EntityMipmaps.upload((AbstractTexture) (Object) this, levels));
+        if (levels != null && !Health.guard(Module.ENTITIES, () -> EntityMipmaps.upload((AbstractTexture) (Object) this, levels))) {
+            EntityMipmaps.close(levels); // turned off meanwhile; closing them twice does nothing
         }
     }
 }

@@ -215,8 +215,9 @@ public final class GameSprites {
         int width = sprite.contents().width();
         //? >=1.21.10 {
         /*NativeImage strip = sprite.contents().byMipLevel[0];
-        if (strip.format() == NativeImage.Format.RGBA && y >= 0 && y < strip.getHeight() && width <= strip.getWidth()) {
-            MemoryUtil.memIntBuffer(strip.getPointer() + (long) y * strip.getWidth() * 4, width)
+        long texels = texels(strip);
+        if (texels != 0L && y >= 0 && y < strip.getHeight() && width <= strip.getWidth()) {
+            MemoryUtil.memIntBuffer(texels + (long) y * strip.getWidth() * 4, width)
                     .get(0, dst, 0, width);
             return;
         }

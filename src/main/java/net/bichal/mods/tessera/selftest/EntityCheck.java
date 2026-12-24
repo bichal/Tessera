@@ -63,16 +63,16 @@ final class EntityCheck {
         List<Rectangle> rectangles = new ArrayList<>();
         List<Integer> textures = new ArrayList<>();
         List<ByteBuffer> levels = new ArrayList<>();
-        for (int i = 0; i < names.size(); i++) {
-            GlTextures.bindTexture(names.get(i));
-            int width = Pixels.parameter(0, GL11.GL_TEXTURE_WIDTH), height = Pixels.parameter(0, GL11.GL_TEXTURE_HEIGHT), x = i % COLUMNS * CELL, y = i / COLUMNS * LARGEST;
-            for (int level : new int[]{0, 2}) {
-                rectangles.add(new Rectangle(0, 0, 1, 1, level == 0 ? x : x + LARGEST, y, width >> level, height >> level, 1));
-                textures.add(names.get(i));
-                levels.add(Pixels.read(level, width >> level, height >> level));
-            }
-        }
         try {
+            for (int i = 0; i < names.size(); i++) {
+                GlTextures.bindTexture(names.get(i));
+                int width = Pixels.parameter(0, GL11.GL_TEXTURE_WIDTH), height = Pixels.parameter(0, GL11.GL_TEXTURE_HEIGHT), x = i % COLUMNS * CELL, y = i / COLUMNS * LARGEST;
+                for (int level : new int[]{0, 2}) {
+                    rectangles.add(new Rectangle(0, 0, 1, 1, level == 0 ? x : x + LARGEST, y, width >> level, height >> level, 1));
+                    textures.add(names.get(i));
+                    levels.add(Pixels.read(level, width >> level, height >> level));
+                }
+            }
             for (TextureFilter filter : TextureFilter.values()) {
                 ok &= checkFilter(filter, rectangles, textures, levels, out);
             }
@@ -93,19 +93,22 @@ final class EntityCheck {
         int changed = 0, each = rectangles.size() / 2;
         double[] sum = new double[2];
         double worst = Pixels.Error.SAME;
-        for (int i = 0; i < rectangles.size(); i++) {
-            Rectangle place = rectangles.get(i);
-            ByteBuffer level = levels.get(i);
-            boolean own = i % 2 == 0;
-            double psnr = ShaderBench.psnr(drawn, SIDE, place.x(), place.y(), place.width(), place.height(), (x, y) -> {
-                int abgr = level.getInt((y * place.width() + x) * 4);
-                return own ? cut(abgr) : abgr;
-            });
-            sum[i % 2] += psnr;
-            changed += own && psnr < 35 ? 1 : 0;
-            worst = own ? worst : Math.min(worst, psnr);
+        try {
+            for (int i = 0; i < rectangles.size(); i++) {
+                Rectangle place = rectangles.get(i);
+                ByteBuffer level = levels.get(i);
+                boolean own = i % 2 == 0;
+                double psnr = ShaderBench.psnr(drawn, SIDE, place.x(), place.y(), place.width(), place.height(), (x, y) -> {
+                    int abgr = level.getInt((y * place.width() + x) * 4);
+                    return own ? cut(abgr) : abgr;
+                });
+                sum[i % 2] += psnr;
+                changed += own && psnr < 35 ? 1 : 0;
+                worst = own ? worst : Math.min(worst, psnr);
+            }
+        } finally {
+            MemoryUtil.memFree(drawn);
         }
-        MemoryUtil.memFree(drawn);
         // Of a cutout texture the drawn alpha is 0 or 255, that of the level in between: 20 dB is as close as some get.
         boolean right = changed == 0 && sum[1] / each > 24;
         out.add(String.format("  %s: at their own size %.1f dB from themselves, %d changed; at a quarter %.1f dB from their third level (worst %.1f)%s",

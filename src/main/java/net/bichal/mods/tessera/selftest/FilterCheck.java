@@ -63,62 +63,68 @@ final class FilterCheck {
             out.add("  the shader the filters are compared with does not compile or link");
             return false;
         }
-        for (TextureFilter filter : TextureFilter.values()) {
-            for (int anisotropy : new int[]{1, 8}) {
-                if (filter == TextureFilter.GAME && anisotropy == 1) {
-                    continue;
-                }
-                String how = filter + (anisotropy > 1 ? " with " + anisotropy + "x anisotropy" : "");
-                String rewritten = AtlasShaders.rewrite(ShaderBench.FRAGMENT, filter, anisotropy, 0.0F);
-                long start = System.nanoTime();
-                ByteBuffer drawn = rewritten.equals(ShaderBench.FRAGMENT) ? null : draw(rewritten, glId, sprites, width, height);
-                if (drawn == null) {
-                    out.add("  the shader rewritten for " + how + " does not compile or link");
-                    ok = false;
-                    continue;
-                }
-                int outside = 0, pixels = 0, most = 0, changed = 0;
-                String worst = "";
-                for (int s = 0; s < sprites.size(); s++) {
-                    for (int shape = 0; shape < SHAPES.size(); shape++) {
-                        for (int y = 0; y < SHAPES.get(shape).height(); y++) {
-                            for (int x = 0; x < SHAPES.get(shape).width(); x++) {
-                                int at = pixel(s, shape, x, y), over = 0;
-                                for (int c = 0; c < 4; c++) {
-                                    int value = drawn.get(at + c) & 0xFF;
-                                    over = Math.max(over, Math.max(ranges[s][c] - value, value - ranges[s][c + 4]));
-                                }
-                                pixels++;
-                                outside += over > TOLERANCE ? 1 : 0;
-                                if (over > most) {
-                                    most = over;
-                                    worst = sprites.get(s).contents().name() + " in " + SHAPES.get(shape);
-                                }
-                                // Drawn at its own size or twice that, each pixel is one texel, for these.
-                                if ((filter == TextureFilter.SMOOTH || filter == TextureFilter.GAME) && shape < 2 && sprites.get(s).contents().width() <= 16) {
-                                    changed += different(drawn, plain, at) ? 1 : 0;
+        try {
+            for (TextureFilter filter : TextureFilter.values()) {
+                for (int anisotropy : new int[]{1, 8}) {
+                    if (filter == TextureFilter.GAME && anisotropy == 1) {
+                        continue;
+                    }
+                    String how = filter + (anisotropy > 1 ? " with " + anisotropy + "x anisotropy" : "");
+                    String rewritten = AtlasShaders.rewrite(ShaderBench.FRAGMENT, filter, anisotropy, 0.0F);
+                    long start = System.nanoTime();
+                    ByteBuffer drawn = rewritten.equals(ShaderBench.FRAGMENT) ? null : draw(rewritten, glId, sprites, width, height);
+                    if (drawn == null) {
+                        out.add("  the shader rewritten for " + how + " does not compile or link");
+                        ok = false;
+                        continue;
+                    }
+                    try {
+                        int outside = 0, pixels = 0, most = 0, changed = 0;
+                        String worst = "";
+                        for (int s = 0; s < sprites.size(); s++) {
+                            for (int shape = 0; shape < SHAPES.size(); shape++) {
+                                for (int y = 0; y < SHAPES.get(shape).height(); y++) {
+                                    for (int x = 0; x < SHAPES.get(shape).width(); x++) {
+                                        int at = pixel(s, shape, x, y), over = 0;
+                                        for (int c = 0; c < 4; c++) {
+                                            int value = drawn.get(at + c) & 0xFF;
+                                            over = Math.max(over, Math.max(ranges[s][c] - value, value - ranges[s][c + 4]));
+                                        }
+                                        pixels++;
+                                        outside += over > TOLERANCE ? 1 : 0;
+                                        if (over > most) {
+                                            most = over;
+                                            worst = sprites.get(s).contents().name() + " in " + SHAPES.get(shape);
+                                        }
+                                        // Drawn at its own size or twice that, each pixel is one texel, for these.
+                                        if ((filter == TextureFilter.SMOOTH || filter == TextureFilter.GAME) && shape < 2 && sprites.get(s).contents().width() <= 16) {
+                                            changed += different(drawn, plain, at) ? 1 : 0;
+                                        }
+                                    }
                                 }
                             }
                         }
+                        out.add(String.format("  %s filtered by %s: %d of %d pixels outside their sprite's colours (by %d at most%s), %d texels not as they are, %.1f ms",
+                                name, how, outside, pixels, Math.max(0, most), most > TOLERANCE ? ": " + worst : "", changed, (System.nanoTime() - start) / 1e6));
+                        ok &= outside == 0 && changed == 0;
+                    } finally {
+                        MemoryUtil.memFree(drawn);
                     }
                 }
-                MemoryUtil.memFree(drawn);
-                out.add(String.format("  %s filtered by %s: %d of %d pixels outside their sprite's colours (by %d at most%s), %d texels not as they are, %.1f ms",
-                        name, how, outside, pixels, Math.max(0, most), most > TOLERANCE ? ": " + worst : "", changed, (System.nanoTime() - start) / 1e6));
-                ok &= outside == 0 && changed == 0;
             }
-        }
-        for (TextureView view : TextureView.values()) {
-            ByteBuffer drawn = draw(AtlasShaders.rewrite(ShaderBench.FRAGMENT, TextureFilter.SMOOTH, 8, 0.0F, view), glId, sprites, width, height);
-            if (drawn == null) {
-                out.add("  the shader rewritten for the view " + view + " does not compile or link");
-                ok = false;
-            } else {
-                MemoryUtil.memFree(drawn);
+            for (TextureView view : TextureView.values()) {
+                ByteBuffer drawn = draw(AtlasShaders.rewrite(ShaderBench.FRAGMENT, TextureFilter.SMOOTH, 8, 0.0F, view), glId, sprites, width, height);
+                if (drawn == null) {
+                    out.add("  the shader rewritten for the view " + view + " does not compile or link");
+                    ok = false;
+                } else {
+                    MemoryUtil.memFree(drawn);
+                }
             }
+            return ok;
+        } finally {
+            MemoryUtil.memFree(plain);
         }
-        MemoryUtil.memFree(plain);
-        return ok;
     }
 
     /** The alpha of a cutout texture, off by a little once compressed, may have become exact. */
