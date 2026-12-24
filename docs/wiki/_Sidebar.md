@@ -4,3 +4,5 @@
 - [Requirements and files](Requirements-and-files.md)
 - [How it works](How-it-works.md)
 - [Developers](Developers.md)
+- [Building](Building.md)
+- [Releasing](Releasing.md)

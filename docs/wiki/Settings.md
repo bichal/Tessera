@@ -4,7 +4,7 @@ In the game: Mods, then Tessera, then Config (on Fabric with [Mod Menu](https://
 presets, shows what the textures take now, and locks what does nothing as things are, saying why. What this version of
 Minecraft or Vulkan cannot have is red, and says where it works. So is what has failed: see [When something fails](#when-something-fails). Or in the file,
 `config/tessera-client.toml` on NeoForge and `config/tessera.properties` on Fabric (written on first start; restart
-after editing it):
+after editing it). A value that cannot be counts as the default, and the log says so:
 
 | Option | Default | Effect |
 |---|---|---|
@@ -45,7 +45,7 @@ after editing it):
 | `vramBudgetTargetMb` | `2048` | VRAM Tessera may use. Going over it logs a warning and stops the frames kept in VRAM from growing; atlases are compressed all the same, as that always takes less than vanilla |
 | `vramBudgetAuto` | `false` | Takes the budget from the GPU instead: three quarters of its VRAM (NVIDIA) or of the free VRAM at startup (AMD). Where the driver does not say, `vramBudgetTargetMb` counts |
 | `fitToBudget` | `false` | Makes the largest textures of blocks and items smaller until their atlas fits the budget. The block atlas of a 16384x16384 GPU takes 341 MB at most, so this does something with a budget below that. One that is too large for the GPU, which would crash the game, is made to fit whatever this says |
-| `cacheDirectory` | `tessera-cache` | Disk cache folder, relative to the game directory |
+| `cacheDirectory` | `tessera-cache` | Disk cache folder, relative to the game directory. Other files in it are left alone |
 | `showExtendedDebugBreakdown` | `false` | F3 also lists what each atlas saves |
 
 ### When something fails

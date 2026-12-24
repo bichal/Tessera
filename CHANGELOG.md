@@ -58,6 +58,13 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Changed
 
+- Needs Celeris 0.5.0.
+- The settings are declared once for both loaders, and have the same names, limits and comments in either file. On Fabric a
+  file that cannot be read is kept as `tessera.properties.unreadable` instead of being written over, and a value that
+  cannot be is named in the log.
+- A preset leaves alone what is locked: it used to write settings that another mod or this version does not allow.
+- `AtlasCompressEvent.Post` counts the levels that `mipStreaming` keeps out of an atlas as saved, as F3 does.
+- The log has one line for each atlas, with what it takes and what it would have, instead of one for each mip level.
 - NeoForge's mods screen (26.2 and later) shows the logo in its list, and the banner over the description.
 - `asyncUpload` (on by default): a compressed atlas reaches the GPU through a buffer that a background thread writes, or a
   piece per frame before OpenGL 4.4. The render thread no longer copies all of it at once.
@@ -71,8 +78,26 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - A 4x4 block without a visible texel keeps its mean colour instead of turning black, so that a filter that reaches into it
   finds the colour around. The disk cache is filled again once for that.
 
+### Removed
+
+- The VRAM budget that a world's server could set: nothing ever set it.
+- What read an earlier layout of the disk cache, whose entries could no longer be found.
+- `TesseraFeatures.isFfmActive()` and `isSimdActive()`, which only passed on what Celeris says: ask `CelerisFeatures`.
+
 ### Fixed
 
+- Clearing old entries from the disk cache deleted any `.bc7`, `.bc1` or `.tmp` file in its folder, whoever had put it there:
+  with `cacheDirectory` on a folder that has other files, those were at risk.
+- A damaged file in the disk cache could have blocks copied from outside of what was read, and crash the game. Sizes and
+  lengths are checked against the image now.
+- Sprites of the GUI's atlas, which is encoded in a way of its own, could be taken for another atlas, and the other way around.
+- Blocks that the Java encoder made where the native one failed were kept as the native one's.
+- An atlas that its format would not do for on a smaller mip level only stayed uncompressed, instead of taking the other format.
+  One whose smaller level the driver did not take was drawn black.
+- `gpuCompression` left the storage buffers of other renderers bound whole where they had a part of one bound, waited
+  for the GPU without an end if it stopped answering, and leaked an image when the render thread was too late to start it.
+- `asyncUpload` left its buffer behind when compression was turned off in the middle of an upload.
+- With Vulkan, an atlas that could not be replaced left the new image behind, or the game with half of the change.
 - Compressed textures had texels of the wrong hue: grey pebbles in dirt were purple, and the specks of iron ore and the stone
   around them green and violet. The encoders only looked at the size of the error; blocks whose colours are visibly off are now
   encoded again by a search that keeps the hue. The textures are encoded anew once, on the next start.
