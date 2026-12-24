@@ -273,7 +273,8 @@ public final class Config {
 
         public static Loaded capture() {
             Map<Setting<?>, Object> values = new LinkedHashMap<>();
-            ALL.stream().filter(Setting::reloads).forEach(setting -> values.put(setting, get(setting)));
+            // As stored: a part that has failed can be turned on again, and is then loaded with those.
+            ALL.stream().filter(Setting::reloads).forEach(setting -> values.put(setting, stored(setting)));
             return new Loaded(values);
         }
 

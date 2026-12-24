@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -61,9 +62,10 @@ final class NeoForgeConfig {
 
     /** What the file says before NeoForge reads it. */
     static boolean inFile(Setting<Boolean> setting) {
-        Pattern on = Pattern.compile("\\s*" + setting.name() + "\\s*=\\s*true\\s*(#.*)?");
+        Pattern entry = Pattern.compile("\\s*" + setting.name() + "\\s*=\\s*(true|false)\\s*(#.*)?");
         try (Stream<String> lines = Files.lines(FMLPaths.CONFIGDIR.get().resolve("tessera-client.toml"))) {
-            return lines.anyMatch(line -> on.matcher(line).matches());
+            return lines.map(entry::matcher).filter(Matcher::matches).findFirst()
+                    .map(found -> Boolean.valueOf(found.group(1))).orElse(setting.getDefault()); // of a version that had no such setting
         } catch (IOException | UncheckedIOException e) {
             return setting.getDefault(); // no file yet
         }

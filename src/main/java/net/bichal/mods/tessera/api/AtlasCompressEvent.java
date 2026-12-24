@@ -26,7 +26,8 @@ import java.util.function.Consumer;
  *       no alpha channel, so choose it only for atlases without transparency;
  *       BC1A keeps one bit of alpha (texels fully opaque or fully transparent).
  *       Atlases with animated sprites get here too, though a format other than BC
- *       (or any, with Kerria installed) leaves those RGBA8888.</li>
+ *       (unless the GPU encodes everything), or any with Kerria installed, leaves
+ *       those RGBA8888.</li>
  *   <li>{@link Post}: after the compressed chain has been uploaded, with the
  *       format actually applied (BC7 when BC1A was refused for its quality),
  *       the VRAM it saved and the VRAM it now occupies. With {@code mipStreaming}

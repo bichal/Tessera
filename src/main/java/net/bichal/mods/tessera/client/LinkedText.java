@@ -55,7 +55,8 @@ final class LinkedText {
             Matcher address = ADDRESS.matcher(line);
             while (address.find()) {
                 String target = address.group();
-                if (target.endsWith("-") && address.end() == line.length() && i + 1 < lines.length && !lines[i + 1].isBlank()) {
+                if (target.endsWith("-") && address.end() == line.length() && i + 1 < lines.length && !lines[i + 1].isBlank()
+                        && !RULE.matcher(lines[i + 1]).matches()) {
                     broken = lines[i + 1].strip().split("\\s", 2)[0];
                     target = whole = target + broken;
                 }

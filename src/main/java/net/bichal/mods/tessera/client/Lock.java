@@ -15,7 +15,7 @@ import static net.bichal.mods.tessera.client.TesseraConfigScreen.text;
 record Lock(Component reason, boolean on, Kind kind) {
 
     enum Kind {
-        AS_THINGS_ARE, OTHER_MOD, VERSION, FAILED
+        AS_THINGS_ARE, OTHER_MOD, SYSTEM, VERSION, FAILED
     }
 
     static Lock on(Component reason) {
@@ -24,6 +24,11 @@ record Lock(Component reason, boolean on, Kind kind) {
 
     static Lock off(Component reason) {
         return new Lock(reason, false, Kind.AS_THINGS_ARE);
+    }
+
+    /** The driver or the operating system cannot. */
+    static Lock system(Component reason) {
+        return new Lock(reason, false, Kind.SYSTEM);
     }
 
     /** @param key of a message with room for the mod's name */

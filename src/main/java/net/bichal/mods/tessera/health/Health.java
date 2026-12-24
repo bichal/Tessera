@@ -247,8 +247,8 @@ public final class Health {
     /** The player wants it back: tries it again, and says whether it is on. Render thread. */
     public static boolean retry(Module module) {
         CrashReports.forgive(module);
+        TRIED.remove(module); // first: one that is on without having been tried is taken to work
         FAILED.remove(module);
-        TRIED.remove(module);
         if (module == Module.GPU) {
             GpuCompression.forget();
         } else if (module == Module.CACHE) {

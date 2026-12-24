@@ -56,7 +56,7 @@ abstract class ScrollScreen extends Screen {
         bar = null;
         dragged = false;
         if (rows > room) {
-            length = Math.max(SHORTEST, height * room / rows);
+            length = Math.min(height, Math.max(SHORTEST, height * room / rows));
             Button track = Button.builder(Component.empty(), button -> { }).bounds(x, y, BAR, height).build();
             track.active = false;
             addRenderableWidget(track);

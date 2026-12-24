@@ -80,7 +80,7 @@ public final class TesseraConfigScreen extends Screen {
     private final Option.Bool compressAnimated = new Option.Bool(Config.COMPRESS_ANIMATED_ATLASES,
             withoutAnimationMod);
     private final Option.Bool animationsInShader = new Option.Bool(Config.ANIMATIONS_IN_SHADER,
-            Lock.first(inThisVersion, withoutAnimationMod, () -> !AtlasShaders.possibleHere() ? Lock.off(note("notPossibleHere"))
+            Lock.first(inThisVersion, withoutAnimationMod, () -> !AtlasShaders.possibleHere() ? Lock.system(note("notPossibleHere"))
                     : !compressAnimated.value ? Lock.off(note("needsAnimated")) : null)).restarts();
     /** A shader pack plays none of them, so the game's way is used then whatever the option says. */
     private final Supplier<Lock> withoutShaders = Lock.first(withoutAnimationMod, () -> !compressAnimated.value ? Lock.off(note("needsAnimated"))
@@ -99,7 +99,7 @@ public final class TesseraConfigScreen extends Screen {
     private final Option.Bool mipmapCoverage = new Option.Bool(Config.MIPMAP_COVERAGE, withOwnMips);
     private final Option.Number maxResolution = new Option.Number(Config.MAX_TEXTURE_RESOLUTION, SIZES, null,
             value -> value == 0 ? note("noLimit") : Component.literal("x"));
-    private final Supplier<Lock> withOwnShaders = Lock.first(inThisVersion, () -> !AtlasShaders.possibleHere() ? Lock.off(note("notPossibleHere"))
+    private final Supplier<Lock> withOwnShaders = Lock.first(inThisVersion, () -> !AtlasShaders.possibleHere() ? Lock.system(note("notPossibleHere"))
             : ShaderMods.packInUse() ? Lock.off(note("notWithShaderPack")) : null);
     private final Option.Choice<TextureFilter> textureFiltering = new Option.Choice<>(Config.TEXTURE_FILTERING, withOwnShaders);
     private final Option.Number anisotropy = new Option.Number(Config.ANISOTROPIC_FILTERING, List.of(0, 2, 4, 8, 16), withOwnShaders,
@@ -253,7 +253,7 @@ public final class TesseraConfigScreen extends Screen {
         return "custom";
     }
 
-    /** Where the cache is and what F3 shows are nobody's preset, and what another mod or this version has locked stays as it is. */
+    /** Where the cache is and what F3 shows are nobody's preset, and what another mod, the driver or this version has locked stays as it is. */
     private boolean inPresets(Option<?> option) {
         Lock locked = option.locked();
         return option != cacheDirectory && option != extendedDebug && option != textureView && option != vramBudget && option != vramBudgetAuto
@@ -346,16 +346,17 @@ public final class TesseraConfigScreen extends Screen {
             }
             refreshers.clear();
             for (Option<?> option : section.options) {
-                Component locked = option.reason();
                 AbstractWidget control = option.control(this.font, x, y, controlWidth, this::rebuildWidgets, this::refresh);
-                Component shown = control.getMessage(); // grey once it is not active
-                control.active = locked == null;
                 if (option.broken()) {
-                    control.setMessage(Component.empty().append(shown).withStyle(ChatFormatting.RED));
+                    control.setMessage(Component.empty().append(control.getMessage()).withStyle(ChatFormatting.RED));
                 }
-                // Why, and on which versions it works, is all there is to say about one that cannot be had; with more, a small window cuts it off.
-                control.setTooltip(Tooltip.create(locked == null ? option.tooltip() : option.broken() ? locked
-                        : Component.empty().append(Component.empty().append(locked).withStyle(ChatFormatting.GOLD)).append("\n\n").append(option.tooltip())));
+                refreshers.add(() -> {
+                    // Why, and on which versions it works, is all there is to say about one that cannot be had; with more, a small window cuts it off.
+                    Component locked = option.reason();
+                    control.active = locked == null; // grey when it is not
+                    control.setTooltip(Tooltip.create(locked == null ? option.tooltip() : option.broken() ? locked
+                            : Component.empty().append(Component.empty().append(locked).withStyle(ChatFormatting.GOLD)).append("\n\n").append(option.tooltip())));
+                });
                 addRenderableWidget(control);
                 icon("↶", "undo", x + controlWidth + 2, y, () -> option.locked() == null && option.changed(), option::undo);
                 icon("↺", "reset", x + controlWidth + 24, y, () -> option.locked() == null && !option.isDefault(), option::reset);
@@ -391,7 +392,7 @@ public final class TesseraConfigScreen extends Screen {
             refresh();
         }
 
-        /** A value changed that locks nothing: only which buttons have something to do. */
+        /** A slider moved, which would lose hold of itself if the widgets were made again: what can be changed now, and which buttons have something to do. */
         private void refresh() {
             refreshers.forEach(Runnable::run);
         }
