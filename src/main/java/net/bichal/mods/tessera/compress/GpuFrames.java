@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.gpu.GpuBlocks;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -98,7 +98,7 @@ final class GpuFrames {
         List<Place> animated = new ArrayList<>();
         for (TextureAtlasSprite sprite : sprites) {
             SpriteContents contents = sprite.contents();
-            if (!TesseraCompat.isAnimated(contents)) {
+            if (!GameSprites.isAnimated(contents)) {
                 continue;
             }
             NativeImage[] images = contents.byMipLevel;
@@ -106,16 +106,16 @@ final class GpuFrames {
                 return null;
             }
             for (int level = 0; level <= levels; level++) {
-                if (TesseraCompat.texels(images[level]) == 0L) {
+                if (GameSprites.texels(images[level]) == 0L) {
                     return null;
                 }
             }
-            int[] frames = Arrays.stream(TesseraCompat.uniqueFrames(contents)).sorted().distinct().toArray();
+            int[] frames = Arrays.stream(GameSprites.uniqueFrames(contents)).sorted().distinct().toArray();
             int columns = Math.max(1, images[0].getWidth() / contents.width());
             if ((frames[frames.length - 1] / columns + 1) * contents.height() > images[0].getHeight()) {
                 return null;
             }
-            animated.add(new Place(sprite, TesseraCompat.padding(sprite), 0, 0, images[0].getWidth(), images[0].getHeight(),
+            animated.add(new Place(sprite, GameSprites.padding(sprite), 0, 0, images[0].getWidth(), images[0].getHeight(),
                     columns, frames, timelines.apply(contents)));
         }
         return packed(animated, 0, levels);
@@ -166,12 +166,12 @@ final class GpuFrames {
             Place place = places.get(sent++);
             NativeImage[] images = place.contents().byMipLevel;
             for (int level = firstLevel; level <= lastLevel; level++) {
-                if (TesseraCompat.texels(images[level]) == 0L) {
+                if (GameSprites.texels(images[level]) == 0L) {
                     throw new GpuPipeline.Unsuitable("The image of " + place.contents().name() + " was closed");
                 }
                 int w = images[level].getWidth(), h = images[level].getHeight();
                 GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, level - firstLevel, place.imageX() >> level, place.imageY() >> level,
-                        w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, TesseraCompat.texels(images[level]));
+                        w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, GameSprites.texels(images[level]));
                 texels -= w * h;
             }
         }

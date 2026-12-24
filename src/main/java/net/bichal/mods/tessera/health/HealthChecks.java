@@ -3,8 +3,8 @@ package net.bichal.mods.tessera.health;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.cache.AtlasCache;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.Platform;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
@@ -80,9 +80,9 @@ final class HealthChecks {
     private static String sizes() {
         try (NativeImage image = new NativeImage(8, 8, false)) {
             int colour = 0xFF406080;
-            MemoryUtil.memSet(TesseraCompat.texels(image), 0, 8 * 8 * 4);
+            MemoryUtil.memSet(GameSprites.texels(image), 0, 8 * 8 * 4);
             for (int i = 0; i < 8 * 8; i++) {
-                MemoryUtil.memPutInt(TesseraCompat.texels(image) + i * 4L, colour);
+                MemoryUtil.memPutInt(GameSprites.texels(image) + i * 4L, colour);
             }
             NativeImage large = SpriteMips.enlarge(image, 2);
             NativeImage small = large == null ? null : SpriteMips.shrink(large, 16, 16, 1);
@@ -91,7 +91,7 @@ final class HealthChecks {
                     return "a test texture does not change its size";
                 }
                 for (int i = 0; i < 8 * 8; i++) {
-                    int texel = MemoryUtil.memGetInt(TesseraCompat.texels(small) + i * 4L);
+                    int texel = MemoryUtil.memGetInt(GameSprites.texels(small) + i * 4L);
                     for (int shift = 0; shift < 32; shift += 8) {
                         if (Math.abs((texel >>> shift & 255) - (colour >>> shift & 255)) > 1) {
                             return "a test texture changes its colour with its size";

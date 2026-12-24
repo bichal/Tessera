@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.atlas;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.util.ParallelWork;
@@ -31,12 +31,12 @@ public record Fingerprint(String digest, AtlasFormats.Alpha alpha, int width, in
     public static Fingerprint of(Collection<TextureAtlasSprite> regions, int atlasWidth, int atlasHeight, int mipLevel,
                                  ShaderAnimations.Layout frames) {
         TextureAtlasSprite[] sprites = regions.toArray(new TextureAtlasSprite[0]);
-        AtlasKernel.Sprites source = TesseraCompat.nativeSprites(sprites, frames);
+        AtlasKernel.Sprites source = GameSprites.nativeSprites(sprites, frames);
         AtlasKernel.Digest content = source != null ? AtlasKernel.digest(source) : null;
         StringBuilder levels = new StringBuilder();
         for (int level = 1; content != null && level <= mipLevel; level++) {
             // Not all of them can be told from the base: a pack may choose how a texture's are made.
-            AtlasKernel.Sprites deeper = TesseraCompat.nativeSprites(sprites, frames, level);
+            AtlasKernel.Sprites deeper = GameSprites.nativeSprites(sprites, frames, level);
             AtlasKernel.Digest digest = deeper != null ? AtlasKernel.digest(deeper) : null;
             if (digest == null) {
                 break;
@@ -68,7 +68,7 @@ public record Fingerprint(String digest, AtlasFormats.Alpha alpha, int width, in
             ByteBuffer place = ByteBuffer.allocate(Integer.BYTES * 4).order(ByteOrder.LITTLE_ENDIAN);
             for (int i = chunks[group], end = chunks[group + 1]; i < end; i++) {
                 TextureAtlasSprite sprite = sprites[i];
-                int padding = TesseraCompat.padding(sprite);
+                int padding = GameSprites.padding(sprite);
                 int contentWidth = sprite.contents().width();
                 int width = contentWidth + 2 * padding;
                 int height = sprite.contents().height() + 2 * padding;
@@ -89,7 +89,7 @@ public record Fingerprint(String digest, AtlasFormats.Alpha alpha, int width, in
                     int sy = Math.max(0, Math.min(maxY, y - padding));
                     if (sy != readY) {
                         readY = sy;
-                        TesseraCompat.spriteRow(sprite, sy, texels);
+                        GameSprites.spriteRow(sprite, sy, texels);
                         for (int x = 0; x < contentWidth; x++) {
                             int a = texels[x] >>> 24;
                             alphaAnd &= a;

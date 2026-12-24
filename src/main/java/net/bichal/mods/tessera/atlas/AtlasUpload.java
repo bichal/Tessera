@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.atlas;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import org.lwjgl.opengl.GL;
@@ -95,8 +95,8 @@ public final class AtlasUpload {
                     compressed.requestedMaxLevel() + 1, compressed.target());
             return false;
         }
-        TesseraCompat.bindTexture(textureId);
-        TesseraCompat.resetUnpackState();
+        GlTextures.bindTexture(textureId);
+        GlTextures.resetUnpackState();
         // Immutable storage (glTexStorage2D, as from another mod) cannot be replaced.
         GLCapabilities caps = GL.getCapabilities();
         if ((caps.OpenGL42 || caps.GL_ARB_texture_storage)

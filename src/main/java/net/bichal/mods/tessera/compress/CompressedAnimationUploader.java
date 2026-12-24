@@ -2,7 +2,8 @@ package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.MipChainBuilder;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.AnimationFrames.FramePixels;
 import net.bichal.mods.tessera.compress.AnimationFrames.PixelSource;
@@ -114,13 +115,13 @@ public final class CompressedAnimationUploader {
 
     /** Animations of an atlas can be kept running once it is compressed. */
     public static boolean canAnimate(boolean hasAnimatedSprites) {
-        return !hasAnimatedSprites || !TesseraCompat.GPU_ANIMATION || AnimationReader.AVAILABLE;
+        return !hasAnimatedSprites || !GlTextures.GPU_ANIMATION || AnimationReader.AVAILABLE;
     }
 
     /**
      * Called after a successful compressed upload of {@code atlas}.
      *
-     * @param spritesByState 1.21.11+: {@link TesseraCompat#animatedSprites}
+     * @param spritesByState 1.21.11+: {@link GameSprites#animatedSprites}
      */
     public static void register(TextureAtlas atlas, int glId, Target target, int maxUploadedLevel,
                                 int alignedLevel, Map<Integer, MipChainBuilder.MipLevel> deepLevels,
@@ -132,7 +133,7 @@ public final class CompressedAnimationUploader {
         drop(COMPRESSED_ATLASES.put(atlas, state));
         state.precode().start(atlas, target, alignedLevel, spritesByState, state.timelines(),
                 result -> result.frames().forEach((owner, frames) -> addPrecoded(state, (SpriteContents) owner, frames)));
-        if (TesseraCompat.GPU_ANIMATION) {
+        if (GlTextures.GPU_ANIMATION) {
             // The compressed chain holds frame 0 of every animated sprite; show
             // the frame each animation is on now.
             drawFrames(atlas, true);
@@ -269,7 +270,7 @@ public final class CompressedAnimationUploader {
     private static void bindForUploads(AtlasState state) {
         if (drainBound != state) {
             if (!Vulkan.active()) {
-                TesseraCompat.bindTexture(state.glId());
+                GlTextures.bindTexture(state.glId());
             }
             drainBound = state;
         }
@@ -278,7 +279,7 @@ public final class CompressedAnimationUploader {
     /** Resets the pixel unpack state once per tick, before the first upload that sends blocks from the CPU. */
     static void resetUnpackOnce() {
         if (!unpackReset) {
-            TesseraCompat.resetUnpackState();
+            GlTextures.resetUnpackState();
             unpackReset = true;
         }
     }
@@ -352,9 +353,9 @@ public final class CompressedAnimationUploader {
     /** Where the animated ones of {@code sprites} are, padding included: x, y, width and height of each. */
     public static int[] animatedRects(Collection<TextureAtlasSprite> sprites) {
         return sprites.stream()
-                .filter(sprite -> TesseraCompat.isAnimated(sprite.contents()))
+                .filter(sprite -> GameSprites.isAnimated(sprite.contents()))
                 .flatMapToInt(sprite -> {
-                    int padding = TesseraCompat.padding(sprite);
+                    int padding = GameSprites.padding(sprite);
                     return IntStream.of(sprite.getX(), sprite.getY(),
                             sprite.contents().width() + 2 * padding, sprite.contents().height() + 2 * padding);
                 })
@@ -386,7 +387,7 @@ public final class CompressedAnimationUploader {
         AnimationReader.Frame frame = AnimationFrames.still(frameX / w, frameY / h);
         Runnable write = () -> writeFrame(state, contents, own ? AnimationFrames.key(frame) : UNKEYED, own, x, y, w, h,
                 images.length - 1,
-                AnimationFrames.pixels((level, px, py) -> TesseraCompat.abgr(images[level], px, py), w, h, 0, frame),
+                AnimationFrames.pixels((level, px, py) -> GameSprites.abgr(images[level], px, py), w, h, 0, frame),
                 source -> AnimationFrames.pixels(source, w, h, 0, frame));
         prepareUploads(state); // applies a finished precode
         if (own && state.precode().running) {
@@ -426,7 +427,7 @@ public final class CompressedAnimationUploader {
         NativeImage[] images = contents.byMipLevel;
         AnimationReader.Frame frame = AnimationFrames.blendAt(timeline, index, subFrame, state.precode().maxSteps);
         writeFrame(state, contents, AnimationFrames.key(frame), false, x, y, contents.width(), contents.height(),
-                images.length - 1, AnimationFrames.pixels((level, px, py) -> TesseraCompat.abgr(images[level], px, py),
+                images.length - 1, AnimationFrames.pixels((level, px, py) -> GameSprites.abgr(images[level], px, py),
                         contents.width(), contents.height(), 0, frame), null);
         if (TesseraSelfTest.ENABLED) {
             AnimationStats.addDraw(System.nanoTime() - drawStart);
@@ -473,13 +474,13 @@ public final class CompressedAnimationUploader {
             NativeImage[] images = contents.byMipLevel;
             int w = contents.width();
             int h = contents.height();
-            int padding = TesseraCompat.padding(sprite);
+            int padding = GameSprites.padding(sprite);
             // The smallest levels show the frame itself. Interpolated sprites never draw a pure keyframe
             // here: theirs follow the start of each frame (progress 0) instead.
             AnimationReader.Frame start = AnimationFrames.still(frame.column(), frame.row());
             writeFrame(state, contents, AnimationFrames.key(frame), !frame.interpolated() || frame.progress() == 0.0,
                     sprite.getX(), sprite.getY(), w + 2 * padding, h + 2 * padding, images.length - 1,
-                    AnimationFrames.pixels((level, px, py) -> TesseraCompat.abgr(images[level], px, py), w, h, padding, frame),
+                    AnimationFrames.pixels((level, px, py) -> GameSprites.abgr(images[level], px, py), w, h, padding, frame),
                     source -> AnimationFrames.pixels(source, w, h, padding, start));
         }
         flushDeep(state);

@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.selftest;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.compat.GameVersions;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AnimationStats;
@@ -210,7 +211,7 @@ final class OpenGlRun implements TesseraSelfTest.Run {
             ok = false;
         }
         boolean hooked = AtlasShaders.possibleHere();
-        if (GameVersions.OPENGL.worksHere() != hooked || hooked && !TesseraCompat.canHideLevels()) {
+        if (GameVersions.OPENGL.worksHere() != hooked || hooked && !GlTextures.canHideLevels()) {
             out.add("the settings screen is NOT right about Minecraft " + GameVersions.current() + ": the shaders can" + (hooked ? "" : "not") + " be changed");
             ok = false;
         }

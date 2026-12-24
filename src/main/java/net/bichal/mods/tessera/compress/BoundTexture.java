@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GlTextures;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -18,7 +18,7 @@ final class BoundTexture {
         if (cube) {
             GL11.glBindTexture(GL13.GL_TEXTURE_CUBE_MAP, glId);
         } else {
-            TesseraCompat.bindTexture(glId);
+            GlTextures.bindTexture(glId);
         }
     }
 

@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
 import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 
@@ -30,7 +30,7 @@ final class AnimationFrames {
             *///?} else if >=1.21.10 {
             /*Blend.LERP_FLOAT;
             *///?} else
-            TesseraCompat.ARGB_PIXELS ? Blend.LERP_FLOAT : Blend.MIX_DOUBLE; // this build runs up to 1.21.4
+            GameSprites.ARGB_PIXELS ? Blend.LERP_FLOAT : Blend.MIX_DOUBLE; // this build runs up to 1.21.4
 
     /** Mip levels a frame can have (Minecraft stops at 4; this leaves room). */
     static final int MAX_LEVELS = 16;
@@ -269,7 +269,7 @@ final class AnimationFrames {
             }
             ByteBuffer texels = ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN);
             for (int level = from; level <= to; level++) {
-                TesseraCompat.copyImage(images[level], texels, offsets[level]);
+                GameSprites.copyImage(images[level], texels, offsets[level]);
             }
             return new Images(texels, offsets, widths, heights);
         }

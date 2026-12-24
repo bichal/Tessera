@@ -1,7 +1,8 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.ModCompat;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.ShaderMods;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
 import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
@@ -90,7 +91,7 @@ public final class ShaderAnimations {
     public static int extendedHeight(Collection<Placed> sprites, int width, int mipLevel, int maxHeight) {
         String atlas = AtlasShaders.stitchedAtlas();
         if (atlas == null || !AtlasShaders.isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasKernel.available() && !GpuPipeline.enabled()
-                || AtlasShaders.unsupported() || AtlasShaders.shaderPackInUse() || !AtlasShaders.drawTheBlocks()) {
+                || ShaderUnits.unsupported() || ShaderMods.packInUse() || !ShaderMods.gameShadersDrawTheBlocks()) {
             return 0;
         }
         Layout layout = layout(sprites, width, mipLevel);
@@ -104,13 +105,13 @@ public final class ShaderAnimations {
 
     /** Where the frames of an atlas the game is uploading are; null when it was not laid out for them. */
     public static Layout layoutOf(String atlas, Collection<TextureAtlasSprite> sprites, int width, int height, int mipLevel) {
-        if (!AtlasShaders.isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasShaders.rewritten() || AtlasShaders.shaderPackInUse()
-                || !AtlasShaders.drawTheBlocks()) {
+        if (!AtlasShaders.isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasShaders.rewritten() || ShaderMods.packInUse()
+                || !ShaderMods.gameShadersDrawTheBlocks()) {
             return null;
         }
         List<Placed> placed = new ArrayList<>(sprites.size());
         for (TextureAtlasSprite sprite : sprites) {
-            placed.add(new Placed(sprite.contents(), sprite.getX(), sprite.getY(), TesseraCompat.padding(sprite)));
+            placed.add(new Placed(sprite.contents(), sprite.getX(), sprite.getY(), GameSprites.padding(sprite)));
         }
         Layout layout = layout(placed, width, mipLevel);
         // It may be higher: up to 1.21.10 an atlas never gets smaller than it was before a reload.
@@ -136,7 +137,7 @@ public final class ShaderAnimations {
         List<Placed> animated = new ArrayList<>();
         for (Placed sprite : sprites) {
             bottom = Math.max(bottom, sprite.y() + sprite.contents().height() + 2 * sprite.padding());
-            if (TesseraCompat.isAnimated(sprite.contents())) {
+            if (GameSprites.isAnimated(sprite.contents())) {
                 animated.add(sprite);
             }
         }
@@ -152,7 +153,7 @@ public final class ShaderAnimations {
         List<Strip> strips = new ArrayList<>();
         for (Placed sprite : animated) {
             SpriteContents contents = sprite.contents();
-            int[] frames = Arrays.stream(TesseraCompat.uniqueFrames(contents)).filter(frame -> frame != 0)
+            int[] frames = Arrays.stream(GameSprites.uniqueFrames(contents)).filter(frame -> frame != 0)
                     .sorted().distinct().toArray();
             int w = contents.width() + 2 * sprite.padding(), h = contents.height() + 2 * sprite.padding();
             int[] at = new int[frames.length * 2];
@@ -167,7 +168,7 @@ public final class ShaderAnimations {
                 x += align(w, grid);
                 rowHeight = Math.max(rowHeight, align(h, grid));
             }
-            strips.add(new Strip(sprite, w, h, Math.max(1, TesseraCompat.imageWidth(contents) / contents.width()), frames, at));
+            strips.add(new Strip(sprite, w, h, Math.max(1, GameSprites.imageWidth(contents) / contents.width()), frames, at));
         }
         int height = align(y + rowHeight, unit);
         while (!AtlasShaders.tellsApart(width, height)) {
@@ -317,13 +318,13 @@ public final class ShaderAnimations {
                     put((clocks.length + i) * 4, progress);
                 }
             }
-            AtlasShaders.bind(AtlasShaders.mapUnit(), map, 0);
+            ShaderUnits.bind(ShaderUnits.mapUnit(), map, 0);
             if (changed) {
                 changed = false;
                 current = (current + 1) % TABLES;
-                AtlasShaders.update(frames[current], AtlasShaders.framesUnit(), layout.strips().size(), 2, table);
+                ShaderUnits.update(frames[current], ShaderUnits.framesUnit(), layout.strips().size(), 2, table);
             } else {
-                AtlasShaders.bind(AtlasShaders.framesUnit(), frames[current], 0);
+                ShaderUnits.bind(ShaderUnits.framesUnit(), frames[current], 0);
             }
         }
 
@@ -343,7 +344,7 @@ public final class ShaderAnimations {
     /**
      * {@code atlas} now holds {@code layout}'s frames, compressed. Render thread.
      *
-     * @param spritesByState 1.21.11+: {@link TesseraCompat#animatedSprites}
+     * @param spritesByState 1.21.11+: {@link GameSprites#animatedSprites}
      */
     /** @param firstLevel the mip level the atlas's texture begins with: what the shaders see as its size */
     public static void register(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int firstLevel) {
@@ -368,7 +369,7 @@ public final class ShaderAnimations {
             int[] frames = new int[TABLES];
             GL11.glGenTextures(frames);
             now = new Playing(atlas, layout, spritesByState, GL11.glGenTextures(), frames, firstLevel);
-            AtlasShaders.fill(now.map, AtlasShaders.mapUnit(), () -> {
+            ShaderUnits.fill(now.map, ShaderUnits.mapUnit(), () -> {
                 GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 2); // a row of an odd number of cells is not padded
                 GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R16UI, columns, rows, 0, GL30.GL_RED_INTEGER,
                         GL11.GL_UNSIGNED_SHORT, cells);
@@ -378,7 +379,7 @@ public final class ShaderAnimations {
             MemoryUtil.memFree(cells);
         }
         for (int table : now.frames) {
-            AtlasShaders.fill(table, AtlasShaders.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, layout.strips().size(), 2, 0,
+            ShaderUnits.fill(table, ShaderUnits.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, layout.strips().size(), 2, 0,
                     GL11.GL_RGBA, GL11.GL_FLOAT, now.table));
         }
         AtlasPlayer.start(now); // which frees the one before
@@ -424,17 +425,17 @@ public final class ShaderAnimations {
             ShortBuffer nothing = MemoryUtil.memCallocShort(1);
             FloatBuffer nowhere = MemoryUtil.memCallocFloat(8);
             try {
-                AtlasShaders.fill(emptyMap, AtlasShaders.mapUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R16UI, 1, 1, 0,
+                ShaderUnits.fill(emptyMap, ShaderUnits.mapUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R16UI, 1, 1, 0,
                         GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_SHORT, nothing));
-                AtlasShaders.fill(emptyFrames, AtlasShaders.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, 1, 2, 0,
+                ShaderUnits.fill(emptyFrames, ShaderUnits.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, 1, 2, 0,
                         GL11.GL_RGBA, GL11.GL_FLOAT, nowhere));
             } finally {
                 MemoryUtil.memFree(nothing);
                 MemoryUtil.memFree(nowhere);
             }
         } else {
-            AtlasShaders.bind(AtlasShaders.mapUnit(), emptyMap, 0);
-            AtlasShaders.bind(AtlasShaders.framesUnit(), emptyFrames, 0);
+            ShaderUnits.bind(ShaderUnits.mapUnit(), emptyMap, 0);
+            ShaderUnits.bind(ShaderUnits.framesUnit(), emptyFrames, 0);
         }
     }
 }

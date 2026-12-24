@@ -3,7 +3,7 @@ package net.bichal.mods.tessera.mixin;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 //? >=1.21.10 {
-/*import net.bichal.mods.tessera.compat.TesseraCompat;
+/*import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -26,7 +26,7 @@ public abstract class HiddenLevelsMixin {
 
     @Inject(method = "baseMipLevel", at = @At("RETURN"), cancellable = true)
     private void tessera$first(CallbackInfoReturnable<Integer> cir) {
-        int hidden = AtlasStreaming.active() ? AtlasStreaming.hiddenLevels(TesseraCompat.textureOf(this)) : 0;
+        int hidden = AtlasStreaming.active() ? AtlasStreaming.hiddenLevels(GlTextures.textureOf(this)) : 0;
         if (hidden > cir.getReturnValueI()) {
             cir.setReturnValue(hidden);
         }
@@ -34,7 +34,7 @@ public abstract class HiddenLevelsMixin {
 
     @Inject(method = "mipLevels", at = @At("RETURN"), cancellable = true)
     private void tessera$count(CallbackInfoReturnable<Integer> cir) {
-        int hidden = AtlasStreaming.active() ? AtlasStreaming.hiddenLevels(TesseraCompat.textureOf(this)) : 0;
+        int hidden = AtlasStreaming.active() ? AtlasStreaming.hiddenLevels(GlTextures.textureOf(this)) : 0;
         if (hidden > 0 && cir.getReturnValueI() > hidden) {
             cir.setReturnValue(cir.getReturnValueI() - hidden);
         }

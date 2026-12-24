@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.DetailFile.Tile;
@@ -120,7 +121,7 @@ final class StreamedAtlas {
             bytes += target.levelBytes(width >> level, height >> level);
         }
         poolBytes = bytes;
-        AtlasShaders.fill(poolTexture, AtlasShaders.poolUnit(), () -> {
+        ShaderUnits.fill(poolTexture, ShaderUnits.poolUnit(), () -> {
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, first - 1);
             for (int level = 0; level < first; level++) {
                 GL13.nglCompressedTexImage2D(GL11.GL_TEXTURE_2D, level, target.glFormat(), width >> level, height >> level, 0,
@@ -140,7 +141,7 @@ final class StreamedAtlas {
                     }
                 }
             }
-            AtlasShaders.fill(detailTexture, AtlasShaders.detailUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16UI,
+            ShaderUnits.fill(detailTexture, ShaderUnits.detailUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16UI,
                     columns, rows, 0, GL30.GL_RGBA_INTEGER, GL11.GL_UNSIGNED_SHORT, cells));
         } finally {
             MemoryUtil.memFree(cells);
@@ -168,9 +169,9 @@ final class StreamedAtlas {
 
     /** Binds what the shaders read and write; nothing else keeps these bound. */
     void bind() {
-        AtlasShaders.bind(AtlasShaders.poolUnit(), poolTexture, TextureFiltering.sampler());
-        AtlasShaders.bind(AtlasShaders.detailUnit(), detailTexture, 0);
-        GL42.glBindImageTexture(AtlasShaders.IMAGE_UNIT, wantedTexture, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+        ShaderUnits.bind(ShaderUnits.poolUnit(), poolTexture, TextureFiltering.sampler());
+        ShaderUnits.bind(ShaderUnits.detailUnit(), detailTexture, 0);
+        GL42.glBindImageTexture(ShaderUnits.IMAGE_UNIT, wantedTexture, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
     }
 
     void tick() {
@@ -353,7 +354,7 @@ final class StreamedAtlas {
             }
             most -= tile.bytes();
             ByteBuffer blocks = loaded.blocks();
-            AtlasShaders.write(poolTexture, AtlasShaders.poolUnit(), () -> {
+            ShaderUnits.write(poolTexture, ShaderUnits.poolUnit(), () -> {
                 int at = 0;
                 for (int level = 0; level < first; level++) {
                     int width = tile.width() >> level, height = tile.height() >> level, bytes = (int) target.levelBytes(width, height);
@@ -393,7 +394,7 @@ final class StreamedAtlas {
                 cells.put(x).put(y).put(level).put((short) tile.id());
             }
             cells.flip();
-            AtlasShaders.write(detailTexture, AtlasShaders.detailUnit(), () -> GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0,
+            ShaderUnits.write(detailTexture, ShaderUnits.detailUnit(), () -> GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0,
                     tile.x() / cell, tile.y() / cell, columns, rows, GL30.GL_RGBA_INTEGER, GL11.GL_UNSIGNED_SHORT, cells));
         } finally {
             MemoryUtil.memFree(cells);
@@ -404,7 +405,7 @@ final class StreamedAtlas {
 
     /** The number of a sprite's tile, or 0. */
     int idOf(TextureAtlasSprite sprite) {
-        int padding = TesseraCompat.padding(sprite);
+        int padding = GameSprites.padding(sprite);
         return tiles.stream().filter(tile -> tile.x() == sprite.getX() + padding && tile.y() == sprite.getY() + padding)
                 .mapToInt(Tile::id).findFirst().orElse(0);
     }
@@ -468,7 +469,7 @@ final class StreamedAtlas {
             GL32.glDeleteSync(fence);
         }
         MemoryUtil.memFree(read);
-        GL42.glBindImageTexture(AtlasShaders.IMAGE_UNIT, 0, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+        GL42.glBindImageTexture(ShaderUnits.IMAGE_UNIT, 0, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
         GL11.glDeleteTextures(new int[]{poolTexture, detailTexture, wantedTexture});
         GL15.glDeleteBuffers(new int[]{wanted, copy});
         TextureFiltering.bindEmptyDetail();

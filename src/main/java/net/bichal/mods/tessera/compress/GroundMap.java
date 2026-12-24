@@ -94,7 +94,7 @@ public final class GroundMap {
         }
         if (!filled) {
             filled = true;
-            AtlasShaders.write3D(texture, AtlasShaders.groundUnit(), () -> GL12.glTexImage3D(GL12.GL_TEXTURE_3D, 0, GL30.GL_RG32UI,
+            ShaderUnits.write3D(texture, ShaderUnits.groundUnit(), () -> GL12.glTexImage3D(GL12.GL_TEXTURE_3D, 0, GL30.GL_RG32UI,
                     SIDE, HEIGHT, SIDE, 0, GL30.GL_RG_INTEGER, GL11.GL_UNSIGNED_INT, 0L));
         }
     }
@@ -114,7 +114,7 @@ public final class GroundMap {
 
     static void bindEmpty() {
         texture = GL11.glGenTextures();
-        AtlasShaders.write3D(texture, AtlasShaders.groundUnit(), () -> {
+        ShaderUnits.write3D(texture, ShaderUnits.groundUnit(), () -> {
             GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
             GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
             GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
@@ -123,7 +123,7 @@ public final class GroundMap {
     }
 
     static void bind() {
-        AtlasShaders.bind3D(AtlasShaders.groundUnit(), texture);
+        ShaderUnits.bind3D(ShaderUnits.groundUnit(), texture);
     }
 
     // ---- the world ----
@@ -196,7 +196,7 @@ public final class GroundMap {
     private static void write(int x, int y, int z) {
         read(x, y, z);
         HAS[slot(x, y, z)] = BlockPos.asLong(x, y, z);
-        AtlasShaders.write3D(texture, AtlasShaders.groundUnit(), () -> GL12.glTexSubImage3D(GL12.GL_TEXTURE_3D, 0,
+        ShaderUnits.write3D(texture, ShaderUnits.groundUnit(), () -> GL12.glTexSubImage3D(GL12.GL_TEXTURE_3D, 0,
                 (x & COLUMNS - 1) * 16, (y & LAYERS - 1) * 16, (z & COLUMNS - 1) * 16, 16, 16, 16, GL30.GL_RG_INTEGER, GL11.GL_UNSIGNED_INT, DATA));
     }
 

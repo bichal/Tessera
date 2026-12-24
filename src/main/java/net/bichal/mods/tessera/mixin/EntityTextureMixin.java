@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.mixin;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.EntityMipmaps;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
@@ -65,7 +65,7 @@ public abstract class EntityTextureMixin {
         //? >=1.21.10 {
         /*String name = resourceId.toString();
         *///?} else
-        String name = simple ? TesseraCompat.locationOf((SimpleTexture) (Object) this) : "";
+        String name = simple ? GlTextures.locationOf((SimpleTexture) (Object) this) : "";
         tessera$levels = simple ? Health.<NativeImage[]>guard(Module.ENTITIES, () -> EntityMipmaps.make(name, image), null) : null;
     }
 

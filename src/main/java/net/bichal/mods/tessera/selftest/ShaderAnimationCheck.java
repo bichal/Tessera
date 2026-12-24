@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.selftest;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -167,14 +167,14 @@ final class ShaderAnimationCheck {
 
     /** A place in an image against a frame of a sprite, blended with another; the padding is left out. */
     private static double psnr(ByteBuffer pixels, int stride, int x0, int y0, TextureAtlasSprite sprite, int frame, int next, float weight) {
-        if (!TesseraCompat.isOpen(sprite.contents().byMipLevel[0])) {
+        if (!GameSprites.isOpen(sprite.contents().byMipLevel[0])) {
             return Pixels.Error.SAME; // freed (releaseSpriteImages): nothing to compare with
         }
-        int padding = TesseraCompat.padding(sprite);
+        int padding = GameSprites.padding(sprite);
         Pixels.Error error = new Pixels.Error();
         for (int y = 0; y < sprite.contents().height(); y++) {
             for (int x = 0; x < sprite.contents().width(); x++) {
-                int a = TesseraCompat.spriteAbgr(sprite, frame, x, y), b = TesseraCompat.spriteAbgr(sprite, next, x, y);
+                int a = GameSprites.spriteAbgr(sprite, frame, x, y), b = GameSprites.spriteAbgr(sprite, next, x, y);
                 if ((a >>> 24) == 0 && (weight == 0 || (b >>> 24) == 0)) {
                     continue;
                 }

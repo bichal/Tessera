@@ -2,7 +2,7 @@ package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.MipChainBuilder;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.AnimationFrames.FramePixels;
 import net.bichal.mods.tessera.compress.AnimationFrames.Images;
 import net.bichal.mods.tessera.compress.AnimationFrames.PixelSource;
@@ -107,9 +107,9 @@ final class DeepLevels {
         if (last < first) {
             return sources;
         }
-        for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
+        for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
             SpriteContents contents = sprite.contents();
-            if (TesseraCompat.isAnimated(contents)) {
+            if (GameSprites.isAnimated(contents)) {
                 NativeImage[] images = contents.byMipLevel;
                 sources.put(contents, Images.copy(images, first, Math.min(last, images.length - 1)));
             }

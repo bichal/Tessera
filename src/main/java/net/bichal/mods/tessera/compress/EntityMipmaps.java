@@ -2,7 +2,8 @@ package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.SpriteMips;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import org.lwjgl.opengl.GL;
@@ -84,7 +85,7 @@ public final class EntityMipmaps {
      * it, for {@link #upload}, or null for none.
      */
     public static NativeImage[] make(String location, NativeImage image) {
-        if (image == null || noRoom || !wanted() || !isEntity(location) || !AtlasShaders.supported() || !supported()) {
+        if (image == null || noRoom || !wanted() || !isEntity(location) || !ShaderUnits.supported() || !supported()) {
             return null;
         }
         long start = System.nanoTime();
@@ -94,9 +95,9 @@ public final class EntityMipmaps {
         if (levels == null) {
             return null;
         }
-        boolean cutout = SpriteMips.noneBetween(MemoryUtil.memIntBuffer(TesseraCompat.texels(image), width * height));
+        boolean cutout = SpriteMips.noneBetween(MemoryUtil.memIntBuffer(GameSprites.texels(image), width * height));
         int mark = MARK_RED | MARK_GREEN << 8 | (cutout ? CUTOUT : BLENDED) << 16 | 0xFF << 24;
-        MemoryUtil.memIntBuffer(TesseraCompat.texels(levels[count]), (width >> count) * (height >> count)).put(filled(mark, (width >> count) * (height >> count)));
+        MemoryUtil.memIntBuffer(GameSprites.texels(levels[count]), (width >> count) * (height >> count)).put(filled(mark, (width >> count) * (height >> count)));
         levels[0] = null; // the game's own
         nanos += System.nanoTime() - start;
         return levels;
@@ -113,7 +114,7 @@ public final class EntityMipmaps {
         return all;
     }
 
-    /** Whether the shaders can tell such a texture: how many levels it has. Where {@link AtlasShaders#supported}. */
+    /** Whether the shaders can tell such a texture: how many levels it has. Where {@link ShaderUnits#supported}. */
     static boolean supported() {
         GLCapabilities caps = GL.getCapabilities();
         return caps.OpenGL43 || caps.GL_ARB_texture_query_levels;
@@ -132,9 +133,9 @@ public final class EntityMipmaps {
     /** The game has made the texture, with room for the levels. Closes them. */
     public static void upload(AbstractTexture texture, NativeImage[] levels) {
         try {
-            int glId = TesseraCompat.glId(texture);
+            int glId = GlTextures.glId(texture);
             int count = levels.length - 1;
-            TesseraCompat.bindTexture(glId);
+            GlTextures.bindTexture(glId);
             if (GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, count, GL11.GL_TEXTURE_WIDTH) != levels[count].getWidth()) {
                 noRoom = made == 0;
                 if (noRoom) {
@@ -142,10 +143,10 @@ public final class EntityMipmaps {
                 }
                 return;
             }
-            TesseraCompat.resetUnpackState();
+            GlTextures.resetUnpackState();
             for (int level = 1; level <= count; level++) {
                 GL11.nglTexSubImage2D(GL11.GL_TEXTURE_2D, level, 0, 0, levels[level].getWidth(), levels[level].getHeight(), GL11.GL_RGBA,
-                        GL11.GL_UNSIGNED_BYTE, TesseraCompat.texels(levels[level]));
+                        GL11.GL_UNSIGNED_BYTE, GameSprites.texels(levels[level]));
             }
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, count);
             made++;

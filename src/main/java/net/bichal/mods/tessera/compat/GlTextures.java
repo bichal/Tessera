@@ -1,0 +1,204 @@
+package net.bichal.mods.tessera.compat;
+
+import net.bichal.mods.tessera.Tessera;
+import net.bichal.mods.tessera.mixin.TextureManagerAccessor;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL21;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Map;
+
+//? <1.21.10 {
+import com.mojang.blaze3d.systems.RenderSystem;
+//?}
+
+/**
+ * The game's textures as OpenGL sees them, on every version: by id up to 1.21.4, {@code GpuTexture}s after. From 1.21.11 on
+ * an atlas is a render target, and its animation frames are drawn into it by GPU passes.
+ */
+public final class GlTextures {
+
+    /**
+     * Whether the whole compressed mip chain must be uploaded or none of it.
+     * From 1.21.10 binding a texture view resets {@code GL_TEXTURE_MAX_LEVEL}
+     * to the full chain, so a level left in RGBA would make the texture
+     * incomplete (sampled as black).
+     */
+    public static final boolean FULL_CHAIN_REQUIRED =
+            //? >=1.21.10 {
+            /*true;
+            *///?} else
+            false;
+
+    /** Animation frames are drawn into the atlas by GPU passes (TextureAtlas.uploadAnimationFrames). */
+    public static final boolean GPU_ANIMATION =
+            //? >=1.21.11 {
+            /*true;
+            *///?} else
+            false;
+
+    private GlTextures() {
+    }
+
+    //? <1.21.10 {
+    /** What a texture was read from, as text; empty when it does not say. Its field moved to a class above in 1.21.4. */
+    public static String locationOf(net.minecraft.client.renderer.texture.SimpleTexture texture) {
+        for (Class<?> type = texture.getClass(); type != AbstractTexture.class && type != Object.class; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (field.getType() == net.minecraft.resources.ResourceLocation.class && !Modifier.isStatic(field.getModifiers())) {
+                    try {
+                        field.setAccessible(true);
+                        return String.valueOf(field.get(texture));
+                    } catch (IllegalAccessException | RuntimeException e) {
+                        return "";
+                    }
+                }
+            }
+        }
+        return "";
+    }
+    //?}
+
+    /** Whether a texture's first mip levels can be left out: from 1.21.6 on the game sets the first level again and again. */
+    public static boolean canHideLevels() {
+        //? >=1.21.10 {
+        /*try {
+            Class.forName(TesseraCompat.hasClass(LATER_VIEW) ? LATER_VIEW : "com.mojang.blaze3d.textures.GpuTextureView", false, GlTextures.class.getClassLoader())
+                    .getDeclaredField("tessera$HIDES");
+            return true;
+        } catch (NoSuchFieldException | LinkageError e) {
+            return false; // the mixin did not apply
+        } catch (ClassNotFoundException e) {
+            return TesseraCompat.hasClass("com.mojang.blaze3d.textures.GpuTexture"); // 1.21.5: a texture is bound as it is
+        }
+        *///?} else
+        return true;
+    }
+
+    //? >=1.21.10 {
+    /*private static final String LATER_VIEW = "com.mojang.renderpearl.backend.common.BaseGpuTextureView"; // from 26.3 on
+    private static java.lang.invoke.MethodHandle textureOf;
+
+    /^* The texture of a view: its class has another package from 26.3 on. Render thread. ^/
+    public static Object textureOf(Object view) {
+        try {
+            if (textureOf == null) {
+                textureOf = java.lang.invoke.MethodHandles.publicLookup().unreflect(Class.forName(TesseraCompat.hasClass(LATER_VIEW) ? LATER_VIEW
+                        : "com.mojang.blaze3d.textures.GpuTextureView").getMethod("texture"))
+                        .asType(java.lang.invoke.MethodType.methodType(Object.class, Object.class));
+            }
+            return (Object) textureOf.invokeExact(view);
+        } catch (Throwable e) {
+            throw new IllegalStateException("Tessera: no texture of a view", e);
+        }
+    }
+    *///?}
+
+    /**
+     * The game's object for a texture's storage (1.21.5+), the one its OpenGL code sees; null before.
+     *
+     * <p>Through reflection: these types moved from com.mojang.blaze3d to com.mojang.renderpearl in 26.3 (the 26.1 build
+     * also runs there), and NeoForge's validation layer (dev runs) wraps them: getRealTexture() is the one underneath. Its
+     * glId() kept its name. On Fabric the names are intermediary ones.
+     */
+    public static Object gpuTexture(AbstractTexture texture) {
+        //? >=1.21.10 {
+        /*try {
+            Object gpu = method(AbstractTexture.class, "getTexture", "method_68004").invoke(texture);
+            for (int depth = 0; depth < 4; depth++) {
+                if (method(gpu.getClass(), "glId", "method_68427") != null) {
+                    return gpu;
+                }
+                gpu = method(gpu.getClass(), "getRealTexture").invoke(gpu);
+            }
+            throw new IllegalStateException("Tessera: not an OpenGL texture: " + gpu.getClass().getName());
+        } catch (ReflectiveOperationException | NullPointerException e) {
+            throw new IllegalStateException("Tessera: no OpenGL texture for " + texture, e);
+        }
+        *///?} else
+        return null;
+    }
+
+    /** OpenGL name of a texture. */
+    public static int glId(AbstractTexture texture) {
+        //? >=1.21.10 {
+        /*Object gpu = gpuTexture(texture);
+        try {
+            return (int) method(gpu.getClass(), "glId", "method_68427").invoke(gpu);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Tessera: no GL id for " + texture, e);
+        }
+        *///?} else
+        return texture.getId();
+    }
+
+    /** Binds a texture to GL_TEXTURE_2D through the game's state cache. */
+    public static void bindTexture(int glId) {
+        //? >=1.21.10 {
+        /*if (BIND_TEXTURE != null) {
+            try {
+                BIND_TEXTURE.invokeExact(glId);
+                return;
+            } catch (Throwable t) {
+                throw new IllegalStateException("Tessera: binding a texture failed", t);
+            }
+        }
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, glId);
+        *///?} else
+        RenderSystem.bindTexture(glId);
+    }
+
+    //? >=1.21.10 {
+    /*// GlStateManager._bindTexture(int): com.mojang.blaze3d.opengl up to 26.2, com.mojang.renderpearl.backend.opengl after.
+    private static final java.lang.invoke.MethodHandle BIND_TEXTURE = bindTextureHandle();
+
+    private static java.lang.invoke.MethodHandle bindTextureHandle() {
+        try {
+            String later = "com.mojang.renderpearl.backend.opengl.GlStateManager";
+            Class<?> state = Class.forName(TesseraCompat.hasClass(later) ? later : "com.mojang.blaze3d.opengl.GlStateManager");
+            return java.lang.invoke.MethodHandles.publicLookup().findStatic(state, "_bindTexture",
+                    java.lang.invoke.MethodType.methodType(void.class, int.class));
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
+    private static Method method(Class<?> type, String... names) {
+        for (String name : names) {
+            try {
+                return type.getMethod(name);
+            } catch (NoSuchMethodException ignored) {
+                // the next name
+            }
+        }
+        return null;
+    }
+    *///?}
+
+    /**
+     * Pixel unpack state as compressed uploads expect it. Vanilla sets GL_UNPACK_ROW_LENGTH and the
+     * skips for each image it uploads and leaves them set; the GL ignores them for compressed images,
+     * but some drivers (Intel on Windows) apply them anyway and read past the end of the data.
+     */
+    public static void resetUnpackState() {
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+        // For textures of three dimensions; 26.3 leaves the first one as its last upload had it.
+        GL11.glPixelStorei(GL12.GL_UNPACK_IMAGE_HEIGHT, 0);
+        GL11.glPixelStorei(GL12.GL_UNPACK_SKIP_IMAGES, 0);
+    }
+
+    /** Every texture the game has loaded, by location. */
+    public static Map<?, AbstractTexture> loadedTextures(net.minecraft.client.renderer.texture.TextureManager manager) {
+        return ((TextureManagerAccessor) manager).tessera$byPath();
+    }
+}

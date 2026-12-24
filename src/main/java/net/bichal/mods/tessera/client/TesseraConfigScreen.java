@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.Tessera;
 import net.bichal.mods.tessera.atlas.AtlasChains;
 import net.bichal.mods.tessera.compat.GameVersions;
 import net.bichal.mods.tessera.compat.ModCompat;
+import net.bichal.mods.tessera.compat.ShaderMods;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.config.Config;
@@ -83,7 +84,7 @@ public final class TesseraConfigScreen extends Screen {
                     : !compressAnimated.value ? Lock.off(note("needsAnimated")) : null)).restarts();
     /** A shader pack plays none of them, so the game's way is used then whatever the option says. */
     private final Supplier<Lock> withoutShaders = Lock.first(withoutAnimationMod, () -> !compressAnimated.value ? Lock.off(note("needsAnimated"))
-            : animationsInShader.isOn() && !AtlasShaders.shaderPackInUse() ? Lock.off(note("notWithShader")) : null);
+            : animationsInShader.isOn() && !ShaderMods.packInUse() ? Lock.off(note("notWithShader")) : null);
     private final Option.Number animationMemory = new Option.Number(Config.ANIMATION_MEMORY_MB, 8, 2048, 8, withoutShaders,
             value -> Component.literal("MB"));
     private final Option.Bool animationsInVram = new Option.Bool(Config.ANIMATION_FRAMES_IN_VRAM,
@@ -99,7 +100,7 @@ public final class TesseraConfigScreen extends Screen {
     private final Option.Number maxResolution = new Option.Number(Config.MAX_TEXTURE_RESOLUTION, SIZES, null,
             value -> value == 0 ? note("noLimit") : Component.literal("x"));
     private final Supplier<Lock> withOwnShaders = Lock.first(inThisVersion, () -> !AtlasShaders.possibleHere() ? Lock.off(note("notPossibleHere"))
-            : AtlasShaders.shaderPackInUse() ? Lock.off(note("notWithShaderPack")) : null);
+            : ShaderMods.packInUse() ? Lock.off(note("notWithShaderPack")) : null);
     private final Option.Choice<TextureFilter> textureFiltering = new Option.Choice<>(Config.TEXTURE_FILTERING, withOwnShaders);
     private final Option.Number anisotropy = new Option.Number(Config.ANISOTROPIC_FILTERING, List.of(0, 2, 4, 8, 16), withOwnShaders,
             value -> value == 0 ? note("off") : Component.literal("x"));

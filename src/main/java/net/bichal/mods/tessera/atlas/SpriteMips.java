@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.atlas;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.MipFilter;
@@ -204,7 +204,7 @@ public final class SpriteMips {
      * halved that often or read directly. The caller closes them.
      */
     public static NativeImage[] halve(NativeImage image, int frameWidth, int frameHeight, int count, float[] weights, int flags) {
-        long base = TesseraCompat.texels(image);
+        long base = GameSprites.texels(image);
         int width = image.getWidth(), height = image.getHeight();
         if (base == 0L || count >= MAX_LEVELS || ((width | height | frameWidth | frameHeight) & (1 << count) - 1) != 0
                 || frameWidth > width || frameHeight > height) {
@@ -218,7 +218,7 @@ public final class SpriteMips {
         try {
             for (int i = 1; i <= count; i++) {
                 levels[i] = new NativeImage(width >> i, height >> i, true);
-                addresses[i] = TesseraCompat.texels(levels[i]);
+                addresses[i] = GameSprites.texels(levels[i]);
                 if (addresses[i] == 0L) {
                     return null;
                 }
@@ -239,13 +239,13 @@ public final class SpriteMips {
 
     /** The image with every texel a square of {@code factor x factor}, or null when it cannot be. */
     public static NativeImage enlarge(NativeImage image, int factor) {
-        long from = TesseraCompat.texels(image);
+        long from = GameSprites.texels(image);
         int width = image.getWidth(), height = image.getHeight();
         if (from == 0L || (long) width * height * factor * factor > MAX_ENLARGED) {
             return null;
         }
         NativeImage large = new NativeImage(width * factor, height * factor, false);
-        long to = TesseraCompat.texels(large);
+        long to = GameSprites.texels(large);
         if (to == 0L) {
             large.close();
             return null;
@@ -280,7 +280,7 @@ public final class SpriteMips {
         }
         NativeImage small = levels[times];
         if (onlyOpaqueOrInvisible(image)) {
-            ByteBuffer rgba = MemoryUtil.memByteBuffer(TesseraCompat.texels(small), small.getWidth() * small.getHeight() * 4);
+            ByteBuffer rgba = MemoryUtil.memByteBuffer(GameSprites.texels(small), small.getWidth() * small.getHeight() * 4);
             for (int i = 3; i < rgba.capacity(); i += 4) {
                 rgba.put(i, (byte) (rgba.get(i) < 0 ? 255 : 0)); // 128 and up
             }
@@ -289,7 +289,7 @@ public final class SpriteMips {
     }
 
     private static boolean onlyOpaqueOrInvisible(NativeImage image) {
-        ByteBuffer rgba = MemoryUtil.memByteBuffer(TesseraCompat.texels(image), image.getWidth() * image.getHeight() * 4);
+        ByteBuffer rgba = MemoryUtil.memByteBuffer(GameSprites.texels(image), image.getWidth() * image.getHeight() * 4);
         for (int i = 3; i < rgba.capacity(); i += 4) {
             if (rgba.get(i) != 0 && rgba.get(i) != -1) {
                 return false;

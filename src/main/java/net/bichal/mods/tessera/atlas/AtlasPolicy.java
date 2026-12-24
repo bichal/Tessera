@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.atlas;
 
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.ModCompat;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
@@ -123,7 +123,7 @@ public final class AtlasPolicy {
     /** Whether any sprite of the atlas is animated. */
     public static boolean holdsAnimations(Collection<TextureAtlasSprite> sprites) {
         for (var sprite : sprites) {
-            if (TesseraCompat.isAnimated(sprite.contents())) {
+            if (GameSprites.isAnimated(sprite.contents())) {
                 return true;
             }
         }
@@ -134,13 +134,13 @@ public final class AtlasPolicy {
     public static boolean animationFramesOpaque(Collection<TextureAtlasSprite> sprites) {
         for (TextureAtlasSprite sprite : sprites) {
             var contents = sprite.contents();
-            if (!TesseraCompat.isAnimated(contents)) {
+            if (!GameSprites.isAnimated(contents)) {
                 continue;
             }
-            for (int frame : TesseraCompat.uniqueFrames(contents)) {
+            for (int frame : GameSprites.uniqueFrames(contents)) {
                 for (int y = 0; y < contents.height(); y++) {
                     for (int x = 0; x < contents.width(); x++) {
-                        if ((TesseraCompat.spriteAbgr(sprite, frame, x, y) >>> 24) != 0xFF) {
+                        if ((GameSprites.spriteAbgr(sprite, frame, x, y) >>> 24) != 0xFF) {
                             return false;
                         }
                     }

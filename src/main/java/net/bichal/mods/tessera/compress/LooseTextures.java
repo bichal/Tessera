@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.atlas.Encoding;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
@@ -99,7 +99,7 @@ public final class LooseTextures {
 
         /** Its GL name, or 0 once the game has released it or loaded another in its place. */
         int glId() {
-            boolean loaded = TesseraCompat.loadedTextures(Minecraft.getInstance().getTextureManager()).get(key) == texture;
+            boolean loaded = GlTextures.loadedTextures(Minecraft.getInstance().getTextureManager()).get(key) == texture;
             return loaded ? glIdOf(texture) : 0; // asking a released one for its name would create a new one
         }
     }
@@ -199,7 +199,7 @@ public final class LooseTextures {
     /** Looks for textures loaded since the last time, and queues those that have been around long enough. */
     private static void sweep() {
         for (Map.Entry<?, AbstractTexture> entry
-                : TesseraCompat.loadedTextures(Minecraft.getInstance().getTextureManager()).entrySet()) {
+                : GlTextures.loadedTextures(Minecraft.getInstance().getTextureManager()).entrySet()) {
             AbstractTexture texture = entry.getValue();
             if (texture == null || !isStatic(texture)) {
                 continue;
@@ -227,7 +227,7 @@ public final class LooseTextures {
     /** 0 while the game has not loaded it (or it is not an OpenGL texture). */
     private static int glIdOf(AbstractTexture texture) {
         try {
-            return Math.max(0, TesseraCompat.glId(texture));
+            return Math.max(0, GlTextures.glId(texture));
         } catch (RuntimeException e) {
             return 0;
         }

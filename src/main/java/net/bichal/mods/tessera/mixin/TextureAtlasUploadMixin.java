@@ -2,7 +2,7 @@ package net.bichal.mods.tessera.mixin;
 
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
@@ -64,7 +64,7 @@ public abstract class TextureAtlasUploadMixin {
             Health.always(Module.STREAMING, AtlasStreaming::reloading);
             //? <1.21.10 {
             // The game makes the new one in the same texture, and leaves the level a streamed one began with.
-            TesseraCompat.bindTexture(TesseraCompat.glId(atlas));
+            GlTextures.bindTexture(GlTextures.glId(atlas));
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
             //?}
         }

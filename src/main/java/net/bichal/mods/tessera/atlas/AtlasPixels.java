@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.atlas;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.config.Config;
@@ -96,7 +96,7 @@ public record AtlasPixels(ByteBuffer pixels, int levels, long address) implement
     private static AtlasPixels assembleNative(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight, int mipLevel,
                                                  ShaderAnimations.Layout frames) {
         long bytes = MipChainBuilder.chainBytes(atlasWidth, atlasHeight, mipLevel);
-        AtlasKernel.Sprites source = bytes > Integer.MAX_VALUE ? null : TesseraCompat.nativeSprites(sprites, frames);
+        AtlasKernel.Sprites source = bytes > Integer.MAX_VALUE ? null : GameSprites.nativeSprites(sprites, frames);
         if (source == null) {
             return null;
         }
@@ -132,7 +132,7 @@ public record AtlasPixels(ByteBuffer pixels, int levels, long address) implement
             }
             offset += (width >> level - 1) * (height >> level - 1) * 4;
             int bytes = (width >> level) * (height >> level) * 4;
-            AtlasKernel.Sprites source = TesseraCompat.nativeSprites(sprites, frames, level);
+            AtlasKernel.Sprites source = GameSprites.nativeSprites(sprites, frames, level);
             if (source == null || !AtlasKernel.assemble(source, chain.slice(offset, bytes), width >> level, height >> level)) {
                 return false; // the box filter writes over whatever is there
             }
@@ -151,7 +151,7 @@ public record AtlasPixels(ByteBuffer pixels, int levels, long address) implement
             IntBuffer atlasInts = ByteBuffer.wrap(atlas).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
             for (int i = chunks[group], end = chunks[group + 1]; i < end; i++) {
                 TextureAtlasSprite sprite = sprites[i];
-                int padding = TesseraCompat.padding(sprite);
+                int padding = GameSprites.padding(sprite);
                 int contentWidth = sprite.contents().width();
                 int contentHeight = sprite.contents().height();
                 int width = contentWidth + 2 * padding;
@@ -170,7 +170,7 @@ public record AtlasPixels(ByteBuffer pixels, int levels, long address) implement
                     if (sy != readY) {
                         readY = sy;
                         // The sprite row goes in the middle; its edge texels repeat over the padding.
-                        TesseraCompat.spriteRow(sprite, sy, row);
+                        GameSprites.spriteRow(sprite, sy, row);
                         System.arraycopy(row, 0, row, padding, contentWidth);
                         for (int x = 0; x < padding; x++) {
                             row[x] = row[padding];

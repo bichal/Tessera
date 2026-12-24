@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
 import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
@@ -29,11 +30,11 @@ abstract class AtlasPlayer {
     private final Map<Object, TextureAtlasSprite> spritesByState;
     private final Map<SpriteContents, Timeline> timelines = new IdentityHashMap<>();
 
-    /** @param spritesByState 1.21.11+: {@link TesseraCompat#animatedSprites} */
+    /** @param spritesByState 1.21.11+: {@link GameSprites#animatedSprites} */
     AtlasPlayer(TextureAtlas atlas, Collection<SpriteContents> animated, Map<Object, TextureAtlasSprite> spritesByState) {
         this.atlas = atlas;
         this.spritesByState = spritesByState;
-        if (!TesseraCompat.GPU_ANIMATION) {
+        if (!GlTextures.GPU_ANIMATION) {
             for (SpriteContents contents : animated) {
                 Timeline timeline = AnimationReader.legacyTimeline(contents);
                 if (timeline != null) {
@@ -72,7 +73,7 @@ abstract class AtlasPlayer {
     static void start(AtlasPlayer player) {
         stop(player.atlas);
         PLAYERS.put(player.atlas, player);
-        if (TesseraCompat.GPU_ANIMATION) {
+        if (GlTextures.GPU_ANIMATION) {
             player.draw(true);
         }
     }

@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.atlas;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import org.lwjgl.system.MemoryUtil;
 
@@ -223,13 +223,13 @@ public final class SpriteOrder {
     /** The mean colour of a sprite's first frame, invisible texels left out, and its mean alpha. */
     private static void look(SpriteContents contents, float[] features, int at) {
         NativeImage image = contents.byMipLevel[0];
-        long texels = TesseraCompat.texels(image);
+        long texels = GameSprites.texels(image);
         int columns = Math.min(SAMPLES, contents.width()), rows = Math.min(SAMPLES, contents.height());
         long red = 0, green = 0, blue = 0, alpha = 0;
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < columns; column++) {
                 int x = column * contents.width() / columns, y = row * contents.height() / rows;
-                int abgr = texels != 0L ? MemoryUtil.memGetInt(texels + ((long) y * image.getWidth() + x) * 4) : TesseraCompat.abgr(image, x, y);
+                int abgr = texels != 0L ? MemoryUtil.memGetInt(texels + ((long) y * image.getWidth() + x) * 4) : GameSprites.abgr(image, x, y);
                 int a = abgr >>> 24;
                 red += (long) (abgr & 0xFF) * a;
                 green += (long) (abgr >>> 8 & 0xFF) * a;

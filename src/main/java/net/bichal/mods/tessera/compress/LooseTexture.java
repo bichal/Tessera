@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -90,7 +90,7 @@ record LooseTexture(LooseTextures.Candidate candidate, int glId, boolean cube, i
                     || !bound.isPlainRgba() || bound.levels() != levels) {
                 return;
             }
-            TesseraCompat.resetUnpackState();
+            GlTextures.resetUnpackState();
             for (int face = 0; face < faces(); face++) {
                 for (int level = 0; level < levels; level++) {
                     upload.image(face, level);

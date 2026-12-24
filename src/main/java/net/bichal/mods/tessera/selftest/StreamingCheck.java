@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.selftest;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.config.Config;
@@ -32,7 +33,7 @@ final class StreamingCheck {
     }
 
     static boolean run(String name, TextureAtlas atlas, int glId, int width, int height, List<String> out) {
-        TesseraCompat.bindTexture(glId);
+        GlTextures.bindTexture(glId);
         int first = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL);
         boolean ok = first > 0;
         for (int level = 0; level <= first; level++) {
@@ -42,8 +43,8 @@ final class StreamingCheck {
         out.add(String.format("%s is streamed: its texture begins at level %d of %dx%d%s; %s", name, first, width, height,
                 ok ? "" : " (NOT as it should)", AtlasStreaming.description()));
 
-        List<TextureAtlasSprite> all = TesseraCompat.textures(atlas).stream()
-                .filter(sprite -> AtlasStreaming.idOf(sprite) != 0 && TesseraCompat.isOpen(sprite.contents().byMipLevel[0])
+        List<TextureAtlasSprite> all = GameSprites.textures(atlas).stream()
+                .filter(sprite -> AtlasStreaming.idOf(sprite) != 0 && GameSprites.isOpen(sprite.contents().byMipLevel[0])
                         && Math.max(sprite.contents().width(), sprite.contents().height()) <= 256)
                 .sorted(Comparator.<TextureAtlasSprite>comparingInt(sprite -> -sprite.contents().width())
                         .thenComparing(sprite -> sprite.contents().name().toString())).toList();
@@ -107,7 +108,7 @@ final class StreamingCheck {
                 TextureAtlasSprite sprite = drawn.get(i);
                 Rectangle place = rectangles.get(i);
                 double psnr = ShaderBench.psnr(pixels, SIDE, place.x(), place.y(), place.width(), place.height(),
-                        (x, y) -> TesseraCompat.abgr(sprite.contents().byMipLevel[0], x, y));
+                        (x, y) -> GameSprites.abgr(sprite.contents().byMipLevel[0], x, y));
                 if (near.contains(sprite)) {
                     sharp += psnr;
                     sharpCount++;
@@ -128,7 +129,7 @@ final class StreamingCheck {
     }
 
     private static Rectangle place(TextureAtlasSprite sprite, int width, int height, int x, int y, int w, int h, float away, float inset) {
-        int padding = TesseraCompat.padding(sprite), cw = sprite.contents().width(), ch = sprite.contents().height();
+        int padding = GameSprites.padding(sprite), cw = sprite.contents().width(), ch = sprite.contents().height();
         return new Rectangle((sprite.getX() + padding + cw * inset) / width, (sprite.getY() + padding + ch * inset) / height,
                 cw * (1 - 2 * inset) / width, ch * (1 - 2 * inset) / height, x, y, w, h, away);
     }

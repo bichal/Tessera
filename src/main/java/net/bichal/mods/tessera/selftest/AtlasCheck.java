@@ -3,8 +3,10 @@ package net.bichal.mods.tessera.selftest;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
+import net.bichal.mods.tessera.compat.GameSprites;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.ModCompat;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.ShaderMods;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
@@ -82,15 +84,15 @@ final class AtlasCheck {
         boolean anyAnimated = false;
         for (var entry : compressed.entrySet()) {
             ok &= checkAtlas(entry.getKey(), entry.getValue());
-            anyAnimated |= TesseraCompat.textures(entry.getKey()).stream()
-                    .anyMatch(sprite -> TesseraCompat.isAnimated(sprite.contents()));
+            anyAnimated |= GameSprites.textures(entry.getKey()).stream()
+                    .anyMatch(sprite -> GameSprites.isAnimated(sprite.contents()));
         }
         ok &= checkSpriteImages(compressed.keySet());
         if (Config.get(Config.TRIM_ATLASES)) {
             ok &= checkTrimmed(compressed.keySet());
         }
         if (Config.get(Config.ANIMATIONS_IN_SHADER) && AtlasShaders.possibleHere() && !ModCompat.isKerriaLoaded()
-                && !AtlasShaders.shaderPackInUse() && !shadersPlay) {
+                && !ShaderMods.packInUse() && !shadersPlay) {
             out.add("animationsInShader is on, but the shaders do not play the block atlas");
             ok = false;
         }
@@ -112,14 +114,14 @@ final class AtlasCheck {
         CompressionPipeline.Target blocksFormat = AtlasFormats.choose(false);
         boolean wholeBlocks = CompressedAtlases.keptForAnimations().stream().filter(AtlasCheck::isBlocks)
                 .allMatch(atlas -> CompressedAnimationUploader.alignedMipLevels(0,
-                        CompressedAnimationUploader.animatedRects(TesseraCompat.textures(atlas))) == 0);
+                        CompressedAnimationUploader.animatedRects(GameSprites.textures(atlas))) == 0);
         if (blocksFormat != null && AtlasPolicy.mayCompressAnimated(blocksFormat) && wholeBlocks
                 && compressed.keySet().stream().noneMatch(AtlasCheck::isBlocks)) {
             out.add("the block atlas was not compressed");
             ok = false;
         }
         for (TextureAtlas atlas : CompressedAtlases.keptForAnimations()) {
-            TesseraCompat.bindTexture(TesseraCompat.glId(atlas));
+            GlTextures.bindTexture(GlTextures.glId(atlas));
             int format = Pixels.parameter(0, GL11.GL_TEXTURE_INTERNAL_FORMAT);
             boolean rgba = format == GL11.GL_RGBA8 || format == GL11.GL_RGBA; // vanilla uploads with the unsized GL_RGBA
             out.add(String.format("%s has animations: internal format 0x%X (%s)", atlas.location(), format,
@@ -131,15 +133,15 @@ final class AtlasCheck {
 
     private boolean checkAtlas(TextureAtlas atlas, CompressionPipeline.Target expectedFormat) {
         String name = atlas.location().toString();
-        int glId = TesseraCompat.glId(atlas);
+        int glId = GlTextures.glId(atlas);
         if (isBlocks(atlas) && AtlasStreaming.active()) {
             // Not all of it is in its texture: what the other checks read.
             animatedChanged++;
             shadersPlay = ShaderAnimations.plays(atlas);
-            int[] size = TesseraCompat.size(atlas);
+            int[] size = GameSprites.size(atlas);
             return StreamingCheck.run(name, atlas, glId, size[0], size[1], out);
         }
-        TesseraCompat.bindTexture(glId);
+        GlTextures.bindTexture(glId);
         int width = Pixels.parameter(0, GL11.GL_TEXTURE_WIDTH);
         int height = Pixels.parameter(0, GL11.GL_TEXTURE_HEIGHT);
         int maxLevel = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL);
@@ -170,10 +172,10 @@ final class AtlasCheck {
             // Static sprites: the decoded atlas against the sprites' own pixels.
             List<TextureAtlasSprite> animated = new ArrayList<>();
             Pixels.Error staticError = new Pixels.Error();
-            for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
-                if (TesseraCompat.isAnimated(sprite.contents())) {
+            for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
+                if (GameSprites.isAnimated(sprite.contents())) {
                     animated.add(sprite);
-                } else if (TesseraCompat.isOpen(sprite.contents().byMipLevel[0])) { // else nothing to compare with
+                } else if (GameSprites.isOpen(sprite.contents().byMipLevel[0])) { // else nothing to compare with
                     compare(pixels, width, sprite, 0, staticError);
                 }
             }
@@ -206,7 +208,7 @@ final class AtlasCheck {
                 ok &= ShaderAnimationCheck.run(name, atlas, glId, width, height, pixels, animated, out);
                 shadersPlay = true;
             } else if (!animated.isEmpty()) {
-                if (animated.stream().allMatch(sprite -> TesseraCompat.isOpen(sprite.contents().byMipLevel[0]))) {
+                if (animated.stream().allMatch(sprite -> GameSprites.isOpen(sprite.contents().byMipLevel[0]))) {
                     ok &= checkAnimations(name, atlas, glId, width, height, pixels, animated);
                 } else {
                     // The GPU has every frame, and with releaseSpriteImages on nobody else does.
@@ -228,9 +230,9 @@ final class AtlasCheck {
             int width = Pixels.parameter(level, GL11.GL_TEXTURE_WIDTH);
             int height = Pixels.parameter(level, GL11.GL_TEXTURE_HEIGHT);
             List<TextureAtlasSprite> sprites = new ArrayList<>();
-            for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
+            for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
                 NativeImage[] images = sprite.contents().byMipLevel;
-                if (images.length > level && TesseraCompat.isOpen(images[level]) && !TesseraCompat.isAnimated(sprite.contents())) {
+                if (images.length > level && GameSprites.isOpen(images[level]) && !GameSprites.isAnimated(sprite.contents())) {
                     sprites.add(sprite);
                 }
             }
@@ -242,11 +244,11 @@ final class AtlasCheck {
                 Pixels.Error error = new Pixels.Error();
                 long crossed = 0;
                 for (TextureAtlasSprite sprite : sprites) {
-                    int padding = TesseraCompat.padding(sprite) >> level;
+                    int padding = GameSprites.padding(sprite) >> level;
                     int left = (sprite.getX() >> level) + padding, top = (sprite.getY() >> level) + padding;
                     for (int y = 0; y < sprite.contents().height() >> level; y++) {
                         for (int x = 0; x < sprite.contents().width() >> level; x++) {
-                            int a = TesseraCompat.abgr(sprite.contents().byMipLevel[level], x, y);
+                            int a = GameSprites.abgr(sprite.contents().byMipLevel[level], x, y);
                             int b = pixels.getInt(((top + y) * width + left + x) * 4);
                             crossed += (a >>> 24 >= 26) != (b >>> 24 >= 26) ? 1 : 0;
                             if (a >>> 24 != 0) {
@@ -276,12 +278,12 @@ final class AtlasCheck {
         int sprites = 0, wrong = 0;
         long kept = 0;
         for (TextureAtlas atlas : atlases) {
-            for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
+            for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
                 NativeImage[] images = sprite.contents().byMipLevel;
-                boolean isStatic = !TesseraCompat.isAnimated(sprite.contents()) || SpriteImages.onGpu(sprite.contents());
+                boolean isStatic = !GameSprites.isAnimated(sprite.contents()) || SpriteImages.onGpu(sprite.contents());
                 boolean right = !(isStatic && mipmapsFreed && images.length > 1);
                 for (int level = 0; level < images.length; level++) {
-                    boolean open = TesseraCompat.isOpen(images[level]);
+                    boolean open = GameSprites.isOpen(images[level]);
                     right &= open != (isStatic && baseFreed && level == 0 && !SpriteImages.keepsBase(sprite.contents()));
                     kept += open ? 4L * images[level].getWidth() * images[level].getHeight() : 0;
                 }
@@ -297,12 +299,12 @@ final class AtlasCheck {
     private boolean checkTrimmed(Iterable<TextureAtlas> atlases) {
         boolean ok = true;
         for (TextureAtlas atlas : atlases) {
-            TesseraCompat.bindTexture(TesseraCompat.glId(atlas));
+            GlTextures.bindTexture(GlTextures.glId(atlas));
             int width = Pixels.parameter(0, GL11.GL_TEXTURE_WIDTH);
             int height = Pixels.parameter(0, GL11.GL_TEXTURE_HEIGHT);
             int right = 0, bottom = 0;
-            for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
-                int padding = TesseraCompat.padding(sprite);
+            for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
+                int padding = GameSprites.padding(sprite);
                 right = Math.max(right, sprite.getX() + sprite.contents().width() + 2 * padding);
                 bottom = Math.max(bottom, sprite.getY() + sprite.contents().height() + 2 * padding);
             }
@@ -320,12 +322,12 @@ final class AtlasCheck {
                              int width, int height) {
         ByteBuffer original = MemoryUtil.memCalloc(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
         try {
-            for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
-                int padding = TesseraCompat.padding(sprite);
+            for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
+                int padding = GameSprites.padding(sprite);
                 for (int y = 0; y < sprite.contents().height(); y++) {
                     for (int x = 0; x < sprite.contents().width(); x++) {
                         original.putInt(((sprite.getY() + padding + y) * width + sprite.getX() + padding + x) * 4,
-                                TesseraCompat.spriteAbgr(sprite, 0, x, y));
+                                GameSprites.spriteAbgr(sprite, 0, x, y));
                     }
                 }
             }
@@ -351,7 +353,7 @@ final class AtlasCheck {
         for (int i = 0; i < ANIMATION_TICKS; i++) {
             atlas.tick();
         }
-        TesseraCompat.bindTexture(glId);
+        GlTextures.bindTexture(glId);
         ByteBuffer after = Pixels.read(0, width, height);
         try {
             int changed = 0, matching = 0;
@@ -361,7 +363,7 @@ final class AtlasCheck {
                     changed++;
                 }
                 double best = 0.0;
-                for (int frame : TesseraCompat.uniqueFrames(sprite.contents())) {
+                for (int frame : GameSprites.uniqueFrames(sprite.contents())) {
                     Pixels.Error e = new Pixels.Error();
                     compare(after, width, sprite, frame, e);
                     best = Math.max(best, e.psnr());
@@ -371,7 +373,7 @@ final class AtlasCheck {
                 } else {
                     mismatched.add(String.format("%s %.1f dB (%dx%d at %d,%d, %d frames)", sprite.contents().name(), best,
                             sprite.contents().width(), sprite.contents().height(), sprite.getX(), sprite.getY(),
-                            TesseraCompat.uniqueFrames(sprite.contents()).length));
+                            GameSprites.uniqueFrames(sprite.contents()).length));
                 }
             }
             animatedChanged += changed;
@@ -386,7 +388,7 @@ final class AtlasCheck {
     }
 
     private static boolean differs(ByteBuffer a, ByteBuffer b, int atlasWidth, TextureAtlasSprite sprite) {
-        int padding = TesseraCompat.padding(sprite);
+        int padding = GameSprites.padding(sprite);
         for (int y = 0; y < sprite.contents().height(); y++) {
             int row = ((sprite.getY() + padding + y) * atlasWidth + sprite.getX() + padding) * 4;
             for (int x = 0; x < sprite.contents().width(); x++) {
@@ -405,7 +407,7 @@ final class AtlasCheck {
      */
     private boolean checkDeepLevels(String name, TextureAtlas atlas) {
         boolean ok = true;
-        TesseraCompat.bindTexture(TesseraCompat.glId(atlas));
+        GlTextures.bindTexture(GlTextures.glId(atlas));
         for (var entry : CompressedAnimationUploader.deepLevelCopies(atlas).entrySet()) {
             int level = entry.getKey();
             var copy = entry.getValue();
@@ -435,15 +437,15 @@ final class AtlasCheck {
      */
     private boolean checkHiddenTexels(String name, TextureAtlas atlas, ByteBuffer pixels, int atlasWidth) {
         int hidden = 0, wrong = 0, maxChannel = 0;
-        for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
-            if (TesseraCompat.isAnimated(sprite.contents()) || !TesseraCompat.isOpen(sprite.contents().byMipLevel[0])) {
+        for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
+            if (GameSprites.isAnimated(sprite.contents()) || !GameSprites.isOpen(sprite.contents().byMipLevel[0])) {
                 continue;
             }
-            int padding = TesseraCompat.padding(sprite);
+            int padding = GameSprites.padding(sprite);
             int x0 = sprite.getX() + padding, y0 = sprite.getY() + padding;
             for (int y = 0; y < sprite.contents().height(); y++) {
                 for (int x = 0; x < sprite.contents().width(); x++) {
-                    if ((TesseraCompat.spriteAbgr(sprite, 0, x, y) >>> 24) != 0) {
+                    if ((GameSprites.spriteAbgr(sprite, 0, x, y) >>> 24) != 0) {
                         continue;
                     }
                     hidden++;
@@ -464,11 +466,11 @@ final class AtlasCheck {
 
     /** Squared error of a sprite's region (without padding) against one of its frames; transparent texels skipped. */
     private static void compare(ByteBuffer atlas, int atlasWidth, TextureAtlasSprite sprite, int frame, Pixels.Error error) {
-        int padding = TesseraCompat.padding(sprite);
+        int padding = GameSprites.padding(sprite);
         int x0 = sprite.getX() + padding, y0 = sprite.getY() + padding;
         for (int y = 0; y < sprite.contents().height(); y++) {
             for (int x = 0; x < sprite.contents().width(); x++) {
-                int expected = TesseraCompat.spriteAbgr(sprite, frame, x, y);
+                int expected = GameSprites.spriteAbgr(sprite, frame, x, y);
                 if ((expected >>> 24) != 0) {
                     error.add(expected, atlas.getInt(((y0 + y) * atlasWidth + x0 + x) * 4));
                 }

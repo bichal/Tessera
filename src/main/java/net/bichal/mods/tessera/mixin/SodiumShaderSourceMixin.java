@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.mixin;
 
+import net.bichal.mods.tessera.compat.ShaderMods;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -12,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.gl.shader.ShaderWorkarounds", remap = false)
 public abstract class SodiumShaderSourceMixin {
 
-    /** Its presence tells {@link AtlasShaders} that this was applied. */
+    /** Its presence tells {@link ShaderMods} that this was applied. */
     @Unique
     private static final boolean tessera$REWRITES = true;
 

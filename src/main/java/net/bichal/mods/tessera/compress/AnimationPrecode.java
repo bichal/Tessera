@@ -2,7 +2,8 @@ package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.AtlasChains;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AnimationFrames.Images;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.config.Config;
@@ -56,8 +57,8 @@ final class AnimationPrecode {
         Map<SpriteContents, Object> stateBySprite = new IdentityHashMap<>();
         spritesByState.forEach((animation, sprite) -> stateBySprite.put(sprite.contents(), animation));
         List<TextureAtlasSprite> animated = new ArrayList<>();
-        for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
-            if (TesseraCompat.isAnimated(sprite.contents())) {
+        for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
+            if (GameSprites.isAnimated(sprite.contents())) {
                 animated.add(sprite);
             }
         }
@@ -70,15 +71,15 @@ final class AnimationPrecode {
             NativeImage[] images = contents.byMipLevel;
             int frameLevels = Math.min(levels, images.length - 1);
             Object animation = stateBySprite.get(contents);
-            AnimationReader.Timeline timeline = TesseraCompat.GPU_ANIMATION
+            AnimationReader.Timeline timeline = GlTextures.GPU_ANIMATION
                     ? (animation != null && AnimationReader.AVAILABLE ? AnimationReader.timeline(animation) : null)
                     : AnimationReader.legacyTimeline(contents);
-            if (!TesseraCompat.GPU_ANIMATION && timeline != null && timeline.interpolated()) {
+            if (!GlTextures.GPU_ANIMATION && timeline != null && timeline.interpolated()) {
                 timelines.put(contents, timeline);
             }
             sprites.add(new AnimationPrecoder.Sprite(contents, contents.width(), contents.height(),
-                    TesseraCompat.padding(sprite), Math.max(1, images[0].getWidth() / contents.width()), frameLevels,
-                    TesseraCompat.uniqueFrames(contents), timeline, Images.copy(images, 0, frameLevels)));
+                    GameSprites.padding(sprite), Math.max(1, images[0].getWidth() / contents.width()), frameLevels,
+                    GameSprites.uniqueFrames(contents), timeline, Images.copy(images, 0, frameLevels)));
         }
         if (sprites.isEmpty()) {
             return;

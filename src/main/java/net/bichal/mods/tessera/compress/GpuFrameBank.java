@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.config.Config;
@@ -118,11 +118,11 @@ final class GpuFrameBank {
         if (position == null) {
             return null;
         }
-        TesseraCompat.bindTexture(pages.get(position[0]));
+        GlTextures.bindTexture(pages.get(position[0]));
         CompressedAnimationUploader.resetUnpackOnce();
         GL13.glCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, 0, position[1], position[2], w, h,
                 target.glFormat(), blocks.duplicate());
-        TesseraCompat.bindTexture(atlasId);
+        GlTextures.bindTexture(atlasId);
         long slot = ((long) position[0] << 48) | ((long) position[1] << 24) | position[2];
         slots.put(blocks, slot);
         if (TesseraSelfTest.ENABLED) {
@@ -143,7 +143,7 @@ final class GpuFrameBank {
         boolean budget = VramBudgetEngine.withinBudget(totalBytes + pageBytes);
         if (pages.size() * pageBytes + pageBytes <= maxBytes && budget) {
             int id = GL11.glGenTextures();
-            TesseraCompat.bindTexture(id);
+            GlTextures.bindTexture(id);
             GL42C.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, target.glFormat(), PAGE_SIZE, PAGE_SIZE);
             pages.add(id);
             totalBytes += pageBytes;

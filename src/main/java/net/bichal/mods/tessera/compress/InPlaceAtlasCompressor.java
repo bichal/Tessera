@@ -11,6 +11,8 @@ import net.bichal.mods.tessera.atlas.CompressedAtlas;
 import net.bichal.mods.tessera.atlas.Encoding;
 import net.bichal.mods.tessera.atlas.Fingerprint;
 import net.bichal.mods.tessera.atlas.ReusedBlocks;
+import net.bichal.mods.tessera.compat.GameSprites;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compat.Vulkan;
@@ -127,7 +129,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         int alignedLevel = mipLevel;
         IdentityHashMap<Object, TextureAtlasSprite> states = null;
         if (animated) {
-            states = TesseraCompat.animatedSprites(atlas);
+            states = GameSprites.animatedSprites(atlas);
             if (frames == null) {
                 // Frames are written per 4x4 block, so each animated region (with its padding, 1.21.11+)
                 // must stay block aligned; past that level their blocks are encoded with what is around them.
@@ -185,7 +187,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             }
             known = new GpuAtlasTask.Known(fingerprint, plan, stored);
         }
-        GpuPipeline.submit(new GpuAtlasTask(atlas, TesseraCompat.glId(atlas), width, height, mipLevel, sprites, frames,
+        GpuPipeline.submit(new GpuAtlasTask(atlas, GlTextures.glId(atlas), width, height, mipLevel, sprites, frames,
                 AtlasPolicy.isGuiAtlas(name), this, known));
     }
 
@@ -240,7 +242,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             if (atlasPixels == null) {
                 return;
             }
-            ReusedBlocks reuse = ReusedBlocks.of(TesseraCompat.nativeSprites(sprites.toArray(new TextureAtlasSprite[0]), frames));
+            ReusedBlocks reuse = ReusedBlocks.of(GameSprites.nativeSprites(sprites.toArray(new TextureAtlasSprite[0]), frames));
             // Encoding (and mip generation) runs off the render thread; only the GL
             // upload hops back.
             job = CompletableFuture.supplyAsync(() -> {
@@ -307,8 +309,8 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         SplitAtlas streamed = null;
         try {
             // With Vulkan the atlas gets another image, and that a number of ours.
-            int glId = Vulkan.active() ? VulkanTextures.replace(atlas, ready) : TesseraCompat.glId(atlas);
-            streamed = prepared != null && AtlasStreaming.start(prepared, glId, TesseraCompat.gpuTexture(atlas)) ? prepared : null;
+            int glId = Vulkan.active() ? VulkanTextures.replace(atlas, ready) : GlTextures.glId(atlas);
+            streamed = prepared != null && AtlasStreaming.start(prepared, glId, GlTextures.gpuTexture(atlas)) ? prepared : null;
             CompressedAtlas compressed = prepared != null && streamed == null ? prepared.whole() : ready;
             AtlasUpload.Footprint footprint = Vulkan.active() ? AtlasUpload.elsewhere(compressed, glId != 0) : AtlasUpload.toTexture(glId, compressed);
             if (footprint == null) {
@@ -322,7 +324,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             }
             CompressedAtlases.register(atlas, compressed.target());
             if (frames != null) {
-                ShaderAnimations.register(atlas, frames, TesseraCompat.animatedSprites(atlas), streamed == null ? 0 : streamed.first());
+                ShaderAnimations.register(atlas, frames, GameSprites.animatedSprites(atlas), streamed == null ? 0 : streamed.first());
                 SpriteImages.uploaded(atlas); // the animated ones' are not needed any more either
             } else if (animations != null) {
                 AtlasPlayer.start(animations);

@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.GpuFrames.Place;
@@ -417,8 +417,8 @@ final class GpuAnimations extends AtlasPlayer {
         }
         if (!stored.isEmpty()) {
             // Copies within the GPU, by the game's own way of binding a texture: nothing else is touched.
-            TesseraCompat.bindTexture(glId);
-            TesseraCompat.resetUnpackState();
+            GlTextures.bindTexture(glId);
+            GlTextures.resetUnpackState();
             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, stills);
             stored.forEach(this::write);
             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);

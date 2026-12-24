@@ -105,7 +105,7 @@ public final class SceneView {
             for (int i = 0; i < rows.size(); i++) {
                 all.put((i + 1) * width * 4, rows.get(i));
             }
-            AtlasShaders.fill(texture, AtlasShaders.viewUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F,
+            ShaderUnits.fill(texture, ShaderUnits.viewUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F,
                     width, height, 0, GL11.GL_RGBA, GL11.GL_FLOAT, all));
         } finally {
             MemoryUtil.memFree(all);
@@ -113,17 +113,17 @@ public final class SceneView {
     }
 
     private static void update() {
-        AtlasShaders.update(texture, AtlasShaders.viewUnit(), TEXELS, 1, DATA);
+        ShaderUnits.update(texture, ShaderUnits.viewUnit(), TEXELS, 1, DATA);
     }
 
     /** Until the world is drawn, the shaders read that it is not. */
     static void bindEmpty() {
         texture = GL11.glGenTextures();
-        AtlasShaders.fill(texture, AtlasShaders.viewUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F,
+        ShaderUnits.fill(texture, ShaderUnits.viewUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F,
                 TEXELS, 1, 0, GL11.GL_RGBA, GL11.GL_FLOAT, DATA));
     }
 
     static void bind() {
-        AtlasShaders.bind(AtlasShaders.viewUnit(), texture, 0);
+        ShaderUnits.bind(ShaderUnits.viewUnit(), texture, 0);
     }
 }

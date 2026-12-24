@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -65,7 +65,7 @@ public final class SpriteImages {
         long freed = 0;
         if (mipmaps || base) {
             for (TextureAtlas atlas : WAITING) {
-                for (TextureAtlasSprite sprite : TesseraCompat.textures(atlas)) {
+                for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
                     freed += release(sprite.contents(), base);
                 }
             }
@@ -91,7 +91,7 @@ public final class SpriteImages {
     private static long release(SpriteContents contents, boolean releaseBase) {
         boolean base = releaseBase && !keepsBase(contents);
         NativeImage[] images = contents.byMipLevel;
-        if (images.length == 0 || TesseraCompat.isAnimated(contents) && !AtlasPlayer.plays(contents)) {
+        if (images.length == 0 || GameSprites.isAnimated(contents) && !AtlasPlayer.plays(contents)) {
             return 0;
         }
         long freed = 0;
@@ -100,7 +100,7 @@ public final class SpriteImages {
             contents.byMipLevel = new NativeImage[]{images[0]};
         }
         for (int level = base ? 0 : 1; level < images.length; level++) {
-            if (TesseraCompat.isOpen(images[level])) {
+            if (GameSprites.isOpen(images[level])) {
                 freed += 4L * images[level].getWidth() * images[level].getHeight();
                 images[level].close();
             }

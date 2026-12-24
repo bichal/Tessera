@@ -5,7 +5,8 @@ import net.bichal.mods.tessera.atlas.CompressedAtlas;
 import net.bichal.mods.tessera.atlas.CompressedLevel;
 import net.bichal.mods.tessera.atlas.Encoding;
 import net.bichal.mods.tessera.atlas.Fingerprint;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.GpuFrames.Place;
 import net.bichal.mods.tessera.compress.gpu.GpuBlocks;
@@ -244,7 +245,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
             Map<SpriteContents, AnimationReader.Timeline> timelines = new IdentityHashMap<>();
             plan.animations().forEach((state, sprite) -> timelines.put(sprite.contents(), AnimationReader.timeline(state)));
             GpuFrames own = GpuFrames.of(sprites, mipLevel,
-                    TesseraCompat.GPU_ANIMATION ? timelines::get : AnimationReader::legacyTimeline);
+                    GlTextures.GPU_ANIMATION ? timelines::get : AnimationReader::legacyTimeline);
             if (own == null) {
                 throw new GpuPipeline.Unsuitable("Atlas " + name + ": its animations are too large for the GPU to encode");
             }
@@ -292,7 +293,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
     private void probe() {
         GpuQuads quads = new GpuQuads();
         for (TextureAtlasSprite sprite : sprites) {
-            int padding = TesseraCompat.padding(sprite);
+            int padding = GameSprites.padding(sprite);
             quads.add(sprite.getX(), sprite.getY(), sprite.contents().width() + 2 * padding,
                     sprite.contents().height() + 2 * padding, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         }

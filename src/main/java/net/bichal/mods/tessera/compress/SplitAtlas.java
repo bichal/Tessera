@@ -2,7 +2,7 @@ package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.atlas.CompressedAtlas;
 import net.bichal.mods.tessera.atlas.CompressedLevel;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.DetailFile.Tile;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -48,7 +48,7 @@ record SplitAtlas(CompressedAtlas whole, CompressedAtlas rest, int first, Detail
      */
     static SplitAtlas of(CompressedAtlas atlas, Collection<TextureAtlasSprite> sprites) {
         Target target = atlas.target();
-        List<TextureAtlasSprite> still = sprites.stream().filter(sprite -> !TesseraCompat.isAnimated(sprite.contents())).toList();
+        List<TextureAtlasSprite> still = sprites.stream().filter(sprite -> !GameSprites.isAnimated(sprite.contents())).toList();
         int first = firstLevel(still.stream().mapToInt(sprite -> Math.max(sprite.contents().width(), sprite.contents().height())).toArray(),
                 atlas.requestedMaxLevel());
         if (first == 0 || target.blockWidth() != 4 || atlas.levels().size() != atlas.requestedMaxLevel() + 1
@@ -66,7 +66,7 @@ record SplitAtlas(CompressedAtlas whole, CompressedAtlas rest, int first, Detail
         List<Tile> tiles = new ArrayList<>();
         long offset = 0;
         for (TextureAtlasSprite sprite : still) {
-            int padding = TesseraCompat.padding(sprite), x = sprite.getX() + padding, y = sprite.getY() + padding;
+            int padding = GameSprites.padding(sprite), x = sprite.getX() + padding, y = sprite.getY() + padding;
             int width = sprite.contents().width(), height = sprite.contents().height();
             if ((x | y | width | height) % align != 0 || tiles.size() == MAX_IDS) {
                 continue;

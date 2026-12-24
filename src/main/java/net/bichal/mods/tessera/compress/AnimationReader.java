@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GlTextures;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -135,7 +135,7 @@ final class AnimationReader {
         MethodHandle[] h = new MethodHandle[9];
         boolean ok = false;
         // Before 1.21.11 there is no AnimationState (frames come through SpriteContents.upload): nothing to read.
-        if (TesseraCompat.GPU_ANIMATION) try {
+        if (GlTextures.GPU_ANIMATION) try {
             ClassLoader loader = AnimationReader.class.getClassLoader();
             Class<?> state = Class.forName(SPRITE_CONTENTS + "AnimationState", false, loader);
             Class<?> info = Class.forName(SPRITE_CONTENTS + "AnimatedTexture", false, loader);

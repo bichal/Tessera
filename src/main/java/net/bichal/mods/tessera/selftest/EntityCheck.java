@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.selftest;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.EntityMipmaps;
 import net.bichal.mods.tessera.config.TextureFilter;
@@ -32,13 +32,13 @@ final class EntityCheck {
     static boolean run(List<String> out) {
         List<Integer> names = new ArrayList<>();
         int without = 0, compressed = 0, unmarked = 0;
-        for (Map.Entry<?, ?> entry : TesseraCompat.loadedTextures(Minecraft.getInstance().getTextureManager()).entrySet()) {
+        for (Map.Entry<?, ?> entry : GlTextures.loadedTextures(Minecraft.getInstance().getTextureManager()).entrySet()) {
             if (!String.valueOf(entry.getKey()).contains("textures/entity/") || !(entry.getValue() instanceof SimpleTexture texture)
                     || texture.getClass() != SimpleTexture.class) {
                 continue;
             }
-            int glId = TesseraCompat.glId(texture);
-            TesseraCompat.bindTexture(glId);
+            int glId = GlTextures.glId(texture);
+            GlTextures.bindTexture(glId);
             int width = Pixels.parameter(0, GL11.GL_TEXTURE_WIDTH), last = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL);
             if (width < 64 || width > LARGEST || Pixels.parameter(0, GL11.GL_TEXTURE_HEIGHT) > LARGEST) {
                 continue;
@@ -64,7 +64,7 @@ final class EntityCheck {
         List<Integer> textures = new ArrayList<>();
         List<ByteBuffer> levels = new ArrayList<>();
         for (int i = 0; i < names.size(); i++) {
-            TesseraCompat.bindTexture(names.get(i));
+            GlTextures.bindTexture(names.get(i));
             int width = Pixels.parameter(0, GL11.GL_TEXTURE_WIDTH), height = Pixels.parameter(0, GL11.GL_TEXTURE_HEIGHT), x = i % COLUMNS * CELL, y = i / COLUMNS * LARGEST;
             for (int level : new int[]{0, 2}) {
                 rectangles.add(new Rectangle(0, 0, 1, 1, level == 0 ? x : x + LARGEST, y, width >> level, height >> level, 1));

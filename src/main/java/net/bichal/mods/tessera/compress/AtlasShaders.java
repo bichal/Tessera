@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.compat.ModCompat;
+import net.bichal.mods.tessera.compat.ShaderMods;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.config.Config;
@@ -8,55 +8,24 @@ import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.config.TextureView;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
-import org.lwjgl.opengl.GL;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL12;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL33;
-import org.lwjgl.opengl.GL42;
-import org.lwjgl.opengl.GL45;
-import org.lwjgl.opengl.GLCapabilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.lang.reflect.Method;
-import java.nio.FloatBuffer;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 
 /**
  * What {@code animationsInShader} ({@link ShaderAnimations}) and {@code textureFiltering} ({@link TextureFiltering})
  * share: the shaders that draw the block atlas are rewritten as text when the game or Sodium compiles them
- * ({@link AnimationShaders}), and read what they need from texture units the game does not use.
+ * ({@link AnimationShaders}), and read what they need from texture units the game does not use ({@link ShaderUnits}).
  */
 public final class AtlasShaders {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/AtlasShaders");
 
-    /** Units of ours, the last ones there are: the game uses the first twelve at most. */
-    private static final int UNITS = 4;
-    /** With those of {@link AtlasStreaming}. */
-    private static final int STREAMING_UNITS = 2;
-    /** With those of {@link SceneView} and {@link GroundMap}. */
-    private static final int PLACE_UNITS = 2;
-    /** For the buffer its vertex shaders write to: OpenGL has eight at least, and the game uses none. */
-    static final int IMAGE_UNIT = 7;
-
-    private static volatile int firstUnit;
-    private static volatile boolean unitsKnown;
-    private static boolean directAccess;
-    private static boolean rewritten;
-    private static volatile boolean streaming;
-    /** Whether there are units for where in the world a pixel is. */
-    private static volatile boolean places;
-    private static int ourUnits;
-    private static boolean verticesRewritten;
+    private static boolean rewritten, verticesRewritten;
 
     /** The atlas a thread is laying out, for {@link #stitchedAtlas}. */
     private static final ThreadLocal<String> STITCHING = new ThreadLocal<>();
@@ -69,7 +38,7 @@ public final class AtlasShaders {
     /** A shader about to be compiled; returns the source to compile. Render thread. */
     public static String rewrite(String source) {
         String patched = Health.guard(Module.SHADERS, () -> rewriteForSettings(source), source);
-        return patched.equals(source) || accepted(List.of(source), List.of(patched)) ? patched : source;
+        return patched.equals(source) || ShaderCheck.accepted(List.of(source), List.of(patched)) ? patched : source;
     }
 
     private static String rewriteForSettings(String source) {
@@ -93,63 +62,7 @@ public final class AtlasShaders {
      */
     public static Map<Object, String> rewriteProgram(Map<Object, String> sources) {
         Map<Object, String> patched = Health.guard(Module.SHADERS, () -> rewriteProgramForSettings(sources), sources);
-        return patched == sources || accepted(List.copyOf(sources.values()), List.copyOf(patched.values())) ? patched : sources;
-    }
-
-    // ---- whether the driver takes them ----
-
-    /** The shaders of ours the driver has taken: each reload compiles them again. */
-    private static final Set<List<Integer>> ACCEPTED = new HashSet<>();
-
-    /**
-     * Whether the driver compiles what Tessera made of some shaders, which together are a program if there are several. The game
-     * stops with a crash when it does not compile one, so it is tried before the game does; what it was before is used then, and the
-     * module is turned off. Render thread.
-     */
-    private static boolean accepted(List<String> sources, List<String> patched) {
-        List<Integer> key = patched.stream().map(String::hashCode).toList();
-        if (ACCEPTED.contains(key)) {
-            return true;
-        }
-        String wrong = complaint(Health.breaks("GLSL") ? patched.stream().map(source -> source + "\nbroken").toList() : patched);
-        if (wrong == null) {
-            ACCEPTED.add(key);
-            return true;
-        }
-        if (complaint(sources) == null) { // else it was wrong before
-            LOGGER.error("The driver does not take a shader of Tessera's: {}", wrong);
-            Health.fail(Module.SHADERS, "the graphics driver does not take one of its shaders", null);
-        }
-        return false;
-    }
-
-    /** What the driver has against some shaders, or null. */
-    private static String complaint(List<String> sources) {
-        int program = GL20.glCreateProgram();
-        int[] shaders = new int[sources.size()];
-        try {
-            for (int i = 0; i < shaders.length; i++) {
-                shaders[i] = GL20.glCreateShader(sources.get(i).contains("gl_Position") ? GL20.GL_VERTEX_SHADER : GL20.GL_FRAGMENT_SHADER);
-                GL20.glShaderSource(shaders[i], sources.get(i));
-                GL20.glCompileShader(shaders[i]);
-                if (GL20.glGetShaderi(shaders[i], GL20.GL_COMPILE_STATUS) != GL11.GL_TRUE) {
-                    return "it does not compile: " + GL20.glGetShaderInfoLog(shaders[i], 2000);
-                }
-                GL20.glAttachShader(program, shaders[i]);
-            }
-            if (shaders.length > 1) {
-                GL20.glLinkProgram(program);
-                if (GL20.glGetProgrami(program, GL20.GL_LINK_STATUS) != GL11.GL_TRUE) {
-                    return "they do not link: " + GL20.glGetProgramInfoLog(program, 2000);
-                }
-            }
-            return null;
-        } finally {
-            GL20.glDeleteProgram(program);
-            for (int shader : shaders) {
-                GL20.glDeleteShader(shader); // 0 is ignored
-            }
-        }
+        return patched == sources || ShaderCheck.accepted(List.copyOf(sources.values()), List.copyOf(patched.values())) ? patched : sources;
     }
 
     private static Map<Object, String> rewriteProgramForSettings(Map<Object, String> sources) {
@@ -188,27 +101,23 @@ public final class AtlasShaders {
     }
 
     private static String rewriteVertices(String source, String sampler) {
-        if (!supported() || !streaming) {
+        if (!ShaderUnits.supported() || !ShaderUnits.streaming()) {
             return source;
         }
-        String patched = AnimationShaders.patchVertices(source, setup(false, null), IMAGE_UNIT, sampler);
+        String patched = AnimationShaders.patchVertices(source, setup(false, null), ShaderUnits.IMAGE_UNIT, sampler);
         verticesRewritten |= patched != null;
         return patched == null ? source : patched;
     }
 
     /** Whether the shaders can draw an atlas that begins at a lower mip level, and say what is near. */
     static boolean streams() {
-        return streaming && rewritten && verticesRewritten;
-    }
-
-    /** What the driver has said it cannot, once it was asked. Any thread. */
-    static boolean cannotStream() {
-        return unitsKnown && !streaming;
+        return ShaderUnits.streaming() && rewritten && verticesRewritten;
     }
 
     private static AnimationShaders.Setup setup(boolean animations, FilterShaders.Mode filter) {
-        return new AnimationShaders.Setup(animations ? mapUnit() : -1, framesUnit(), filter, spritesUnit(), atlasUnit(), detailUnit(), poolUnit(),
-                viewUnit(), groundUnit());
+        return new AnimationShaders.Setup(animations ? ShaderUnits.mapUnit() : -1, ShaderUnits.framesUnit(), filter,
+                ShaderUnits.spritesUnit(), ShaderUnits.atlasUnit(), ShaderUnits.detailUnit(), ShaderUnits.poolUnit(),
+                ShaderUnits.viewUnit(), ShaderUnits.groundUnit());
     }
 
     /** With this filter, whatever the settings say; null for none (self-test). */
@@ -237,11 +146,11 @@ public final class AtlasShaders {
 
     private static String rewrite(String source, FilterShaders.Mode filter, String sampler) {
         boolean animations = ShaderAnimations.enabled();
-        if (!animations && filter == null || !supported()) {
+        if (!animations && filter == null || !ShaderUnits.supported()) {
             return source;
         }
         if (filter != null) {
-            filter = filter.where(streaming, EntityMipmaps.supported(), places);
+            filter = filter.where(ShaderUnits.streaming(), EntityMipmaps.supported(), ShaderUnits.places());
         }
         if (!animations && filter == null) {
             return source;
@@ -272,76 +181,7 @@ public final class AtlasShaders {
     /** An atlas was created: asks the driver now, before any is laid out on other threads. Render thread. */
     public static void prepare() {
         if (ShaderAnimations.enabled() || TextureFiltering.mode() != null) {
-            supported();
-        }
-    }
-
-    /** Whether the driver has what the rewritten shaders need. The first time, gives every unit of ours something to read. */
-    static boolean supported() {
-        if (!unitsKnown) {
-            unitsKnown = true;
-            GLCapabilities caps;
-            try {
-                caps = GL.getCapabilities();
-            } catch (IllegalStateException e) {
-                LOGGER.info("The shaders stay as they are: the game does not draw with OpenGL.");
-                return false;
-            }
-            int units = GL11.glGetInteger(GL20.GL_MAX_TEXTURE_IMAGE_UNITS);
-            // By what the driver has, not by the version alone: the game asks for OpenGL 3.2, and on Windows that is what it gets.
-            if ((caps.OpenGL42 || caps.GL_ARB_shading_language_420pack) && (caps.OpenGL33 || caps.GL_ARB_sampler_objects) && units >= 12 + UNITS) {
-                directAccess = caps.OpenGL45 || caps.GL_ARB_direct_state_access;
-                streaming = (caps.OpenGL42 || caps.GL_ARB_shader_image_load_store) && units >= 12 + UNITS + STREAMING_UNITS
-                        && GL11.glGetInteger(GL42.GL_MAX_VERTEX_IMAGE_UNIFORMS) > 0 && TesseraCompat.canHideLevels();
-                places = units >= 12 + UNITS + STREAMING_UNITS + PLACE_UNITS;
-                ourUnits = UNITS + (streaming ? STREAMING_UNITS : 0) + (places ? PLACE_UNITS : 0);
-                firstUnit = Math.min(units, 32) - ourUnits;
-                ShaderAnimations.bindEmpty();
-                TextureFiltering.bindEmpty();
-                if (places) {
-                    SceneView.bindEmpty();
-                    GroundMap.bindEmpty();
-                }
-            } else {
-                LOGGER.info("The shaders stay as they are: this driver cannot (GL_ARB_shading_language_420pack {}, GL_ARB_sampler_objects {}, {} texture units).",
-                        caps.GL_ARB_shading_language_420pack, caps.GL_ARB_sampler_objects, units);
-            }
-        }
-        return firstUnit != 0;
-    }
-
-    /** Whether the driver was asked and cannot. Any thread. */
-    static boolean unsupported() {
-        return unitsKnown && firstUnit == 0;
-    }
-
-    private static volatile Boolean drawTheBlocks;
-
-    /**
-     * Whether the shaders that draw the blocks pass through {@link #rewrite}: the game's do, and Sodium's, which
-     * compiled them itself until Minecraft 26.2, where it leaves that to the game. Any thread.
-     */
-    static boolean drawTheBlocks() {
-        Boolean known = drawTheBlocks;
-        if (known == null) {
-            String other = ModCompat.isLoaded("nvidium") ? "nvidium" : ModCompat.isLoaded("embeddium") ? "embeddium"
-                    : ModCompat.isLoaded("sodium") && !sodiumIsHooked() ? "this version of Sodium" : null;
-            if (other != null) {
-                LOGGER.info("Shader animations and texture filtering stay off: {} draws the blocks with shaders Tessera does not reach.", other);
-            }
-            drawTheBlocks = known = other == null;
-        }
-        return known;
-    }
-
-    private static boolean sodiumIsHooked() {
-        String shaders = "net.caffeinemc.mods.sodium.client.gl.shader.";
-        try {
-            Class.forName(shaders + "ShaderWorkarounds", false, AtlasShaders.class.getClassLoader()).getDeclaredField("tessera$REWRITES");
-            return true;
-        } catch (ReflectiveOperationException | LinkageError e) {
-            return !TesseraCompat.hasClass(shaders + "GlShader")
-                    && TesseraCompat.hasClass("net.caffeinemc.mods.sodium.client.render.chunk.ShaderChunkRenderer");
+            ShaderUnits.supported();
         }
     }
 
@@ -384,7 +224,7 @@ public final class AtlasShaders {
         if (++ticks % 20 != 0 || !ShaderAnimations.enabled() && TextureFiltering.mode() == null) {
             return;
         }
-        boolean inUse = shaderPackInUse();
+        boolean inUse = ShaderMods.packInUse();
         if (inUse != packWasInUse) {
             packWasInUse = inUse;
             if (inUse == (ShaderAnimations.playingLayout() != null || TextureFiltering.active())) {
@@ -393,149 +233,6 @@ public final class AtlasShaders {
                 net.minecraft.client.Minecraft.getInstance().reloadResourcePacks();
             }
         }
-    }
-
-    private static Method loadedPack, packQuery;
-    private static Object packApi;
-    private static boolean packApiKnown;
-
-    /**
-     * Iris (Oculus has the same classes). Its API only answers in a world, so the pack it has loaded, which it does
-     * before the first atlas is laid out, comes first: else the game would load its resources twice. Any thread.
-     */
-    public static synchronized boolean shaderPackInUse() {
-        if (!packApiKnown) {
-            packApiKnown = true;
-            try {
-                loadedPack = Class.forName("net.irisshaders.iris.Iris").getMethod("getCurrentPack");
-            } catch (ReflectiveOperationException | LinkageError e) {
-                try {
-                    Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
-                    packApi = api.getMethod("getInstance").invoke(null);
-                    packQuery = api.getMethod("isShaderPackInUse");
-                } catch (ReflectiveOperationException | LinkageError none) {
-                    return false; // not installed
-                }
-            }
-        }
-        try {
-            return loadedPack != null ? ((Optional<?>) loadedPack.invoke(null)).isPresent()
-                    : packQuery != null && (boolean) packQuery.invoke(packApi);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return false;
-        }
-    }
-
-    // ---- texture units ----
-
-    static int mapUnit() {
-        return framesUnit() - 1;
-    }
-
-    static int framesUnit() {
-        return firstUnit + ourUnits - 1;
-    }
-
-    /** These two only when it {@link #streams}. */
-    static int detailUnit() {
-        return firstUnit + 2;
-    }
-
-    static int poolUnit() {
-        return firstUnit + 3;
-    }
-
-    /** These two only where there are {@link #places}. */
-    static int viewUnit() {
-        return firstUnit + 2 + (streaming ? STREAMING_UNITS : 0);
-    }
-
-    static int groundUnit() {
-        return viewUnit() + 1;
-    }
-
-    /** What the driver has said it cannot, once it was asked. Any thread. */
-    static boolean cannotPlace() {
-        return unitsKnown && !places;
-    }
-
-    static int spritesUnit() {
-        return firstUnit;
-    }
-
-    static int atlasUnit() {
-        return firstUnit + 1;
-    }
-
-    /** Puts a texture in one of our units, with a sampler or 0 for the texture's own filter. The game's active unit stays. */
-    static void bind(int unit, int texture, int sampler) {
-        if (directAccess) {
-            GL45.glBindTextureUnit(unit, texture);
-        } else {
-            in(unit, texture, null);
-        }
-        GL33.glBindSampler(unit, sampler);
-    }
-
-    /** Gives a new texture its data, without filter or mip levels, in the unit it is for. */
-    static void fill(int texture, int unit, Runnable upload) {
-        in(unit, texture, () -> {
-            TesseraCompat.resetUnpackState();
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
-            upload.run();
-        });
-        GL33.glBindSampler(unit, 0);
-    }
-
-    /** Does something with a texture of ours in its unit, with the game's unpack state out of the way. */
-    static void write(int texture, int unit, Runnable upload) {
-        TesseraCompat.resetUnpackState();
-        in(unit, texture, upload);
-    }
-
-    /** Overwrites a whole table of floats, four to a texel, and leaves it in the unit it is for. */
-    static void update(int texture, int unit, int width, int height, FloatBuffer data) {
-        TesseraCompat.resetUnpackState();
-        if (directAccess) {
-            GL45.glTextureSubImage2D(texture, 0, 0, 0, width, height, GL11.GL_RGBA, GL11.GL_FLOAT, data);
-            GL45.glBindTextureUnit(unit, texture);
-        } else {
-            in(unit, texture, () -> GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, width, height, GL11.GL_RGBA, GL11.GL_FLOAT, data));
-        }
-        GL33.glBindSampler(unit, 0);
-    }
-
-    /** {@link #write} for a texture of three dimensions, which has to be given its size and filter there too. */
-    static void write3D(int texture, int unit, Runnable upload) {
-        TesseraCompat.resetUnpackState();
-        in(GL12.GL_TEXTURE_3D, unit, texture, upload);
-        GL33.glBindSampler(unit, 0);
-    }
-
-    static void bind3D(int unit, int texture) {
-        if (directAccess) {
-            GL45.glBindTextureUnit(unit, texture);
-        } else {
-            in(GL12.GL_TEXTURE_3D, unit, texture, null);
-        }
-        GL33.glBindSampler(unit, 0);
-    }
-
-    private static void in(int unit, int texture, Runnable then) {
-        in(GL11.GL_TEXTURE_2D, unit, texture, then);
-    }
-
-    /** Binds a texture to a unit, does something with it there, and makes the game's unit the active one again. */
-    private static void in(int kind, int unit, int texture, Runnable then) {
-        int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-        GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
-        GL11.glBindTexture(kind, texture);
-        if (then != null) {
-            then.run();
-        }
-        GL13.glActiveTexture(active);
     }
 
     static int gcd(int a, int b) {

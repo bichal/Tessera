@@ -1,7 +1,8 @@
 package net.bichal.mods.tessera.selftest;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.LooseTextures;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.resources.Resource;
@@ -42,7 +43,7 @@ final class LooseTexturesCheck {
     }
 
     boolean run(List<String> out) {
-        var loaded = TesseraCompat.loadedTextures(Minecraft.getInstance().getTextureManager());
+        var loaded = GlTextures.loadedTextures(Minecraft.getInstance().getTextureManager());
         int compressed = 0, plain = 0, wrong = 0;
         long before = 0, after = 0;
         double worst = Pixels.Error.SAME;
@@ -53,12 +54,12 @@ final class LooseTexturesCheck {
             if (!cube && !sources.containsKey(name)) {
                 continue;
             }
-            int glId = TesseraCompat.glId(entry.getValue());
+            int glId = GlTextures.glId(entry.getValue());
             int target = cube ? GL13.GL_TEXTURE_CUBE_MAP : GL11.GL_TEXTURE_2D;
             if (cube) {
                 GL11.glBindTexture(target, glId);
             } else {
-                TesseraCompat.bindTexture(glId);
+                GlTextures.bindTexture(glId);
             }
             for (int face = 0; face < (cube ? 6 : 1); face++) {
                 int image = cube ? GL13.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face : target;
@@ -100,7 +101,7 @@ final class LooseTexturesCheck {
             ByteBuffer expected = MemoryUtil.memAlloc(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
             ByteBuffer actual = Pixels.read(image, 0, width, height);
             try {
-                TesseraCompat.copyImage(source, expected, 0);
+                GameSprites.copyImage(source, expected, 0);
                 Pixels.Error error = new Pixels.Error();
                 for (int i = 0; i < width * height; i++) {
                     int row = i / width;

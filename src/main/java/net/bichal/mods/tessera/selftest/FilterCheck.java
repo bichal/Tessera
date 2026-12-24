@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.selftest;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.config.TextureView;
@@ -51,8 +51,8 @@ final class FilterCheck {
 
     static boolean run(String name, TextureAtlas atlas, int glId, int width, int height, List<String> out) {
         // Static sprites from all over the atlas.
-        List<TextureAtlasSprite> all = TesseraCompat.textures(atlas).stream()
-                .filter(sprite -> !TesseraCompat.isAnimated(sprite.contents()))
+        List<TextureAtlasSprite> all = GameSprites.textures(atlas).stream()
+                .filter(sprite -> !GameSprites.isAnimated(sprite.contents()))
                 .sorted(Comparator.comparing(sprite -> sprite.contents().name().toString())).toList();
         int step = Math.max(1, all.size() / SPRITES);
         List<TextureAtlasSprite> sprites = Stream.iterate(0, i -> i + step).limit(SPRITES).filter(i -> i < all.size()).map(all::get).toList();
@@ -152,7 +152,7 @@ final class FilterCheck {
             ByteBuffer pixels = Pixels.read(level, stride, height >> level);
             for (int s = 0; s < ranges.length; s++) {
                 TextureAtlasSprite sprite = sprites.get(s);
-                int padding = TesseraCompat.padding(sprite);
+                int padding = GameSprites.padding(sprite);
                 int x0 = sprite.getX() + padding >> level, y0 = sprite.getY() + padding >> level;
                 for (int y = y0; y < y0 + (sprite.contents().height() >> level); y++) {
                     for (int x = x0; x < x0 + (sprite.contents().width() >> level); x++) {
@@ -176,7 +176,7 @@ final class FilterCheck {
             int rect = GL20.glGetUniformLocation(program, "Rect"), turned = GL20.glGetUniformLocation(program, "Turned");
             for (int s = 0; s < sprites.size(); s++) {
                 TextureAtlasSprite sprite = sprites.get(s);
-                int padding = TesseraCompat.padding(sprite);
+                int padding = GameSprites.padding(sprite);
                 GL20.glUniform4f(rect, (float) (sprite.getX() + padding) / width, (float) (sprite.getY() + padding) / height,
                         (float) sprite.contents().width() / width, (float) sprite.contents().height() / height);
                 for (int shape = 0; shape < SHAPES.size(); shape++) {

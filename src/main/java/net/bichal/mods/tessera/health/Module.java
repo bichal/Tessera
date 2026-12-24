@@ -55,8 +55,8 @@ public enum Module {
         off.put(Config.RELIEF_OUTLINES, false);
         off.put(Config.VARIED_TEXTURES, false);
         off.put(Config.GROUND_TRANSITIONS, false);
-    }, "SurfaceShaders", "SurfaceTextures", "TexturePatches", "SceneView", "GroundMap", "AtlasShaders", "FilterShaders", "AnimationShaders",
-            "ShaderAnimations", "TextureFiltering"),
+    }, "SurfaceShaders", "SurfaceTextures", "TexturePatches", "SceneView", "GroundMap", "AtlasShaders", "ShaderUnits", "ShaderCheck", "ShaderMods",
+            "FilterShaders", "AnimationShaders", "ShaderAnimations", "TextureFiltering"),
     STREAMING(off -> off.put(Config.MIP_STREAMING, false), "AtlasStreaming", "StreamedAtlas", "SplitAtlas", "DetailFile", "BuddyPool"),
     ENTITIES(off -> off.put(Config.ENTITY_MIPMAPS, false), "EntityMipmaps"),
     LOOSE_TEXTURES(off -> off.put(Config.COMPRESS_LOOSE_TEXTURES, false), "LooseTextures", "LooseTexture", "LooseReadback",
