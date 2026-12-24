@@ -15,6 +15,10 @@
 | 1.21.11 | `tessera-<version>+1.21.11.jar` |
 | 26.1--26.3 | `tessera-<version>+26.1.jar` |
 
+[Celeris](https://github.com/bichal/Celeris) is inside each of them. If other mods need it too, a copy of it can stay in
+the `mods` folder. On NeoForge that copy has to be of version 0.5.0 or newer, because NeoForge prefers it to the one
+inside: if the game stops and asks for a newer Celeris, delete the old file.
+
 Tessera works without any setup. These JVM flags unlock Celeris's fastest code paths:
 
 | Minecraft (Java) | Add to your JVM arguments |

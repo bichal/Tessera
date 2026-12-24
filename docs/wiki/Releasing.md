@@ -16,13 +16,18 @@ This page is for maintainers.
 ./bichal release tessera --push   # the same, then pushes the tag v<version>
 ```
 
+To let people try it before that, add `--beta` or `--alpha`: it tags the next one of that version (`v<version>-beta.1`,
+then `-beta.2`...), as often as you like and with nothing to commit. The sites show it as a beta or an alpha.
+
 The tag makes CI build the native library on every platform and all of the jars, test them, and publish them to GitHub,
 Modrinth and CurseForge. If one of the sites fails, the others still get theirs, and the *Publish release* workflow
 uploads the files that are missing. The build logic's wiki explains
 [how a release works](https://github.com/bichal/BichalBuildLogic/blob/main/docs/wiki/Publishing.md).
 
-A version of Tessera can only be released once the version of Celeris it needs is. If the TOML has
-`ci_build_from_source = true` under `[depends_on.celeris]`, release Celeris first, and take that line out.
+Celeris is inside Tessera's jars (`embed = true` under `[depends_on.celeris]`), so players do not wait for a site to
+approve it. A version of Tessera can still only be released once the version of Celeris it needs is: if the TOML has
+`ci_build_from_source = true`, release Celeris first, and take that line out. An alpha or beta can come out before, with the
+last alpha or beta of that Celeris: release one of it first.
 
 ## This wiki
 

@@ -30,7 +30,7 @@
 - Shows the savings: press F3 to see how much video memory it saves.
 - Has its own settings screen, with presets. The default one, Balanced, is stable. The others go further, and say so when they are experimental: compress mobs and the GUI as well, let the shaders play the animations, or leave all of the work to your graphics card.
 
-Tessera needs [Celeris](https://github.com/bichal/Celeris) too. Put both in your `mods` folder.
+[Celeris](https://github.com/bichal/Celeris), the library it uses, is inside the file: there is nothing else to install. Up to version 0.5.0 it is not, and has to be in your `mods` folder too.
 
 ## Requirements
 

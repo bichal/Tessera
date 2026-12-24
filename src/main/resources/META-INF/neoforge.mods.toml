@@ -27,12 +27,13 @@ versionRange = "${neo_version_range}"
 ordering = "NONE"
 side = "CLIENT"
 
-# Tessera links against Celeris classes (async queue, SIMD facade). Declaring it
-# makes NeoForge show its "missing dependency" screen instead of a NoClassDefFoundError.
+# Celeris is inside Tessera's jar, but NeoForge takes one in the mods folder before it. If that is too old,
+# its error screen shows the reason.
 [[dependencies."${mod_id}"]]
 modId = "celeris"
 type = "required"
 versionRange = "${celeris_version_range}"
+reason = "Celeris comes inside Tessera, but there is an older one in your mods folder. Delete that file, or update it: github.com/bichal/Celeris/releases"
 ordering = "AFTER"
 side = "CLIENT"
 
