@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.keybinds;
 
-// 1.21.1 only: from 1.21.10 the breakdown is its own debug screen entry,
-// toggled in vanilla's debug options like any other.
+// The build for 1.21.1 only: from 1.21.9 on the breakdown is a debug screen entry of its own, toggled in the game's debug
+// options like any other, and in between it is a setting.
 //? if neoforge && <1.21.10 {
 import com.mojang.blaze3d.platform.InputConstants;
 import net.bichal.mods.tessera.Tessera;

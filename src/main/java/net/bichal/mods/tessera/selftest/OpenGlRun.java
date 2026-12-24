@@ -181,7 +181,7 @@ final class OpenGlRun implements TesseraSelfTest.Run {
             out.add("the block atlas should be streamed, and is NOT");
             ok = false;
         }
-        return ok & checkHealth(out);
+        return ok & F3Check.run(out) & checkHealth(out);
     }
 
     private boolean checkEverythingOnGpu(List<String> out) {

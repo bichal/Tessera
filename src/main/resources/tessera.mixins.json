@@ -6,8 +6,8 @@
 	"refmap": "tessera.refmap.json",
 	"client": [
 		"ClientLevelMixin",
-		"DebugScreenEntriesFabricMixin",
-		"DebugScreenFabricMixin",
+		"DebugScreenEntriesMixin",
+		"DebugScreenMixin",
 		"DrawCallsMixin",
 		"EntityTextureMixin",
 		"HiddenLevelsMixin",

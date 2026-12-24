@@ -4,7 +4,6 @@ import net.bichal.mods.tessera.atlas.AtlasChains;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.client.TesseraConfigScreen;
 import net.bichal.mods.tessera.compat.ModCompat;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
@@ -30,9 +29,6 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-//? >=1.21.10 {
-/*import net.bichal.mods.tessera.gui.DebugOverlay;
-*///?}
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 //?}
 
@@ -149,8 +145,8 @@ public final class Tessera {
     }
 
     //? if neoforge {
-    /** The settings the textures were last loaded with, to tell whether a change of the file needs a reload. */
-    private Config.Loaded lastAppliedSettings;
+    /** The settings the textures were last loaded with, to tell whether a change of the file needs a reload. Any thread. */
+    private volatile Config.Loaded lastAppliedSettings;
 
     public Tessera(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
@@ -166,13 +162,6 @@ public final class Tessera {
 
         modEventBus.addListener(this::onClientSetup);
         modEventBus.addListener(this::onConfigReloading);
-        //? >=1.21.10 {
-        /*// NeoForge's debug-entry event arrived in 21.10; the 1.21.10 build also runs on 1.21.7 - 1.21.9.
-        if (TesseraCompat.hasClass(
-                "net.neoforged.neoforge.client.event.RegisterDebugEntriesEvent")) {
-            modEventBus.addListener(DebugOverlay::registerDebugEntries);
-        }
-        *///?}
 
         DataGenerators.register(modEventBus);
 

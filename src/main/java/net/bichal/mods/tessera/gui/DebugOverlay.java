@@ -1,6 +1,5 @@
 package net.bichal.mods.tessera.gui;
 
-import net.bichal.mods.tessera.Tessera;
 import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
@@ -26,12 +25,16 @@ import java.util.stream.Collectors;
 /**
  * Tessera's lines in the F3 screen: a summary (compression on or off, atlas
  * VRAM and savings, budget, GPU memory) and a per-atlas breakdown. Up to
- * 1.21.1 they are appended to F3's right column, the breakdown toggled with
- * F3+4. From 1.21.10 they are two debug screen entries,
+ * 1.21.8 they are appended to F3's right column, the breakdown as
+ * {@code showExtendedDebugBreakdown} says (on NeoForge up to 1.21.4, F3+4
+ * toggles it). From 1.21.9 on they are two debug screen entries,
  * {@code tessera:atlas_compression} (shown with F3 by default) and
  * {@code tessera:atlas_compression_breakdown}, toggled in vanilla's debug options.
  */
 public final class DebugOverlay {
+
+    /** The first of the lines. */
+    public static final String TITLE = "§d[Tessera]";
 
     private static final int GL_GPU_MEM_INFO_TOTAL_AVAILABLE_NVX = 0x9048;
     private static final int GL_GPU_MEM_INFO_CURRENT_AVAILABLE_NVX = 0x9049;
@@ -128,7 +131,7 @@ public final class DebugOverlay {
 
     private static List<String> buildSummaryLines() {
         List<String> lines = new ArrayList<>();
-        lines.add("§d[Tessera]");
+        lines.add(TITLE);
 
         int budgetTargetMB = VramBudgetEngine.getEffectiveBudgetMb();
 
@@ -188,8 +191,10 @@ public final class DebugOverlay {
 
     /** Savings per atlas, and per bucket within an atlas. */
     public static List<String> breakdownLines() {
-        refreshLines();
-        return cachedBreakdown;
+        return Health.guard(Module.DEBUG, () -> {
+            refreshLines();
+            return cachedBreakdown;
+        }, List.of());
     }
 
     // Shown while F3 is open (renamed from IN_F3 to IN_OVERLAY in 1.21.11). In a holder
@@ -213,35 +218,7 @@ public final class DebugOverlay {
     }
     *///?}
 
-    //? if neoforge && >=1.21.10 {
-    /*public static void registerDebugEntries(net.neoforged.neoforge.client.event.RegisterDebugEntriesEvent event) {
-        var summary = net.bichal.mods.tessera.compat.TesseraCompat.id("atlas_compression");
-        var breakdown = net.bichal.mods.tessera.compat.TesseraCompat.id("atlas_compression_breakdown");
-        event.register(summary, (displayer, level, clientChunk, serverChunk) -> displayer.addToGroup(summary, summaryLines()));
-        event.register(breakdown, (displayer, level, clientChunk, serverChunk) -> displayer.addToGroup(breakdown, breakdownLines()));
-        event.includeInProfile(summary, net.minecraft.client.gui.components.debug.DebugScreenProfile.DEFAULT, F3.SHOWN);
-    }
-    *///?}
-
-    //? if neoforge && <1.21.10 {
-    @net.neoforged.fml.common.EventBusSubscriber(modid = Tessera.MOD_ID,
-            value = net.neoforged.api.distmarker.Dist.CLIENT)
-    public static final class F3Text {
-
-        private F3Text() {
-        }
-
-        @net.neoforged.bus.api.SubscribeEvent
-        public static void onRenderDebugText(net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent.DebugText event) {
-            if (!net.minecraft.client.Minecraft.getInstance().gui.getDebugOverlay().showDebugScreen()) {
-                return;
-            }
-            addF3Lines(event.getRight());
-        }
-    }
-    //?}
-
-    //? if <1.21.10 {
+    //? if <1.21.11 {
     /** Appends Tessera's lines to F3's right column, after the GPU "... - Build" line when there is one. */
     public static void addF3Lines(List<String> rightList) {
         List<String> tesseraLines = new ArrayList<>();
@@ -257,7 +234,6 @@ public final class DebugOverlay {
             rightList.addAll(tesseraLines);
         }
     }
-    //?}
 
     private static int getIndex(List<String> rightList) {
         for (int i = 0; i < rightList.size(); i++) {
@@ -269,6 +245,7 @@ public final class DebugOverlay {
         }
         return -1;
     }
+    //?}
 
     private static void appendPerAtlasBreakdown(List<String> rightList) {
         if (perAtlasStats.isEmpty()) {
