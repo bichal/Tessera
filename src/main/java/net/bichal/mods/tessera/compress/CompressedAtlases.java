@@ -11,7 +11,7 @@ import java.util.Map;
 /**
  * The atlases that are block-compressed right now, with their format, and the animated ones left
  * RGBA8888 (the two halves of the split, see {@code AtlasPolicy}). Render thread only
- * (read by the self-test, which cannot rely on {@code AtlasCompressEvent.Post}: on 1.21 - 1.21.1
+ * (read by the self-test, which cannot rely on {@code AtlasCompressEvent.Post}: up to 1.21.1
  * the first reload runs during mod loading, when NeoForge drops events posted to its bus).
  */
 public final class CompressedAtlases {

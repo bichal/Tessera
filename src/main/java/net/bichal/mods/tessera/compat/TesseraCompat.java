@@ -8,8 +8,10 @@ import java.util.concurrent.Executor;
 
 //? >=1.21.11 {
 /*import net.minecraft.util.Util;
-*///?} else
+*///?} else {
 import net.minecraft.Util;
+import net.minecraft.resources.ResourceLocation;
+//?}
 
 /**
  * The differences between the versions Tessera is built for that are not about textures: those are in {@link GlTextures} and
@@ -38,7 +40,10 @@ public final class TesseraCompat {
     /** Opens a folder in the system's file manager. */
     public static void openFolder(Path folder) throws IOException {
         try {
+            //? >=1.21 {
             Util.getPlatform().openPath(folder.toAbsolutePath());
+            //?} else
+            /*Util.getPlatform().openFile(folder.toAbsolutePath().toFile());*/
         } catch (NoSuchMethodError moved) { // from 26.3 on
             try {
                 Class.forName("com.mojang.blaze3d.Blaze3D").getMethod("openPath", Path.class)
@@ -59,12 +64,12 @@ public final class TesseraCompat {
         return net.minecraft.resources.Identifier.fromNamespaceAndPath(namespace, path);
     }
     *///?} else {
-    public static net.minecraft.resources.ResourceLocation id(String path) {
+    public static ResourceLocation id(String path) {
         return id(Tessera.MOD_ID, path);
     }
 
-    public static net.minecraft.resources.ResourceLocation id(String namespace, String path) {
-        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(namespace, path);
+    public static ResourceLocation id(String namespace, String path) {
+        return ResourceLocation.fromNamespaceAndPath(namespace, path);
     }
     //?}
 
@@ -93,6 +98,11 @@ public final class TesseraCompat {
         }
     }
 
+    //? <1.21 {
+    /*public static Executor backgroundExecutor() {
+        return Util.backgroundExecutor();
+    }
+    *///?} else {
     private static volatile Executor background;
 
     /**
@@ -119,4 +129,5 @@ public final class TesseraCompat {
         }
         return executor;
     }
+    //?}
 }

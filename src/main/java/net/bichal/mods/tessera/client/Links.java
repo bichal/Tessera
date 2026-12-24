@@ -6,6 +6,9 @@ import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.health.Health;
 
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
+import net.minecraft.client.gui.screens.Screen;
+
 import java.net.URI;
 
 /** Where to find things about Tessera on the web. */
@@ -24,6 +27,21 @@ final class Links {
     /** One of the repository's own files. */
     static URI file(String name) {
         return URI.create(SOURCE + "/blob/main/" + name);
+    }
+
+    /** Asks whether to open it, over a screen that is there again afterwards. */
+    static void open(Screen over, URI link) {
+        //? >=1.21 {
+        ConfirmLinkScreen.confirmLinkNow(over, link);
+        //?} else {
+        /*var game = net.minecraft.client.Minecraft.getInstance();
+        game.setScreen(new ConfirmLinkScreen(open -> { // confirmLinkNow is another one in 1.20.2 and in 1.20.3
+            if (open) {
+                net.minecraft.Util.getPlatform().openUri(link);
+            }
+            game.setScreen(over);
+        }, link.toString(), true));
+        *///?}
     }
 
     /** A new issue about a failure: its title alone, for the game shows the whole address before it opens it. */

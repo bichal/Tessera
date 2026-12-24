@@ -4,7 +4,7 @@ This page is for people who want to build Tessera from source.
 
 ## What you need
 
-- **JDK 25** to run Gradle. The build downloads Java 21 by itself for Minecraft 1.21.x.
+- **JDK 25** to run Gradle. The build downloads Java 17 and 21 by itself for the versions before 26.1.
 - The shared build logic in a folder named `bichal-build-logic`, next to Tessera's:
 
 ```bash
@@ -50,8 +50,8 @@ made of. It checks animations, the rewritten shaders, streaming and the loose te
 and leaves its report in `versions/<version>/run-selftest/tessera-selftest.txt`. On a machine without a screen, run it
 with `xvfb-run -a`; software OpenGL will do.
 
-`selftestProd` does the same with the built jar in a production Fabric client, on 1.21.x: the names of the game's classes are
-others there.
+`selftestProd` does the same with the built jar in a production Fabric client, up to 1.21.11: the names of the game's classes are
+different there.
 
 | Property | Does |
 |---|---|

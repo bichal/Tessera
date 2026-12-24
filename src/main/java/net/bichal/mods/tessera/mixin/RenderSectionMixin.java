@@ -1,8 +1,14 @@
 package net.bichal.mods.tessera.mixin;
 
 import net.bichal.mods.tessera.world.SectionContent;
-import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import org.spongepowered.asm.mixin.Mixin;
+//? >=1.20.2 {
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+//?} else {
+/*import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
+*///?}
 //? >=1.21.10 {
 /*import net.bichal.mods.tessera.world.SectionMeshes;
 import org.spongepowered.asm.mixin.Unique;
@@ -12,8 +18,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 *///?}
 
 /** {@code fasterWorld}: from 1.21.6, whether a section has nothing to draw, kept in it. Without these methods, it is not known. */
+//? >=1.20.2 {
 @Mixin(SectionRenderDispatcher.RenderSection.class)
+//?} else
+/*@Mixin(targets = "net.minecraft.client.renderer.LevelRenderer$RenderChunkInfo")*/
 public abstract class RenderSectionMixin implements SectionContent {
+
+    //? <1.20.2 {
+    /*@Shadow
+    @Final
+    ChunkRenderDispatcher.RenderChunk chunk;
+
+    @Override
+    public ChunkRenderDispatcher.CompiledChunk tessera$compiled() {
+        return chunk.getCompiledChunk();
+    }
+    *///?}
 
     //? >=1.21.10 {
     /*@Unique

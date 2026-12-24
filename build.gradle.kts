@@ -1,9 +1,9 @@
 import net.bichal.gradle.BichalModExtension
 import net.bichal.gradle.gameRuns
-import net.neoforged.moddevgradle.dsl.NeoForgeExtension
+import net.neoforged.moddevgradle.dsl.ModDevExtension
 
-// bichal.mod: bichal.neoforge-mod on the NeoForge nodes ("1.21.1"),
-// bichal.fabric-mod on the Fabric ones ("1.21.1-fabric").
+// bichal.mod: bichal.neoforge-mod on the NeoForge nodes ("1.21.1"), bichal.forge-mod
+// on 1.20.1's, bichal.fabric-mod on the Fabric ones ("1.21.1-fabric").
 plugins {
     id("bichal.mod")
 }
@@ -152,27 +152,25 @@ val versionDirectory: File = rootProject.file("versions/${modProps.currentVersio
 registerSelftest("selftest", "runSelftest", versionDirectory.resolve("run-selftest"),
     "Starts a headless client and checks the compressed atlases against their sprites (TesseraSelfTest).")
 
-pluginManager.withPlugin("net.neoforged.moddev") {
-    configure<NeoForgeExtension> {
-        gameRuns(project)
-        runs {
-            register("selftest") {
-                client()
-                gameDirectory = versionDirectory.resolve("run-selftest")
-                systemProperties.putAll(selftestProperties)
-                jvmArgument(selftestMemory)
-            }
+extensions.findByType<ModDevExtension>()?.apply {
+    gameRuns(project)
+    runs {
+        register("selftest") {
+            client()
+            gameDirectory = versionDirectory.resolve("run-selftest")
+            systemProperties.putAll(selftestProperties)
+            jvmArgument(selftestMemory)
+        }
 
-            // The language files (src/generated/resources), the names of the settings among them.
-            register("data") {
-                data()
-                programArguments.addAll(
-                    "--mod", modProps.modId,
-                    "--all",
-                    "--output", generatedResources.absolutePath,
-                    "--existing", rootProject.file("src/main/resources").absolutePath
-                )
-            }
+        // The language files (src/generated/resources), the names of the settings among them.
+        register("data") {
+            data()
+            programArguments.addAll(
+                "--mod", modProps.modId,
+                "--all",
+                "--output", generatedResources.absolutePath,
+                "--existing", rootProject.file("src/main/resources").absolutePath
+            )
         }
     }
 }

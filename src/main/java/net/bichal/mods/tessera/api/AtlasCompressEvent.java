@@ -7,16 +7,18 @@ import net.bichal.mods.tessera.cache.AtlasCache.CompressedFormat;
 import net.minecraft.resources.ResourceLocation;
 //? if neoforge {
 import net.neoforged.bus.api.Event;
-import net.neoforged.bus.api.ICancellableEvent;
 import net.neoforged.neoforge.common.NeoForge;
 //?} else {
 /*import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 *///?}
+//? if neoforge && >=1.20.2 {
+import net.neoforged.bus.api.ICancellableEvent;
+//?}
 
 /**
- * Fired on {@code NeoForge.EVENT_BUS} (on Fabric: to the listeners given to
+ * Fired on {@code NeoForge.EVENT_BUS} ({@code MinecraftForge.EVENT_BUS} up to 1.20.1; on Fabric: to the listeners given to
  * {@link #addListener}), on the render thread, around the
  * in-place compression of each atlas after vanilla uploads it.
  *
@@ -33,7 +35,7 @@ import java.util.function.Consumer;
  *       the VRAM it saved and the VRAM it now occupies. With {@code mipStreaming}
  *       the levels that stay out of the texture count as saved.</li>
  * </ul>
- * On Minecraft 1.21 - 1.21.1 the first resource reload runs while mods are still
+ * Up to Minecraft 1.21.1 the first resource reload runs while mods are still
  * loading, and NeoForge's bus drops events posted before loading ends: the events
  * of that first reload's atlases may never arrive. Later reloads are not affected.
  */
@@ -54,7 +56,8 @@ public abstract class AtlasCompressEvent extends Event {
     /** Delivers an event to every listener; the event comes back for chaining. */
     public static <E extends AtlasCompressEvent> E post(E event) {
         //? if neoforge {
-        return NeoForge.EVENT_BUS.post(event);
+        NeoForge.EVENT_BUS.post(event);
+        return event;
         //?} else {
         /*for (Consumer<AtlasCompressEvent> listener : LISTENERS) {
             listener.accept(event);
@@ -82,9 +85,12 @@ public abstract class AtlasCompressEvent extends Event {
         return atlasLocation;
     }
 
-    //? if neoforge {
+    //? if neoforge && >=1.20.2 {
     public static class Pre extends AtlasCompressEvent implements ICancellableEvent {
-    //?} else {
+    //?} else if neoforge {
+    /*@net.minecraftforge.eventbus.api.Cancelable
+    public static class Pre extends AtlasCompressEvent {
+    *///?} else {
     /*public static class Pre extends AtlasCompressEvent {
 
         private boolean canceled;

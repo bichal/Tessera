@@ -27,8 +27,8 @@ public final class ShaderMods {
     public static boolean gameShadersDrawTheBlocks() {
         Boolean known = reachable;
         if (known == null) {
-            String other = ModCompat.isLoaded("nvidium") ? "nvidium" : ModCompat.isLoaded("embeddium") ? "embeddium"
-                    : ModCompat.isLoaded("sodium") && !sodiumIsHooked() ? "this version of Sodium" : null;
+            String other = ModCompat.isLoaded("nvidium") ? "nvidium" : sodiumIsHooked() ? null : ModCompat.isLoaded("embeddium") ? "embeddium"
+                    : ModCompat.isLoaded("rubidium") ? "rubidium" : ModCompat.isLoaded("sodium") ? "this version of Sodium" : null;
             if (other != null) {
                 LOGGER.info("Shader animations and texture filtering stay off: {} draws the blocks with shaders Tessera does not reach.", other);
             }
@@ -38,6 +38,9 @@ public final class ShaderMods {
     }
 
     private static boolean sodiumIsHooked() {
+        //? <1.21 {
+        /*String shaders = "me.jellysquid.mods.sodium.client.gl.shader.";
+        *///?} else
         String shaders = "net.caffeinemc.mods.sodium.client.gl.shader.";
         try {
             Class.forName(shaders + "ShaderWorkarounds", false, ShaderMods.class.getClassLoader()).getDeclaredField("tessera$REWRITES");

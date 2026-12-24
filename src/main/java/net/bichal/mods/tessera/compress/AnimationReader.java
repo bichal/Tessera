@@ -52,12 +52,12 @@ final class AnimationReader {
 
     /**
      * Up to 1.21.10 the sequence sits in {@code SpriteContents.animatedTexture}, read by name: Mojang's
-     * names on NeoForge, intermediary ones on Fabric. {@code null} when it cannot be read, which only
+     * names on NeoForge, intermediary ones on Fabric, SRG ones (f_*) on Forge. {@code null} when it cannot be read, which only
      * skips precoding blended frames.
      */
     static Timeline legacyTimeline(Object contents) {
         try {
-            Field field = field(contents.getClass(), "animatedTexture", "field_40541");
+            Field field = field(contents.getClass(), "animatedTexture", "field_40541", "f_244575_");
             Object info = field.get(contents);
             return info == null ? null : timelineOf(info);
         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -68,21 +68,21 @@ final class AnimationReader {
     /** Reads an {@code AnimatedTexture} (any version) by its field names. */
     private static Timeline timelineOf(Object info) throws ReflectiveOperationException {
         Class<?> type = info.getClass();
-        List<?> frames = (List<?>) field(type, "frames", "field_28472").get(info);
-        int rowSize = field(type, "frameRowSize", "field_28473").getInt(info);
-        boolean interpolate = field(type, "interpolateFrames", "field_40542").getBoolean(info);
+        List<?> frames = (List<?>) field(type, "frames", "field_28472", "f_243714_").get(info);
+        int rowSize = field(type, "frameRowSize", "field_28473", "f_244229_").getInt(info);
+        boolean interpolate = field(type, "interpolateFrames", "field_40542", "f_244317_").getBoolean(info);
         int[] indices = new int[frames.size()];
         int[] times = new int[frames.size()];
         for (int i = 0; i < indices.length; i++) {
             Object frame = frames.get(i);
             // FrameInfo became a record (comp_*) by 1.21.10.
-            indices[i] = field(frame.getClass(), "index", "field_28475", "comp_3445").getInt(frame);
-            times[i] = field(frame.getClass(), "time", "field_28476", "comp_3446").getInt(frame);
+            indices[i] = field(frame.getClass(), "index", "field_28475", "comp_3445", "f_243751_").getInt(frame);
+            times[i] = field(frame.getClass(), "time", "field_28476", "comp_3446", "f_244553_").getInt(frame);
         }
         return new Timeline(indices, times, rowSize, interpolate);
     }
 
-    /** A declared field by its first name that exists (Mojang's, then intermediary ones). */
+    /** A declared field by its first name that exists (Mojang's, then the loaders' own). */
     private static Field field(Class<?> type, String... names) throws NoSuchFieldException {
         for (String name : names) {
             try {

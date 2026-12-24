@@ -2,7 +2,7 @@
 
 | Your setup | Tessera |
 |---|---|
-| **Minecraft** 1.21 to 1.21.11 and 26.1--26.3, NeoForge or Fabric (Fabric API) |  Download the file made for your version |
+| **Minecraft** 1.20 to 1.21.11 and 26.1--26.3, NeoForge or Fabric (Fabric API); Forge on 1.20 and 1.20.1 |  Download the file made for your version |
 | **Windows**, **Linux** | Supported: BC1 / BC7 (PC graphics cards) or ASTC (ARM GPUs, if the driver has it) |
 | **macOS** (Apple Silicon, Intel) | Uses whichever of BC1, BC7 and ASTC the OpenGL driver offers; macOS's own OpenGL has no BC7 |
 | **Android launchers** (Pojav and similar) | Works with the pure-Java encoder: ASTC, where the OpenGL layer exposes it. Atlases the Java encoder cannot do well stay uncompressed |
@@ -10,6 +10,9 @@
 
 | Minecraft | Tessera file |
 |---|---|
+| 1.20, 1.20.1 (Forge or NeoForge) | `tessera-<version>+1.20.1.jar` |
+| 1.20.2--1.20.4 | `tessera-<version>+1.20.4.jar` |
+| 1.20.5, 1.20.6 | `tessera-<version>+1.20.6.jar` |
 | 1.21 to 1.21.4 | `tessera-<version>+1.21.1.jar` |
 | 1.21.5--1.21.10 | `tessera-<version>+1.21.10.jar` |
 | 1.21.11 | `tessera-<version>+1.21.11.jar` |
@@ -34,10 +37,11 @@ Tessera works without any setup. These JVM flags unlock Celeris's fastest code p
 
 | Minecraft (Java) | Add to your JVM arguments |
 |---|---|
-| 1.21.x (Java 21) | `--enable-preview --add-modules=jdk.incubator.vector` |
+| 1.20 to 1.20.4 (Java 17) | None: that Java has nothing for them to unlock |
+| 1.20.5 to 1.21.11 (Java 21) | `--enable-preview --add-modules=jdk.incubator.vector` |
 | 26.x and up (Java 25+) | `--add-modules=jdk.incubator.vector` |
 
-Leave `--enable-native-access` out: on Java 21 it switches Celeris's native code off.
+Leave `--enable-native-access` out on NeoForge: with Java 21 it blocks one of the ways Celeris calls its native code.
 
 Where to put them:
 
@@ -46,6 +50,6 @@ Where to put them:
 - **Prism Launcher**: instance > Settings > Java > JVM arguments
 
 Without the flags nothing breaks; each feature uses its pure-Java fallback. Use `--enable-preview` only with the Java 21
-that Minecraft 1.21.x ships with.
+that Minecraft 1.20.5 to 1.21.11 ship with.
 
 [Back to Home](Home.md)

@@ -10,6 +10,9 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /** {@code animationsInShader} and {@code textureFiltering}: the same as {@link ShaderSourceMixin} for Sodium, which compiles its own shaders. */
 @Pseudo
+//? <1.21 {
+/*@Mixin(targets = "me.jellysquid.mods.sodium.client.gl.shader.ShaderWorkarounds", remap = false) // Embeddium's too
+*///?} else
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.gl.shader.ShaderWorkarounds", remap = false)
 public abstract class SodiumShaderSourceMixin {
 

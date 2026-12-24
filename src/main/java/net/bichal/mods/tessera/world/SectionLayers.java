@@ -9,8 +9,6 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.chunk.SectionRenderDispatcher.CompiledSection;
-import net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection;
 import org.lwjgl.opengl.ARBVertexAttribBinding;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11C;
@@ -19,6 +17,12 @@ import org.lwjgl.opengl.GL20C;
 
 import java.util.List;
 //?}
+//? >=1.20.2 && <1.21.10 {
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher.CompiledSection;
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection;
+//?}
+//? <1.20.2
+/*import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.CompiledChunk;*/
 
 /**
  * Up to 1.21.4, where the game draws every layer of every section with a vertex array of its own, which is the slowest thing
@@ -32,10 +36,11 @@ public final class SectionLayers {
 
     //? <1.21.10 {
     private static final List<RenderType> LAYERS = RenderType.chunkBufferLayers();
+    /** Of the game's sections, whichever class it has them in. */
     @SuppressWarnings("unchecked")
-    private static final ObjectArrayList<RenderSection>[] SECTIONS = new ObjectArrayList[LAYERS.size()];
+    private static final ObjectArrayList<Object>[] SECTIONS = new ObjectArrayList[LAYERS.size()];
     /** What the lists were made of: null when they have to be made again. */
-    private static ObjectArrayList<RenderSection> source;
+    private static ObjectArrayList<?> source;
     private static int sourceSize;
     private static RenderType layer;
 
@@ -64,7 +69,8 @@ public final class SectionLayers {
     }
 
     /** Those of the sections in view that have something in the layer being drawn, in the same order. */
-    public static ObjectArrayList<RenderSection> drawn(ObjectArrayList<RenderSection> visible) {
+    @SuppressWarnings("unchecked")
+    public static <S> ObjectArrayList<S> drawn(ObjectArrayList<S> visible) {
         int index = WorldDrawing.on() ? LAYERS.indexOf(layer) : -1;
         if (index < 0) {
             return visible;
@@ -72,10 +78,10 @@ public final class SectionLayers {
         if (source != visible || sourceSize != visible.size()) {
             list(visible);
         }
-        return SECTIONS[index];
+        return (ObjectArrayList<S>) SECTIONS[index];
     }
 
-    private static void list(ObjectArrayList<RenderSection> visible) {
+    private static void list(ObjectArrayList<?> visible) {
         for (int i = 0; i < SECTIONS.length; i++) {
             if (SECTIONS[i] == null) {
                 SECTIONS[i] = new ObjectArrayList<>();
@@ -83,8 +89,11 @@ public final class SectionLayers {
             SECTIONS[i].clear();
         }
         for (int i = 0; i < visible.size(); i++) {
-            RenderSection section = visible.get(i);
-            CompiledSection compiled = section.getCompiled();
+            Object section = visible.get(i);
+            //? >=1.20.2 {
+            CompiledSection compiled = ((RenderSection) section).getCompiled();
+            //?} else
+            /*CompiledChunk compiled = ((SectionContent) section).tessera$compiled();*/
             for (int at = 0; at < SECTIONS.length; at++) {
                 if (!compiled.isEmpty(LAYERS.get(at))) {
                     SECTIONS[at].add(section);
@@ -140,17 +149,28 @@ public final class SectionLayers {
         int id = GlStateManager._glGenVertexArrays();
         GlStateManager._glBindVertexArray(id);
         List<VertexFormatElement> elements = format.getElements();
+        //? <1.21
+        /*int next = 0;*/
         for (int i = 0; i < elements.size(); i++) {
             VertexFormatElement element = elements.get(i);
+            //? >=1.21 {
             VertexFormatElement.Usage usage = element.usage();
-            int type = element.type().glType(), offset = format.getOffset(element);
+            int type = element.type().glType(), count = element.count(), offset = format.getOffset(element);
+            //?} else {
+            /*VertexFormatElement.Usage usage = element.getUsage();
+            int type = element.getType().getGlType(), count = element.getCount(), offset = next;
+            next += element.getByteSize();
+            if (usage == VertexFormatElement.Usage.PADDING) {
+                continue;
+            }
+            *///?}
             GL20C.glEnableVertexAttribArray(i);
             ARBVertexAttribBinding.glVertexAttribBinding(i, 0);
-            if (usage == VertexFormatElement.Usage.UV && element.type() != VertexFormatElement.Type.FLOAT) {
-                ARBVertexAttribBinding.glVertexAttribIFormat(i, element.count(), type, offset);
+            if (usage == VertexFormatElement.Usage.UV && type != GL11C.GL_FLOAT) {
+                ARBVertexAttribBinding.glVertexAttribIFormat(i, count, type, offset);
             } else {
                 boolean normalized = usage == VertexFormatElement.Usage.NORMAL || usage == VertexFormatElement.Usage.COLOR;
-                ARBVertexAttribBinding.glVertexAttribFormat(i, element.count(), type, normalized, offset);
+                ARBVertexAttribBinding.glVertexAttribFormat(i, count, type, normalized, offset);
             }
         }
         return id;

@@ -1,9 +1,14 @@
 package net.bichal.mods.tessera.world;
 
-/** From 1.21.6: what a section of the world tells without loading its mesh. Most of those in view are air or solid rock, and have none. */
+/** What a section of the world tells of what it has to draw. Most of those in view are air or solid rock, and have nothing. */
 public interface SectionContent {
 
-    /** Whether it is known to have nothing to draw. */
+    //? <1.20.2 {
+    /*/^* The game keeps the sections in view in a class of its own. ^/
+    net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.CompiledChunk tessera$compiled();
+    *///?}
+
+    /** From 1.21.6: whether it is known to have nothing to draw, without loading its mesh. */
     default boolean tessera$empty() {
         return false;
     }

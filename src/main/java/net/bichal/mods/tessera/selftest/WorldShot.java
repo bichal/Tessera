@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * {@code -Dtessera.selftest.world=<commands file>}: opens (creating it on the first run) a creative superflat world,
  * builds a showcase of textures with the commands of that file, stands the player in front of it and leaves
- * {@code tessera-world-ready} in the game directory for a screenshot. 1.21 to 1.21.4, and 26.1 on.
+ * {@code tessera-world-ready} in the game directory for a screenshot. Up to 1.21.4, and 26.1 on.
  */
 final class WorldShot implements TesseraSelfTest.Run {
 
@@ -66,7 +66,12 @@ final class WorldShot implements TesseraSelfTest.Run {
     private static void open(Minecraft mc) {
         var flows = mc.createWorldOpenFlows();
         if (mc.getLevelSource().levelExists(WORLD_NAME)) {
+            //? >=1.20.5 {
             flows.openWorld(WORLD_NAME, () -> TesseraSelfTest.LOGGER.error("Tessera world shot: the world did not open"));
+            //?} else >=1.20.2 {
+            /*flows.checkForBackupAndLoad(WORLD_NAME, () -> TesseraSelfTest.LOGGER.error("Tessera world shot: the world did not open"));
+            *///?} else
+            /*flows.loadLevel(mc.screen, WORLD_NAME);*/
             return;
         }
         //? if >=26.1 {
@@ -77,7 +82,7 @@ final class WorldShot implements TesseraSelfTest.Run {
                 WorldDataConfiguration.DEFAULT);
         //?}
         flows.createFreshLevel(WORLD_NAME, settings, WorldOptions.defaultWithRandomSeed(), access -> access.lookupOrThrow(Registries.WORLD_PRESET)
-                .getOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), null);
+                .getOrThrow(WorldPresets.FLAT).value().createWorldDimensions() /*? if >=1.20.2 {*/, null/*?}*/);
     }
     //?} else {
     /*@Override

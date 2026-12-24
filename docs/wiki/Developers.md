@@ -29,7 +29,7 @@ static void onCompress(AtlasCompressEvent.Pre event) {
 ```
 
 Atlases with animated textures can only be BC1 or BC7, or what the GPU encodes with `everythingOnGpu`: with another format
-they stay RGBA8888. On Minecraft 1.21 and 1.21.1 the events of the very first load may not arrive, as NeoForge's bus does
+they stay RGBA8888. Up to Minecraft 1.21.1 the events of the very first load may not arrive, as NeoForge's bus does
 not deliver any until mods have loaded.
 
 `TesseraFeatures` says whether the native encoder is in use, and what the encoder is called.

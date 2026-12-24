@@ -59,12 +59,11 @@ class CompressionConsumptionTest {
         // Warm-up: class loading and JIT must not count as the encoder's own allocation.
         CompressionPipeline.compressBlocking("warmup", rgba.duplicate(), SIZE, SIZE, target, QUALITY, 0);
         var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-        long tid = Thread.currentThread().threadId();
-        long before = threads.getThreadAllocatedBytes(tid);
+        long before = threads.getCurrentThreadAllocatedBytes();
         long start = System.nanoTime();
         ByteBuffer blocks = CompressionPipeline.compressBlocking("test", rgba.duplicate(), SIZE, SIZE, target, QUALITY, 0);
         long millis = (System.nanoTime() - start) / 1_000_000;
-        long allocated = threads.getThreadAllocatedBytes(tid) - before;
+        long allocated = threads.getCurrentThreadAllocatedBytes() - before;
         assertNotNull(blocks);
         return new Measured(blocks, allocated, millis);
     }

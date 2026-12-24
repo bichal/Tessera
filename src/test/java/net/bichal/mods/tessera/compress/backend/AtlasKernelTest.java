@@ -170,7 +170,7 @@ class AtlasKernelTest {
         ByteBuffer expected = ByteBuffer.allocate(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
         for (int y = 0; y < 5 + 4; y++) {
             for (int x = 0; x < 7 + 4; x++) {
-                int sx = Math.clamp(x - 2, 0, 6), sy = Math.clamp(y - 2, 0, 4);
+                int sx = Math.max(0, Math.min(6, x - 2)), sy = Math.max(0, Math.min(4, y - 2));
                 expected.putInt(((8 + y) * width + 4 + x) * 4, strip.getInt((sy * stride + sx) * 4));
             }
         }

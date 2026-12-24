@@ -7,7 +7,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -70,7 +69,7 @@ final class AboutScreen extends Screen {
 
     private void link(String key, URI to, int column, int y) {
         int third = (WIDTH - 10) / 3;
-        addRenderableWidget(Button.builder(text("about." + key), button -> ConfirmLinkScreen.confirmLinkNow(this, to))
+        addRenderableWidget(Button.builder(text("about." + key), button -> Links.open(this, to))
                 .bounds(this.width / 2 - WIDTH / 2 + column * (third + 5), y, third, 20)
                 .tooltip(Tooltip.create(Component.literal(to.toString())))
                 .build());

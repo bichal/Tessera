@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.atlas.AtlasChains;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.client.TesseraConfigScreen;
 import net.bichal.mods.tessera.compat.ModCompat;
+import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
@@ -23,18 +24,22 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 //? if neoforge {
 import net.bichal.mods.tessera.datagen.DataGenerators;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 //?}
+//? if neoforge && >=1.20.5 {
+import net.neoforged.fml.ModContainer;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+//?} else if neoforge {
+/*import net.neoforged.fml.ModLoadingContext;
+import net.neoforged.neoforge.client.ConfigScreenHandler.ConfigScreenFactory;
+*///?}
 
-//? if neoforge
-@Mod(value = Tessera.MOD_ID, dist = Dist.CLIENT)
+/** Before 1.21, NeoForge starts it through {@code TesseraEntry}. */
+//? if neoforge && >=1.21
+@net.neoforged.fml.common.Mod(value = Tessera.MOD_ID, dist = net.neoforged.api.distmarker.Dist.CLIENT)
 public final class Tessera {
 
     public static final String MOD_ID = "tessera";
@@ -60,12 +65,7 @@ public final class Tessera {
         //? if neoforge && <1.21.10
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.bichal.mods.tessera.keybinds.TesseraKeyBinds::onKeyInput);
 
-        //? if fabric {
-        /*net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> onClientTick());
-        *///?} else {
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
-                net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, event -> onClientTick());
-        //?}
+        Platform.eachTick(game -> onClientTick());
 
         if (TesseraSelfTest.ENABLED) {
             TesseraSelfTest.register();
@@ -152,17 +152,22 @@ public final class Tessera {
     /** The settings the textures were last loaded with, to tell whether a change of the file needs a reload. Any thread. */
     private volatile Config.Loaded lastAppliedSettings;
 
+    //? if >=1.20.5 {
     public Tessera(IEventBus modEventBus, ModContainer modContainer) {
+    //?} else
+    /*Tessera(IEventBus modEventBus) {*/
         if (RequiredMods.offerMissing()) {
             return;
         }
 
+        //? if >=1.20.5 {
         modContainer.registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
-
-        modContainer.registerExtensionPoint(
-                IConfigScreenFactory.class,
-                (container, parent) -> new TesseraConfigScreen(parent)
-        );
+        modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> new TesseraConfigScreen(parent));
+        //?} else {
+        /*ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
+        ModLoadingContext.get().registerExtensionPoint(ConfigScreenFactory.class,
+                () -> new ConfigScreenFactory((game, parent) -> new TesseraConfigScreen(parent)));
+        *///?}
 
         init();
 

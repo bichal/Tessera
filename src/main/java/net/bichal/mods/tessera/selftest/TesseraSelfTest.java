@@ -1,13 +1,8 @@
 package net.bichal.mods.tessera.selftest;
 
+import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.minecraft.client.Minecraft;
-//? if fabric {
-/*import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-*///?} else {
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
-//?}
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,10 +42,7 @@ public final class TesseraSelfTest {
     }
 
     public static void register() {
-        //? if fabric {
-        /*ClientTickEvents.END_CLIENT_TICK.register(TesseraSelfTest::tick);
-        *///?} else
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> tick(Minecraft.getInstance()));
+        Platform.eachTick(TesseraSelfTest::tick);
     }
 
     private static void tick(Minecraft mc) {

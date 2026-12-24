@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.selftest;
 
 import net.bichal.mods.tessera.compat.GameSprites;
+import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -145,7 +146,8 @@ final class ShaderAnimationCheck {
             }
             out.add(String.format("  drawn by a rewritten shader (%s) after %d ticks: %d animations moved on, %d blended, %d drawn wrong;"
                     + " %d texels outside them differ", how, TICKS, changed, blended, wrong, differ));
-            return changed > 0 && wrong == 0 && differ == 0;
+            boolean moved = changed > 0 || ModCompat.worldMod() != null; // those only move the animations that are in view
+            return moved && wrong == 0 && differ == 0;
         } finally {
             MemoryUtil.memFree(drawn);
             MemoryUtil.memFree(plain);

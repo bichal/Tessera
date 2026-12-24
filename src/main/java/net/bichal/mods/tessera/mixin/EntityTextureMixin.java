@@ -25,6 +25,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 //? >=1.21.10 {
 /*@Mixin(net.minecraft.client.renderer.texture.ReloadableTexture.class)
+*///?} else if <1.21 {
+/*@Mixin(SimpleTexture.class)
 *///?} else if fabric {
 /*@Pseudo
 @Mixin(value = SimpleTexture.class, targets = "net.minecraft.class_10537") // ReloadableTexture, from 1.21.4 on

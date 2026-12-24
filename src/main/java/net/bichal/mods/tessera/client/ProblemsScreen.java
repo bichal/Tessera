@@ -8,7 +8,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -69,7 +68,7 @@ final class ProblemsScreen extends ScrollScreen {
                 .build());
         inRow(Button.builder(text("problems.report"), button -> {
                     this.minecraft.keyboardHandler.setClipboard(Links.details(failure));
-                    ConfirmLinkScreen.confirmLinkNow(this, Links.report(failure));
+                    Links.open(this, Links.report(failure));
                 })
                 .bounds(left + wide + BUTTON + 8, y, BUTTON, 20)
                 .tooltip(Tooltip.create(text("problems.report.tooltip")))

@@ -252,7 +252,7 @@ Where the graphics card is not the limit, the frame rate is what the processor n
 that is the world: thousands of sections of 16 blocks, each frame. `fasterWorld` has the game do less of it. What is drawn
 does not change, not by a pixel.
 
-- **1.21 to 1.21.4**: each layer of each section has a vertex array of its own, which is among the slowest things to change in
+- **1.20 to 1.21.4**: each layer of each section has a vertex array of its own, which is among the slowest things to change in
   a driver, and only the buffer in it differs. They share one, and only the buffer is changed. The game also goes through all
   the sections in view once per layer; they are sorted into layers in one go. Needs OpenGL 4.3 or
   `ARB_vertex_attrib_binding`, so not on macOS.

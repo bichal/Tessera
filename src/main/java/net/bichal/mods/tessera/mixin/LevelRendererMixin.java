@@ -1,19 +1,24 @@
 package net.bichal.mods.tessera.mixin;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.renderer.LevelRenderer;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+//? >=1.20.2 {
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+//?} else
+/*import org.spongepowered.asm.mixin.injection.Redirect;*/
+//? <1.20.5
+/*import com.mojang.blaze3d.vertex.PoseStack;*/
 //? <1.21.10 {
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectListIterator;
 import net.bichal.mods.tessera.world.SectionLayers;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection;
 import org.joml.Matrix4f;
 //?} else {
 /*import net.bichal.mods.tessera.world.SectionContent;
@@ -32,34 +37,64 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class LevelRendererMixin {
 
     //? <1.21.10 {
+    //? >=1.20.2 {
+    @Unique
+    private static final String COMPILE = "compileSections", DRAW = "renderSectionLayer";
+    //?} else {
+    /*@Unique
+    private static final String COMPILE = "compileChunks", DRAW = "renderChunkLayer";
+    *///?}
+
     /** The sections in view were found, and those that changed were uploaded. */
-    @Inject(method = "compileSections", at = @At("RETURN"), require = 0)
+    @Inject(method = COMPILE, at = @At("RETURN"), require = 0)
     private void tessera$changed(CallbackInfo ci) {
         SectionLayers.changed();
     }
 
-    @Inject(method = "renderSectionLayer", at = @At("HEAD"), require = 0)
+    //? >=1.20.5 {
+    @Inject(method = DRAW, at = @At("HEAD"), require = 0)
     private void tessera$begin(RenderType type, double x, double y, double z, Matrix4f frustum, Matrix4f projection, CallbackInfo ci) {
+    //?} else {
+    /*@Inject(method = DRAW, at = @At("HEAD"), require = 0)
+    private void tessera$begin(RenderType type, PoseStack pose, double x, double y, double z, Matrix4f projection, CallbackInfo ci) {
+    *///?}
         SectionLayers.begin(type);
     }
 
-    @WrapOperation(method = "renderSectionLayer", require = 0, at = @At(value = "INVOKE",
+    //? >=1.20.2 {
+    @WrapOperation(method = DRAW, require = 0, at = @At(value = "INVOKE",
             target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;listIterator(I)Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
-    private ObjectListIterator<RenderSection> tessera$drawn(ObjectArrayList<RenderSection> visible, int from,
-                                                            Operation<ObjectListIterator<RenderSection>> original) {
-        ObjectArrayList<RenderSection> drawn = SectionLayers.drawn(visible);
+    private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from, Operation<ObjectListIterator<S>> original) {
+        ObjectArrayList<S> drawn = SectionLayers.drawn(visible);
         return original.call(drawn, from == 0 ? 0 : drawn.size()); // from the last one back, for what is seen through
     }
 
-    @WrapOperation(method = "renderSectionLayer", require = 0,
+    @WrapOperation(method = DRAW, require = 0,
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexBuffer;bind()V"))
     private void tessera$bind(VertexBuffer buffer, Operation<Void> original) {
         if (!SectionLayers.bind(buffer)) {
             original.call(buffer);
         }
     }
+    //?} else {
+    /*// Forge brings no MixinExtras.
+    @Redirect(method = DRAW, require = 0, at = @At(value = "INVOKE", remap = false,
+            target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;listIterator(I)Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
+    private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from) {
+        ObjectArrayList<S> drawn = SectionLayers.drawn(visible);
+        return drawn.listIterator(from == 0 ? 0 : drawn.size()); // from the last one back, for what is seen through
+    }
 
-    @Inject(method = "renderSectionLayer", require = 0,
+    @Redirect(method = DRAW, require = 0,
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexBuffer;bind()V"))
+    private void tessera$bind(VertexBuffer buffer) {
+        if (!SectionLayers.bind(buffer)) {
+            buffer.bind();
+        }
+    }
+    *///?}
+
+    @Inject(method = DRAW, require = 0,
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexBuffer;unbind()V"))
     private void tessera$end(CallbackInfo ci) {
         SectionLayers.end();

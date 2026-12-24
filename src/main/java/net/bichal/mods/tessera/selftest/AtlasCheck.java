@@ -48,7 +48,7 @@ import java.util.Map;
  *   <li>the images of static sprites are in memory or freed as the settings say, and with
  *       {@code trimAtlases} no atlas is larger than its sprites need.</li>
  * </ul>
- * The atlases come from {@link CompressedAtlases}, not from {@code AtlasCompressEvent.Post}: on 1.21 - 1.21.1 the first
+ * The atlases come from {@link CompressedAtlases}, not from {@code AtlasCompressEvent.Post}: up to 1.21.1 the first
  * reload runs during mod loading, when NeoForge's bus still drops events, so those of the early atlases never arrive.
  */
 final class AtlasCheck {

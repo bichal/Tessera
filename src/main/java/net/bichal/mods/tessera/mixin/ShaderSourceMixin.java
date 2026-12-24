@@ -21,7 +21,7 @@ import java.util.List;
 public abstract class ShaderSourceMixin {
 
     //? <1.21.10 {
-    /** 1.21 and 1.21.1. */
+    /** Up to 1.21.1. */
     @ModifyVariable(method = "glShaderSource(ILjava/util/List;)V", at = @At("HEAD"),
             argsOnly = true, require = 0, remap = false)
     private static List<String> tessera$rewriteParts(List<String> source) {
@@ -31,9 +31,11 @@ public abstract class ShaderSourceMixin {
     }
     //?}
 
+    //? >=1.21 {
     @ModifyVariable(method = "glShaderSource(ILjava/lang/String;)V", at = @At("HEAD"),
             argsOnly = true, require = 0, remap = false)
     private static String tessera$rewrite(String source) {
         return AtlasShaders.rewrite(source);
     }
+    //?}
 }

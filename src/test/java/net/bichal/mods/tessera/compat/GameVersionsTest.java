@@ -37,10 +37,10 @@ class GameVersionsTest {
 
     @Test
     void versionsNextToEachOtherAreOneRange() {
-        assertEquals("1.21–1.21.11, 26.1–26.3 (OpenGL)", GameVersions.OPENGL.worksOn());
+        assertEquals("1.20–1.21.11, 26.1–26.3 (OpenGL)", GameVersions.OPENGL.worksOn());
         assertEquals("26.2–26.3 (Vulkan)", GameVersions.OPENGL.doesNotWorkOn());
         Feature holes = new Feature(Set.of("1.21.5", "1.21.8", "1.21.9", "1.21.11", "26.1", "26.3"), true);
-        assertEquals("1.21–1.21.4, 1.21.6–1.21.7, 1.21.10, 26.1.1–26.2", holes.worksOn());
+        assertEquals("1.20–1.21.4, 1.21.6–1.21.7, 1.21.10, 26.1.1–26.2", holes.worksOn());
         assertEquals("1.21.5, 1.21.8–1.21.9, 1.21.11, 26.1, 26.3", holes.doesNotWorkOn());
     }
 

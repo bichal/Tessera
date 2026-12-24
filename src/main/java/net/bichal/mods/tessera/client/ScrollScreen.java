@@ -82,11 +82,19 @@ abstract class ScrollScreen extends Screen {
         }
     }
 
+    //? >=1.20.2 {
     @Override
     public boolean mouseScrolled(double x, double y, double across, double down) {
         if (bar == null || down == 0) {
             return super.mouseScrolled(x, y, across, down);
         }
+    //?} else {
+    /*@Override
+    public boolean mouseScrolled(double x, double y, double down) {
+        if (bar == null || down == 0) {
+            return super.mouseScrolled(x, y, down);
+        }
+    *///?}
         show(first - (int) Math.signum(down) * step);
         return true;
     }

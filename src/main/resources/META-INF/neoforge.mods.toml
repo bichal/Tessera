@@ -28,10 +28,11 @@ ordering = "NONE"
 side = "CLIENT"
 
 # Tessera cannot work without Celeris, but NeoForge must not say so: it would stop the game at its error screen, before
-# Tessera's own can offer to download it (RequiredMods). Nor may it know which versions will do.
+# Tessera's own can offer to download it (RequiredMods). So any version will do for it.
 [[dependencies."${mod_id}"]]
 modId = "celeris"
 type = "optional"
+versionRange = "[0,)"
 ordering = "AFTER"
 side = "CLIENT"
 

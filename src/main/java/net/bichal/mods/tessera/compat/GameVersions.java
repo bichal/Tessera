@@ -12,7 +12,7 @@ import java.util.Set;
 public final class GameVersions {
 
     /** Every version a build claims, in order: game_versions in mod.stonecutter.properties.toml (a test compares them). */
-    static final List<String> ALL = List.of("1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8",
+    static final List<String> ALL = List.of("1.20", "1.20.1", "1.20.2", "1.20.3", "1.20.4", "1.20.5", "1.20.6", "1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8",
             "1.21.9", "1.21.10", "1.21.11", "26.1", "26.1.1", "26.1.2", "26.2", "26.3");
 
     /** The first one that can draw with Vulkan instead, if the player says so. */
@@ -63,7 +63,7 @@ public final class GameVersions {
             return !excluded.contains(known);
         }
 
-        /** Such as "1.21–1.21.11, 26.1–26.3 (OpenGL)". */
+        /** Such as "1.20–1.21.11, 26.1–26.3 (OpenGL)". */
         public String worksOn() {
             return ranges(ALL, false) + (vulkan ? "" : " (OpenGL)");
         }

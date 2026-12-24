@@ -74,14 +74,15 @@ public final class GameSprites {
     public static int abgr(NativeImage image, int x, int y) {
         //? >=1.21.10 {
         /*return argbToAbgr(image.getPixel(x, y));
-        *///?} else {
+        *///?} else >=1.21 {
         try {
             int pixel = (int) IMAGE_PIXEL.invokeExact(image, x, y);
             return ARGB_PIXELS ? argbToAbgr(pixel) : pixel;
         } catch (Throwable t) {
             throw new IllegalStateException("Tessera: reading an image pixel failed", t);
         }
-        //?}
+        //?} else
+        /*return image.getPixelRGBA(x, y);*/
     }
 
     /** A sprite pixel of an animation frame, as ABGR. */
@@ -227,7 +228,9 @@ public final class GameSprites {
         }
     }
 
-    //? <1.21.10 {
+    //? <1.21
+    /*public static final boolean ARGB_PIXELS = false;*/
+    //? >=1.21 && <1.21.10 {
     /**
      * 1.21.2 dropped NativeImage.getPixelRGBA (ABGR) for getPixel (ARGB), and the
      * sprite's getPixelRGBA returns ARGB from then on too (the 1.21.1 build also

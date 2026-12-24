@@ -7,8 +7,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Added
 
+- Minecraft 1.20 to 1.20.6, on NeoForge and Fabric. The file for 1.20 and 1.20.1 is for Forge as well.
 - `fasterWorld` (on by default): the world is drawn with less work for the processor, which is what limits the frame rate
-  wherever the graphics card is not. On 1.21 to 1.21.4 its sections share one vertex array instead of having one each: 487 to
+  wherever the graphics card is not. On 1.20 to 1.21.4 its sections share one vertex array instead of having one each: 487 to
   717 frames per second on an RTX 4080 with 1.21.1. Later versions skip repeated binds, sections with nothing in them and
   lookups of what is not there. It looks the same, to the pixel. Sodium does this its own way, and the setting is locked with it.
 - `surfaceRelief` (off, experimental): the textures of blocks have depth, up to the outline of the block (silhouette
@@ -58,7 +59,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Changed
 
-- Tessera needs Celeris 0.5.0 or newer. Without it the game starts anyway, with Tessera off, and a window on the title
+- Tessera needs Celeris 0.4.5 or newer. Without it the game starts anyway, with Tessera off, and a window on the title
   screen has a button that downloads it from GitHub to the `mods` folder and one that opens its releases. It gets the file
   for the player's system, or the complete one if it does not know it, and only takes the one of that release, by its SHA-256.
 - The settings are declared once for both loaders, and have the same names, limits and comments in either file. On Fabric a

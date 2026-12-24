@@ -6,7 +6,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.PlainTextButton;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -49,7 +48,7 @@ final class NoticeScreen extends ScrollScreen {
         lines = LinkedText.lay(text.stripTrailing(), wide - BAR - 6, this.font::width, names);
         addRenderableWidget(new StringWidget(left, 10, wide, 9, this.title, this.font));
         if (link != null) {
-            addRenderableWidget(Button.builder(Component.translatable("tessera.configuration.about.website"), button -> ConfirmLinkScreen.confirmLinkNow(this, link))
+            addRenderableWidget(Button.builder(Component.translatable("tessera.configuration.about.website"), button -> Links.open(this, link))
                     .bounds(left, y, half, 20)
                     .tooltip(Tooltip.create(Component.literal(link.toString())))
                     .build());
@@ -94,7 +93,7 @@ final class NoticeScreen extends ScrollScreen {
             String file = target.substring(LinkedText.FILE.length());
             TesseraCompat.setScreen(new NoticeScreen(this, file, Notices.read(file), Links.file(file), Map.of()));
         } else {
-            ConfirmLinkScreen.confirmLinkNow(this, URI.create(target));
+            Links.open(this, URI.create(target));
         }
     }
 

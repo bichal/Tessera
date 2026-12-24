@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.selftest;
 
+import net.bichal.mods.tessera.compat.ModCompat;
 //? if >=1.21.10 {
 /*import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
@@ -12,6 +13,7 @@ import net.minecraft.client.gui.components.DebugScreenOverlay;
 
 import java.lang.reflect.Method;
 //?}
+import java.util.Arrays;
 import java.util.List;
 
 /** Whether F3 has Tessera's lines: they get there in another way from Minecraft 1.21.9 on, and one build runs on both sides of that. */
@@ -25,8 +27,13 @@ final class F3Check {
         try {
             there = shown();
         } catch (ReflectiveOperationException e) {
-            out.add("F3 could not be asked: " + e);
-            return false;
+            String mod = ModCompat.worldMod();
+            Throwable cause = e.getCause();
+            boolean theirs = mod != null && cause != null && Arrays.stream(cause.getStackTrace())
+                    .takeWhile(at -> !at.getClassName().equals(F3Check.class.getName()))
+                    .noneMatch(at -> at.getClassName().startsWith("net.bichal."));
+            out.add("F3 could not be asked: " + (cause != null ? cause : e) + (theirs ? " (" + mod + "'s lines need a world)" : ""));
+            return theirs;
         }
         out.add("F3 " + (there ? "shows" : "does NOT show") + " Tessera's lines");
         return there;
@@ -54,7 +61,11 @@ final class F3Check {
         boolean before = reduced.get();
         reduced.set(true); // the rest is about what the player looks at, and there is no world
         try {
-            List<?> lines = (List<?>) rightColumn().invoke(mc.gui.getDebugOverlay());
+            //? >=1.20.2 {
+            DebugScreenOverlay overlay = mc.gui.getDebugOverlay();
+            //?} else
+            /*DebugScreenOverlay overlay = new DebugScreenOverlay(mc);*/ // the one there is cannot be reached
+            List<?> lines = (List<?>) rightColumn().invoke(overlay);
             return lines.contains(DebugOverlay.TITLE);
         } finally {
             reduced.set(before);
@@ -62,14 +73,14 @@ final class F3Check {
     }
 
     private static Method rightColumn() throws NoSuchMethodException {
-        Method method;
-        try {
-            method = DebugScreenOverlay.class.getDeclaredMethod("getSystemInformation");
-        } catch (NoSuchMethodException onFabric) {
-            method = DebugScreenOverlay.class.getDeclaredMethod("method_1839");
+        List<String> names = List.of("getSystemInformation", "method_1839", "m_94078_"); // the last two on Fabric and Forge
+        for (Method method : DebugScreenOverlay.class.getDeclaredMethods()) {
+            if (names.contains(method.getName())) {
+                method.setAccessible(true);
+                return method;
+            }
         }
-        method.setAccessible(true);
-        return method;
+        throw new NoSuchMethodException("DebugScreenOverlay.getSystemInformation");
     }
     //?}
 }

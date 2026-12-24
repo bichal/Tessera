@@ -11,8 +11,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //?}
 
 /** {@code fasterWorld}: up to 1.21.4, what a section is drawn from ({@link net.bichal.mods.tessera.world.SectionLayers}). Empty after. */
+//? <1.21 {
+/*@Mixin(com.mojang.blaze3d.vertex.VertexBuffer.class) // by its name as text, "upload" would not become Forge's
+*///?} else {
 @Pseudo
 @Mixin(targets = "com.mojang.blaze3d.vertex.VertexBuffer")
+//?}
 public abstract class VertexBufferMixin /*? if <1.21.10 {*/ implements SectionBuffer /*?}*/ {
 
     //? <1.21.10 {
@@ -21,7 +25,10 @@ public abstract class VertexBufferMixin /*? if <1.21.10 {*/ implements SectionBu
     @Unique
     private int tessera$indices;
 
+    //? >=1.21 {
     @Inject(method = {"upload", "uploadIndexBuffer(Lcom/mojang/blaze3d/vertex/ByteBufferBuilder$Result;)V", "close"}, at = @At("HEAD"))
+    //?} else
+    /*@Inject(method = {"upload", "close"}, at = @At("HEAD"))*/
     private void tessera$changed(CallbackInfo ci) {
         tessera$vertices = 0;
     }
