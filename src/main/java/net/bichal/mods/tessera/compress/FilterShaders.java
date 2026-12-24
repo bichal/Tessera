@@ -370,10 +370,11 @@ final class FilterShaders {
                 }
                 sum /= float(taps);
                 color = sum.a > 0.002 ? vec4(sum.rgb / sum.a, sum.a) : vec4(0.0);
-                if (mark.b > 128.0) {
-                    color.a = color.a < 0.5 ? 0.0 : 1.0;
-                }
                 color.rgb = tessera_paint(color.rgb, lod, taps);
+                if (mark.b > 128.0) {
+                    // Nothing at all where it is not drawn: the game adds the colour of glowing eyes whatever their alpha.
+                    color = color.a < 0.5 ? vec4(0.0) : vec4(color.rgb, 1.0);
+                }
                 return true;
             }
 

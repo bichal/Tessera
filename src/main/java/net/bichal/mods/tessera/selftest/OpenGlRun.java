@@ -44,6 +44,7 @@ final class OpenGlRun implements TesseraSelfTest.Run {
      * More rounds after the first: the mipmap setting changes and every atlas reloads, as when a
      * player changes a graphics setting in game (the textures of the round before are compressed by then).
      * Without mipmaps, sprites are packed tighter from 1.21.11 on. The last one is as the first: from the disk cache.
+     * In all of them entities have mip levels, as no run with the default settings would look at those ({@link EntityCheck}).
      * {@code -Dtessera.selftest.reload=false} skips them.
      */
     private static final int[] RELOAD_MIPMAPS =
@@ -128,6 +129,7 @@ final class OpenGlRun implements TesseraSelfTest.Run {
         TesseraSelfTest.LOGGER.info("Tessera self-test: mipmap levels {} -> {}, reloading", mc.options.mipmapLevels().get(), mipmaps);
         mc.options.mipmapLevels().set(mipmaps);
         mc.updateMaxMipLevel(mipmaps);
+        Config.ENTITY_MIPMAPS.set(true);
         mc.reloadResourcePacks();
     }
 

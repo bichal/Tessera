@@ -90,7 +90,7 @@ final class EntityCheck {
             out.add("  the shader for entities and " + filter + " does not compile or link");
             return false;
         }
-        int changed = 0, each = rectangles.size() / 2;
+        int changed = 0, glowing = 0, each = rectangles.size() / 2;
         double[] sum = new double[2];
         double worst = Pixels.Error.SAME;
         try {
@@ -105,15 +105,28 @@ final class EntityCheck {
                 sum[i % 2] += psnr;
                 changed += own && psnr < 35 ? 1 : 0;
                 worst = own ? worst : Math.min(worst, psnr);
+                glowing += invisibleWithColour(drawn, place) > 0 ? 1 : 0;
             }
         } finally {
             MemoryUtil.memFree(drawn);
         }
         // Of a cutout texture the drawn alpha is 0 or 255, that of the level in between: 20 dB is as close as some get.
-        boolean right = changed == 0 && sum[1] / each > 24;
-        out.add(String.format("  %s: at their own size %.1f dB from themselves, %d changed; at a quarter %.1f dB from their third level (worst %.1f)%s",
-                filter, sum[0] / each, changed, sum[1] / each, worst, right ? "" : " (NOT as they should be)"));
+        boolean right = changed == 0 && glowing == 0 && sum[1] / each > 24;
+        out.add(String.format("  %s: at their own size %.1f dB from themselves, %d changed; at a quarter %.1f dB from their third level (worst %.1f); %d with a colour where nothing is drawn%s",
+                filter, sum[0] / each, changed, sum[1] / each, worst, glowing, right ? "" : " (NOT as they should be)"));
         return right;
+    }
+
+    /** Texels without alpha that have a colour: the game would add it to what is behind, as it does for glowing eyes. */
+    private static int invisibleWithColour(ByteBuffer image, Rectangle place) {
+        int count = 0;
+        for (int y = place.y(); y < place.y() + place.height(); y++) {
+            for (int x = place.x(); x < place.x() + place.width(); x++) {
+                int abgr = image.getInt((y * SIDE + x) * 4);
+                count += abgr >>> 24 == 0 && abgr != 0 ? 1 : 0;
+            }
+        }
+        return count;
     }
 
     /** Off by a little once compressed. */
