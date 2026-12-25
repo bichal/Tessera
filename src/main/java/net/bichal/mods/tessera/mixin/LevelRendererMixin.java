@@ -18,6 +18,9 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectListIterator;
 import net.bichal.mods.tessera.world.SectionLayers;
+//? >=1.21 {
+import net.bichal.mods.tessera.world.TerrainRegions;
+//?}
 import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4f;
 //?} else {
@@ -45,9 +48,46 @@ public abstract class LevelRendererMixin {
     private static final String COMPILE = "compileChunks", DRAW = "renderChunkLayer";
     *///?}
 
-    /** The sections in view were found, and those that changed were uploaded. */
+    //? >=1.21 {
+    @Inject(method = "renderLevel", at = @At("HEAD"), require = 0)
+    private void tessera$frame(CallbackInfo ci) {
+        TerrainRegions.beforeFrame((LevelRenderer) (Object) this);
+    }
+
+    @Inject(method = "onResourceManagerReload", at = @At("RETURN"), require = 0)
+    private void tessera$shaders(CallbackInfo ci) {
+        TerrainRegions.reloaded();
+    }
+
+    @Inject(method = {"allChanged", "setLevel", "close"}, at = @At("HEAD"), require = 0)
+    private void tessera$close(CallbackInfo ci) {
+        TerrainRegions.close((LevelRenderer) (Object) this);
+    }
+
+    @Inject(method = "close", at = @At("RETURN"), require = 0)
+    private void tessera$context(CallbackInfo ci) {
+        SectionLayers.close();
+    }
+
+    @Inject(method = "allChanged", at = @At("RETURN"), require = 0)
+    private void tessera$view(CallbackInfo ci) {
+        TerrainRegions.newView((LevelRenderer) (Object) this);
+    }
+
+    // A new frustum can replace every entry without changing the list's size. Partial updates only append.
+    @Inject(method = "applyFrustum", at = @At("RETURN"), require = 0)
+    private void tessera$frustum(CallbackInfo ci) {
+        SectionLayers.frustum();
+    }
+    //?}
+
     @Inject(method = COMPILE, at = @At("RETURN"), require = 0)
     private void tessera$changed(CallbackInfo ci) {
+        //? >=1.21 {
+        if (TerrainRegions.active()) {
+            return;
+        }
+        //?}
         SectionLayers.changed();
     }
 
@@ -64,10 +104,18 @@ public abstract class LevelRendererMixin {
     //? >=1.20.2 {
     @WrapOperation(method = DRAW, require = 0, at = @At(value = "INVOKE",
             target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;listIterator(I)Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
-    private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from, Operation<ObjectListIterator<S>> original) {
+    //? >=1.21 {
+    private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from, Operation<ObjectListIterator<S>> original,
+                                                    RenderType type, double x, double y, double z) {
+        ObjectArrayList<S> drawn = SectionLayers.drawn(visible);
+        return TerrainRegions.iterator(visible, original.call(drawn, from == 0 ? 0 : drawn.size()), type, x, y, z);
+    }
+    //?} else {
+    /*private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from, Operation<ObjectListIterator<S>> original) {
         ObjectArrayList<S> drawn = SectionLayers.drawn(visible);
         return original.call(drawn, from == 0 ? 0 : drawn.size()); // from the last one back, for what is seen through
     }
+    *///?}
 
     @WrapOperation(method = DRAW, require = 0,
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexBuffer;bind()V"))

@@ -14,6 +14,7 @@ import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL20C;
+import org.lwjgl.opengl.GL30C;
 
 import java.util.List;
 //?}
@@ -56,6 +57,38 @@ public final class SectionLayers {
         source = null;
     }
 
+    //? >=1.21 {
+    private static final ObjectArrayList<Object> snapshot = new ObjectArrayList<>();
+
+    /** Only full frustum tests can change the order or replace entries. Other updates append. */
+    public static void frustum() {
+        if (source != null && !snapshot.equals(source)) {
+            changed();
+        }
+    }
+
+    public static void close() {
+        clear();
+        if (array != 0) {
+            GL30C.glDeleteVertexArrays(array);
+            GL15C.glDeleteBuffers(nothing);
+            array = nothing = 0;
+        }
+        possible = null;
+    }
+
+    public static void clear() {
+        snapshot.clear();
+        changed();
+        for (ObjectArrayList<Object> list : SECTIONS) {
+            if (list != null) {
+                list.clear();
+            }
+        }
+    }
+
+    //?}
+
     public static void begin(RenderType type) {
         WorldDrawing.begin();
         layer = type;
@@ -82,6 +115,9 @@ public final class SectionLayers {
         if (index < 0) {
             return visible;
         }
+        //? >=1.21 {
+        TerrainRegions.update();
+        //?}
         if (source != visible || sourceSize != visible.size()) {
             list(visible);
         }
@@ -95,14 +131,35 @@ public final class SectionLayers {
             }
             SECTIONS[i].clear();
         }
+        //? >=1.21 {
+        TerrainRegions view = TerrainRegions.current();
+        if (view != null) {
+            view.clearCommands();
+            snapshot.clear();
+            snapshot.addAll(visible);
+        }
+        //?}
         for (int i = 0; i < visible.size(); i++) {
             Object section = visible.get(i);
             //? >=1.20.2 {
             CompiledSection compiled = ((RenderSection) section).getCompiled();
             //?} else
             /*CompiledChunk compiled = ((SectionContent) section).tessera$compiled();*/
+            //? >=1.21 {
+            if (view != null) {
+                view.include((RenderSection) section);
+                if (compiled.hasNoRenderableLayers()) { // which 1.21.2 calls something else; there is no view there
+                    continue;
+                }
+            }
+            //?}
             for (int at = 0; at < SECTIONS.length; at++) {
                 if (!compiled.isEmpty(LAYERS.get(at))) {
+                    //? >=1.21 {
+                    if (view != null && view.add((RenderSection) section, LAYERS.get(at))) {
+                        continue;
+                    }
+                    //?}
                     SECTIONS[at].add(section);
                 }
             }

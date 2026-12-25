@@ -45,6 +45,8 @@ public final class Health {
     private static final List<String> TO_FAIL = Arrays.asList(System.getProperty("tessera.health.fail", "").split(","));
     /** -Dtessera.health.break=ANIMATIONS: these throw after a while, as something that stops working does; GLSL spoils the shaders. */
     private static final List<String> TO_BREAK = Arrays.asList(System.getProperty("tessera.health.break", "").split(","));
+    /** -Dtessera.health.trust=WORLD: these are not tried first, to measure them with a driver that draws nothing. */
+    private static final List<String> TO_TRUST = Arrays.asList(System.getProperty("tessera.health.trust", "").split(","));
     private static final AtomicInteger USES = new AtomicInteger();
     private static volatile boolean reload;
 
@@ -172,6 +174,10 @@ public final class Health {
 
     public static boolean breaks(String what) {
         return TO_BREAK.contains(what);
+    }
+
+    public static boolean trusts(Module module) {
+        return TO_TRUST.contains(module.name());
     }
 
     /** What has to be done whether a module is on or not, as forgetting what it had. */

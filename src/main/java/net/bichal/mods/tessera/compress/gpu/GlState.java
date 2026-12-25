@@ -92,7 +92,7 @@ public final class GlState implements AutoCloseable {
     }
 
     /** Forgets the errors of others, which would be taken for those of what comes next. */
-    static void clearErrors() {
+    public static void clearErrors() {
         for (int i = 0; i < 16 && GL11.glGetError() != GL11.GL_NO_ERROR; i++) {
             LOGGER.trace("an error from before");
         }

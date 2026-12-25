@@ -19,6 +19,8 @@
 		"ProjectionMixin",
 		"RenderSectionMixin",
 		"SceneViewMixin",
+		"SectionRebuildMixin",
+		"SectionUploadMixin",
 		"SpriteBlendMixin",
 		"SpriteContentsMipsMixin",
 		"SpriteContentsUploadMixin",

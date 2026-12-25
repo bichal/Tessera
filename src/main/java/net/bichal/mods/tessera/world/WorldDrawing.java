@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.world;
 
+import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
@@ -13,6 +14,7 @@ public final class WorldDrawing {
 
     /** Whether it is in use in what is being drawn now: a field, as it is read for every section. */
     private static boolean on;
+    private static Boolean available;
 
     private WorldDrawing() {
     }
@@ -28,6 +30,9 @@ public final class WorldDrawing {
 
     /** What the setting says, for what is made once. */
     public static boolean wanted() {
-        return Config.get(Config.FASTER_WORLD) && !Health.failed(Module.WORLD);
+        if (available == null) {
+            available = ModCompat.worldMod() == null;
+        }
+        return available && Config.get(Config.FASTER_WORLD) && !Health.failed(Module.WORLD);
     }
 }

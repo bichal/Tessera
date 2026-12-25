@@ -4,6 +4,13 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 //? <1.21.10 {
 import net.bichal.mods.tessera.world.SectionBuffer;
+//? >=1.21 {
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.bichal.mods.tessera.world.TerrainRegions;
+//?}
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -31,7 +38,41 @@ public abstract class VertexBufferMixin /*? if <1.21.10 {*/ implements SectionBu
     /*@Inject(method = {"upload", "close"}, at = @At("HEAD"))*/
     private void tessera$changed(CallbackInfo ci) {
         tessera$vertices = 0;
+        //? >=1.21 {
+        if (tessera$regional) {
+            TerrainRegions.discard((VertexBuffer) (Object) this);
+        }
+        //?}
     }
+
+    //? >=1.21 {
+    @Unique
+    private volatile boolean tessera$regional;
+
+    @Override
+    public boolean tessera$regional() {
+        return tessera$regional;
+    }
+
+    @Override
+    public void tessera$regional(boolean regional) {
+        tessera$regional = regional;
+    }
+
+    // A mod can inspect the format before binding the section. Leave the game's field alone so that
+    // upload sets up the attributes of the section's VAO the first time it is actually needed.
+    @ModifyReturnValue(method = "getFormat", at = @At("RETURN"))
+    private VertexFormat tessera$format(VertexFormat format) {
+        return tessera$regional ? DefaultVertexFormat.BLOCK : format;
+    }
+
+    @Inject(method = "bind", at = @At("RETURN"))
+    private void tessera$bound(CallbackInfo ci) {
+        if (tessera$regional) {
+            TerrainRegions.bound((VertexBuffer) (Object) this);
+        }
+    }
+    //?}
 
     @Override
     public boolean tessera$known() {

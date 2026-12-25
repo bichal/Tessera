@@ -58,12 +58,12 @@ public final class ModCompat {
 
     /** Name of the installed mod that draws the world itself, or null. */
     public static String worldMod() {
-        for (String id : new String[]{"sodium", "embeddium", "rubidium"}) {
+        for (String id : new String[]{"sodium", "embeddium", "rubidium", "iris", "oculus", "nvidium", "vulkanmod", "optifine"}) {
             if (isLoaded(id)) {
                 return nameOf(id);
             }
         }
-        return null;
+        return TesseraCompat.hasClass("net.optifine.Config") || TesseraCompat.hasClass("optifine.OptiFineTransformationService") ? "OptiFine" : null;
     }
 
     /** What an installed mod calls itself in the mod list, or its id. */
