@@ -199,8 +199,11 @@ public final class Tessera {
             return;
         }
 
-        Config.Loaded current = Config.Loaded.capture();
         Config.Loaded previous = this.lastAppliedSettings;
+        if (previous == null) {
+            return; // the loader has just written the file, and tells of it before of having loaded it
+        }
+        Config.Loaded current = Config.Loaded.capture();
         this.lastAppliedSettings = current;
 
         applySettingsChange(previous, current);
