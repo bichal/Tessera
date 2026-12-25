@@ -189,7 +189,7 @@
   "tessera.configuration.section.tessera.client.toml": "Configuración de Cliente de Tessera",
   "tessera.configuration.section.tessera.client.toml.title": "Configuración de Cliente de Tessera",
   "tessera.configuration.showExtendedDebugBreakdown": "Mostrar Desglose Avanzado de Atlas",
-  "tessera.configuration.showExtendedDebugBreakdown.tooltip": "Muestra el desglose detallado per-atlas y per-bucket en la pantalla de depuración F3.",
+  "tessera.configuration.showExtendedDebugBreakdown.tooltip": "Muestra el desglose detallado per-atlas en la pantalla de depuración F3.",
   "tessera.configuration.smoothAnimations": "Animaciones Suaves (Experimental)",
   "tessera.configuration.smoothAnimations.tooltip": "EXPERIMENTAL: con Animaciones en el Shader, mezcla los frames de todas las animaciones, no solo de las que lo piden: el agua y la lava fluyen en vez de ir a saltos. Cuesta una muestra más por píxel animado y nada de memoria.",
   "tessera.configuration.streamingPoolMb": "Memoria para Streaming",

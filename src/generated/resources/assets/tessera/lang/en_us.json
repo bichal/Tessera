@@ -189,7 +189,7 @@
   "tessera.configuration.section.tessera.client.toml": "Tessera Client Config",
   "tessera.configuration.section.tessera.client.toml.title": "Tessera Client Configuration",
   "tessera.configuration.showExtendedDebugBreakdown": "Show Extended Atlas Breakdown",
-  "tessera.configuration.showExtendedDebugBreakdown.tooltip": "Displays the expanded breakdown by atlas and by bucket on the F3 Debug Screen.",
+  "tessera.configuration.showExtendedDebugBreakdown.tooltip": "Displays the expanded breakdown by atlas on the F3 Debug Screen.",
   "tessera.configuration.smoothAnimations": "Smooth Animations (Experimental)",
   "tessera.configuration.smoothAnimations.tooltip": "EXPERIMENTAL: with Shader Animations, blends the frames of every animation into each other, not only of those that ask for it: water and lava flow instead of ticking. It costs one more sample per animated pixel, and no memory.",
   "tessera.configuration.streamingPoolMb": "Streaming Pool",

@@ -167,7 +167,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
 
         // Opciones de Depuración
         addConfigOption("showExtendedDebugBreakdown", "Mostrar Desglose Avanzado de Atlas",
-                "Muestra el desglose detallado per-atlas y per-bucket en la pantalla de depuración F3.");
+                "Muestra el desglose detallado per-atlas en la pantalla de depuración F3.");
 
         // Teclas y mensajes Debug
         // Botones de la pantalla de ajustes 

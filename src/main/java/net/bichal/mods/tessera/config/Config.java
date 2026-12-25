@@ -243,7 +243,7 @@ public final class Config {
 
     // ---- debug ----
     public static final Setting<Boolean> SHOW_EXTENDED_DEBUG_BREAKDOWN = FILE.bool("debug.showExtendedDebugBreakdown", false, """
-            Displays the expanded breakdown by atlas and by bucket on the F3 Debug Screen.
+            Displays the expanded breakdown by atlas on the F3 Debug Screen.
             """).withoutReload();
     public static final Setting<TextureView> TEXTURE_VIEW = FILE.choice("debug.textureView", TextureView.OFF, """
             EXPERIMENTAL. Shows what the shaders do with the block atlas, as the view modes of game engines:

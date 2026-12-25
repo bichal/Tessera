@@ -42,7 +42,6 @@ public final class DebugOverlay {
 
     private static final long HARDWARE_VRAM_REFRESH_INTERVAL_MS = 1000L;
     private static final Map<String, AtlasStats> perAtlasStats = new ConcurrentHashMap<>();
-    private static final Map<String, AtlasStats> perBucketStats = new ConcurrentHashMap<>();
     public static boolean isCompressedAtlasActive = false;
     public static long bytesSavedByBC7 = 0;
     public static long totalCompressedAtlasBytes = 0;
@@ -52,14 +51,13 @@ public final class DebugOverlay {
     /** Bumped whenever the stats change, so F3 shows a new value at once. */
     private static volatile int statsVersion;
     private static List<String> cachedSummary;
-    private static List<String> cachedBreakdown = List.of();
+    private static List<String> cachedBreakdown;
     private static int cachedVersion;
     private static long cachedAtMs;
 
     private DebugOverlay() {
     }
 
-    @SuppressWarnings("unused")
     public static synchronized void recordCompression(String atlasLocation, long savedBytes, long compressedBytes) {
         // Replace, not accumulate: an atlas holds exactly one compressed chain at a
         // time, so a reload or quality change must not add it twice. Totals move
@@ -75,21 +73,6 @@ public final class DebugOverlay {
         statsVersion++;
     }
 
-    /**
-     * Same accumulation as {@link #recordCompression}, scoped to a single
-     * bucket within an atlas. Called once per non-empty bucket (up to 3x
-     * per atlas) in addition to the atlas-wide call, so the two maps stay
-     * consistent: summing a given atlas's entries in {@link #perBucketStats}
-     * always equals its single entry in {@link #perAtlasStats}.
-     */
-    @SuppressWarnings("unused")
-    public static void recordBucketCompression(String atlasLocation, String bucketName, long savedBytes, long compressedBytes) {
-        String key = atlasLocation + "/" + bucketName;
-        // Replace for the same reason as recordCompression.
-        perBucketStats.put(key, new AtlasStats(savedBytes, compressedBytes));
-        statsVersion++;
-    }
-
     /** Called when vanilla re-uploads an atlas as RGBA (reload), until it is compressed again. */
     public static synchronized void resetAtlas(String atlasLocation) {
         AtlasStats removed = perAtlasStats.remove(atlasLocation);
@@ -98,12 +81,10 @@ public final class DebugOverlay {
             totalCompressedAtlasBytes -= removed.compressedBytes();
         }
         isCompressedAtlasActive = !perAtlasStats.isEmpty();
-        String prefix = atlasLocation + "/";
-        perBucketStats.keySet().removeIf(key -> key.startsWith(prefix));
         statsVersion++;
     }
 
-    /** Compression status, atlas VRAM (static atlases compressed, animated ones RGBA), budget and GPU memory. */
+    /** Compression status, atlas VRAM, budget and GPU memory. */
     public static List<String> summaryLines() {
         return Health.guard(Module.DEBUG, () -> {
             refreshLines();
@@ -122,9 +103,7 @@ public final class DebugOverlay {
             return;
         }
         cachedSummary = List.copyOf(buildSummaryLines());
-        List<String> breakdown = new ArrayList<>();
-        appendPerAtlasBreakdown(breakdown);
-        cachedBreakdown = List.copyOf(breakdown);
+        cachedBreakdown = null;
         cachedVersion = version;
         cachedAtMs = now;
     }
@@ -137,7 +116,7 @@ public final class DebugOverlay {
 
         // Whether anything was compressed is what counts, not the platform: macOS takes BC1 for
         // opaque atlases, ARM GPUs take ASTC.
-        if (!isCompressedAtlasActive || bytesSavedByBC7 <= 0) {
+        if (!isCompressedAtlasActive) {
             lines.add("Compression: §cDISABLED§r");
         } else {
             lines.add("Compression: §aENABLED§r");
@@ -145,11 +124,11 @@ public final class DebugOverlay {
             double savedMB = bytesSavedByBC7 / (1024.0 * 1024.0);
             double compressedMB = totalCompressedAtlasBytes / (1024.0 * 1024.0);
             double originalMB = compressedMB + savedMB;
-            double percentageSaved = originalMB > 0 ? (savedMB / originalMB) * 100.0 : 0;
+            double change = originalMB > 0 ? -savedMB / originalMB * 100.0 : 0;
 
-            lines.add(String.format("Atlas VRAM: §b%.2f MB§r / §7%.2f MB§r (§a-%.1f%%§r)",
-                    compressedMB, originalMB, percentageSaved));
-            lines.add(String.format("Saved: §a%.2f MB§r", savedMB));
+            lines.add(String.format("Atlas VRAM: §b%.2f MB§r / §7%.2f MB§r (%s%+.1f%%§r)",
+                    compressedMB, originalMB, change > 0 ? "§c" : "§a", change));
+            lines.add(String.format(savedMB < 0 ? "Extra: §c%.2f MB§r" : "Saved: §a%.2f MB§r", Math.abs(savedMB)));
         }
         String filtering = TextureFiltering.description();
         String mipmaps = SpriteMips.enabled()
@@ -189,10 +168,15 @@ public final class DebugOverlay {
         return lines;
     }
 
-    /** Savings per atlas, and per bucket within an atlas. */
+    /** Sort and format the individual atlases only if the player asks for them. */
     public static List<String> breakdownLines() {
         return Health.guard(Module.DEBUG, () -> {
             refreshLines();
+            if (cachedBreakdown == null) {
+                List<String> breakdown = new ArrayList<>();
+                appendPerAtlasBreakdown(breakdown);
+                cachedBreakdown = List.copyOf(breakdown);
+            }
             return cachedBreakdown;
         }, List.of());
     }
@@ -224,7 +208,7 @@ public final class DebugOverlay {
         List<String> tesseraLines = new ArrayList<>();
         tesseraLines.add("");
         tesseraLines.addAll(summaryLines());
-        if (isCompressedAtlasActive && bytesSavedByBC7 > 0 && Config.get(Config.SHOW_EXTENDED_DEBUG_BREAKDOWN)) {
+        if (isCompressedAtlasActive && Config.get(Config.SHOW_EXTENDED_DEBUG_BREAKDOWN)) {
             tesseraLines.addAll(breakdownLines());
         }
         int insertIndex = getIndex(rightList);
@@ -259,32 +243,7 @@ public final class DebugOverlay {
                 .forEach(entry -> {
                     double atlasSavedMB = entry.getValue().bytesSaved() / (1024.0 * 1024.0);
                     rightList.add(String.format("§7%s: §a%.2f MB§r", entry.getKey(), atlasSavedMB));
-                    appendBucketBreakdownFor(rightList, entry.getKey());
                 });
-    }
-
-    /**
-     * Appends a line for each bucket (OPAQUE_BC1, ALPHA_BC7, DYNAMIC_RGBA8) under that of its atlas, if it has more than
-     * one: a single one would say the same again.
-     */
-    private static void appendBucketBreakdownFor(List<String> rightList, String atlasLocation) {
-        String prefix = atlasLocation + "/";
-        List<Map.Entry<String, AtlasStats>> bucketEntries = perBucketStats.entrySet().stream()
-                .filter(entry -> entry.getKey().startsWith(prefix))
-                .sorted((a, b) -> Long.compare(b.getValue().bytesSaved(), a.getValue().bytesSaved()))
-                .toList();
-
-        if (bucketEntries.size() <= 1) {
-            return;
-        }
-
-        for (Map.Entry<String, AtlasStats> bucketEntry : bucketEntries) {
-            String bucketName = bucketEntry.getKey().substring(prefix.length());
-            double bucketSavedMB = bucketEntry.getValue().bytesSaved() / (1024.0 * 1024.0);
-            double bucketResidentMB = bucketEntry.getValue().compressedBytes() / (1024.0 * 1024.0);
-            rightList.add(String.format("   §8%s: §a%.2f MB§r saved, §7%.2f MB§r resident",
-                    bucketName, bucketSavedMB, bucketResidentMB));
-        }
     }
 
     private static String getHardwareVramUsage() {

@@ -67,7 +67,6 @@ public final class AtlasUpload {
         VramBudgetEngine.recordResident(name, footprint == null ? 0 : footprint.resident());
         if (footprint != null) {
             DebugOverlay.recordCompression(name, footprint.saved(), footprint.resident());
-            DebugOverlay.recordBucketCompression(name, compressed.target().name(), footprint.saved(), footprint.resident());
             LOGGER.info("Atlas {} compressed to {}: {} MB of VRAM instead of {}.", name, compressed.target(),
                     String.format("%.1f", footprint.resident() / 1048576.0), String.format("%.1f", footprint.uncompressed() / 1048576.0));
         }

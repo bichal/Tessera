@@ -167,7 +167,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
 
         // Debug Options
         addConfigOption("showExtendedDebugBreakdown", "Show Extended Atlas Breakdown",
-                "Displays the expanded breakdown by atlas and by bucket on the F3 Debug Screen.");
+                "Displays the expanded breakdown by atlas on the F3 Debug Screen.");
 
         // Settings screen buttons (Fabric)
         add("tessera.configuration.undo", "Undo changes");
