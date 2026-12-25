@@ -50,16 +50,18 @@ public final class AtlasChains {
     }
 
     /** What the names of all chains encoded the same way have in them; the GUI's blocks are not for other atlases. */
-    static String encodedLike(String atlasLocation, Encoding encoding) {
-        return AtlasCache.CHAIN_KEY + (AtlasPolicy.isGuiAtlas(atlasLocation) ? "gui-q" : "q") + encoding.quality() + encoding.encoder() + CACHE_VERSION;
+    static String encodedLike(String atlasLocation, Encoding encoding, Target target) {
+        // ASTC changed its native preset scale. Keep the native BC chains and their sprite indexes.
+        String version = target.isAstc() ? "v7" : CACHE_VERSION;
+        return AtlasCache.CHAIN_KEY + (AtlasPolicy.isGuiAtlas(atlasLocation) ? "gui-q" : "q") + encoding.quality() + encoding.encoder() + version;
     }
 
     /**
      * @param refused the chain of the fallback format for an atlas whose chosen format refused it
      *                (kept apart, so it is never served for an atlas that format would take)
      */
-    private static String key(String atlasLocation, Fingerprint fingerprint, Encoding encoding, boolean refused) {
-        return fingerprint.digest() + encodedLike(atlasLocation, encoding) + (refused ? "-r" : "");
+    private static String key(String atlasLocation, Fingerprint fingerprint, Encoding encoding, Target target, boolean refused) {
+        return fingerprint.digest() + encodedLike(atlasLocation, encoding, target) + (refused ? "-r" : "");
     }
 
     /**
@@ -76,7 +78,7 @@ public final class AtlasChains {
     public static CompressedAtlas load(String atlasLocation, Target target, Fingerprint fingerprint, int requestedMaxLevel, boolean refused,
                                        Encoding encoding) {
         try {
-            List<AtlasCache.ChainLevel> stored = cache().readChain(key(atlasLocation, fingerprint, encoding, refused), target.cacheFormat(),
+            List<AtlasCache.ChainLevel> stored = cache().readChain(key(atlasLocation, fingerprint, encoding, target, refused), target.cacheFormat(),
                     encoding.quality()).orElse(null);
             if (stored == null || stored.size() != requestedMaxLevel + 1 || !areMipLevels(stored, fingerprint.width(), fingerprint.height(), target)) {
                 return null;
@@ -125,7 +127,7 @@ public final class AtlasChains {
             levels.add(new AtlasCache.ChainLevel(level.width(), level.height(), level.compressedBlocks().duplicate()));
         }
         try {
-            cache().writeChain(key(compressed.atlasLocation(), fingerprint, encoding, refused), compressed.target().cacheFormat(),
+            cache().writeChain(key(compressed.atlasLocation(), fingerprint, encoding, compressed.target(), refused), compressed.target().cacheFormat(),
                     encoding.quality(), levels, reuse == null ? null : reuse.list());
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("Failed writing chain entry for atlas {}", compressed.atlasLocation(), e);

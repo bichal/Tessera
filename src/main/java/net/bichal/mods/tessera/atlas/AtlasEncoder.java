@@ -66,7 +66,7 @@ public final class AtlasEncoder {
         // The GUI's encoder does more than encode, and the GPU's looks beyond a block.
         ReusedBlocks known = reuse != null && !AtlasPolicy.isGuiAtlas(atlasLocation) && encoding.encoder().equals(Encoding.NATIVE) ? reuse : null;
         if (known != null) {
-            known.find(AtlasChains.cache(), target, AtlasChains.encodedLike(atlasLocation, encoding), mipLevels);
+            known.find(AtlasChains.cache(), target, AtlasChains.encodedLike(atlasLocation, encoding, target), mipLevels);
         }
 
         List<CompressedLevel> levels = new ArrayList<>(mipLevels.size());
@@ -75,9 +75,9 @@ public final class AtlasEncoder {
             MipChainBuilder.MipLevel mipLevel = mipLevels.get(at);
             int level = at;
             ByteBuffer blocks = known == null ? null
-                    : known.level(level, mipLevel, rest -> blocks(atlasLocation, rest, target, quality, level, false, encoding, keep));
+                    : known.level(level, mipLevel, rest -> blocks(atlasLocation, rest, target, quality, false, encoding, keep));
             if (blocks == null) {
-                blocks = blocks(atlasLocation, mipLevel, target, quality, level, allowGpu, encoding, keep);
+                blocks = blocks(atlasLocation, mipLevel, target, quality, allowGpu, encoding, keep);
             }
             if (blocks == null) {
                 break;
@@ -91,7 +91,7 @@ public final class AtlasEncoder {
     }
 
     /** @param keep set to false when they are not what {@code encoding} says */
-    private static ByteBuffer blocks(String atlasLocation, MipChainBuilder.MipLevel image, Target target, int quality, int level, boolean allowGpu,
+    private static ByteBuffer blocks(String atlasLocation, MipChainBuilder.MipLevel image, Target target, int quality, boolean allowGpu,
                                      Encoding encoding, boolean[] keep) {
         CompressionPipeline.Encoded encoded = CompressionPipeline.encode(atlasLocation, image.rgba8(), image.width(), image.height(), target,
                 quality, allowGpu);

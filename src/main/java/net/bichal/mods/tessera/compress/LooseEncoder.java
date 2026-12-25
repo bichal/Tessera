@@ -40,7 +40,7 @@ final class LooseEncoder {
         int levels = texture.levels();
         int quality = Config.get(Config.COMPRESSION_QUALITY);
         String key = AtlasKernel.digest(List.of(pixels)) + "-" + texture.width() + "x" + texture.height() + (levels > 1 ? "x" + levels : "") + "-loose" + AtlasCache.CHAIN_KEY
-                + "q" + quality + CACHE_VERSION;
+                + "q" + quality + (target.isAstc() ? "v3" : CACHE_VERSION);
         AtlasCache cache = AtlasChains.cache();
         List<ByteBuffer> blocks = read(cache, key, texture, quality);
         if (blocks != null) {

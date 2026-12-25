@@ -100,9 +100,18 @@ class CompressedAtlasTest {
     }
 
     @Test
+    void firstBetaBlocksOnlyServeUnchangedEncoders() {
+        Encoding cpu = new Encoding(4, Encoding.NATIVE);
+        assertEquals("-chain-q4nv6", AtlasChains.encodedLike("blocks", cpu, Target.BC7));
+        assertNotEquals("-chain-q4nv6", AtlasChains.encodedLike("blocks", cpu, Target.ASTC_4X4));
+        assertNotEquals("-chain-q4sv6", AtlasChains.encodedLike("blocks", new Encoding(4, Encoding.SOFTWARE), Target.BC7));
+    }
+
+    @Test
     void theBlocksOfTheGuiAreNotForOtherAtlases() {
         Encoding encoding = new Encoding(3, Encoding.NATIVE);
-        String gui = AtlasChains.encodedLike("minecraft:textures/atlas/gui.png", encoding), blocks = AtlasChains.encodedLike("minecraft:textures/atlas/blocks.png", encoding);
+        String gui = AtlasChains.encodedLike("minecraft:textures/atlas/gui.png", encoding, Target.BC7);
+        String blocks = AtlasChains.encodedLike("minecraft:textures/atlas/blocks.png", encoding, Target.BC7);
         assertNotEquals(gui, blocks);
         assertFalse(gui.contains(blocks) || blocks.contains(gui), "entries are found by what their name contains");
     }

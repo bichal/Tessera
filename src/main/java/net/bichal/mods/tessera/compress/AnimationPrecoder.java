@@ -187,7 +187,7 @@ final class AnimationPrecoder {
         }
         description.flip();
         return AtlasKernel.digest(parts) + "-frames" + AtlasCache.CHAIN_KEY + "q" + quality
-                + (AtlasKernel.available() ? "n" : "s");
+                + (AtlasKernel.available() ? "n" : "s2");
     }
 
     private static void putAll(ByteBuffer out, int[] values) {
