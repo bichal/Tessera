@@ -56,13 +56,17 @@ public final class TerrainRegions {
         @Override public boolean hasIndices(int count) { return indices.hasStorage(count); }
         @Override public void bindIndices(int count) { indices.bind(count); }
     };
-    private final int staging = GL15C.glGenBuffers();
+    private final int staging;
     private int draws, frames;
 
     private record Slice(RegionUpload build, VertexRegion region, int first, int vertices) {
     }
 
     private TerrainRegions() {
+        staging = GL15C.glGenBuffers();
+        if (staging == 0) {
+            throw new IllegalStateException("No terrain staging buffer available");
+        }
     }
 
     static TerrainRegions current() {
@@ -127,12 +131,13 @@ public final class TerrainRegions {
         try {
             for (VertexRegion region : regions.values()) {
                 if (region.trim(now, IDLE)) {
-                    BufferUploader.invalidate();
                     return;
                 }
             }
         } catch (RuntimeException | LinkageError failure) {
             failed(failure);
+        } finally {
+            BufferUploader.invalidate();
         }
     }
 
@@ -140,13 +145,13 @@ public final class TerrainRegions {
         if (!main(renderer)) {
             return;
         }
-        wanted = Minecraft.getInstance().level != null && allowed();
+        // Without a shader to go back to after the test (its pack was just closed), the next frame asks for a new view.
+        wanted = Minecraft.getInstance().level != null && allowed() && (tried || GlState.canDraw());
         if (wanted) {
             try {
                 if (!tried) {
-                    tried = true;
                     String wrong = !GL.getCapabilities().OpenGL32 ? "the graphics driver has no OpenGL 3.2" : Health.trusts(Module.WORLD) ? null : RegionCheck.run();
-                    BufferUploader.invalidate();
+                    tried = true;
                     LOGGER.info(wrong == null ? "Drawing opaque terrain in regions of 8x8x8 sections" : "Drawing terrain section by section: {}", wrong);
                     possible = wrong == null;
                 }
@@ -202,8 +207,11 @@ public final class TerrainRegions {
                 region = new VertexRegion(build.x, build.y, build.z, quads);
                 regions.put(key, region);
             }
+            BufferUploader.invalidate(); // resize can unbind even when it fails
             int first = region.upload(staging, mesh.bytes());
-            BufferUploader.invalidate(); // no vertex array is bound, whatever it remembers
+            if (first < 0) {
+                return false;
+            }
             Slice old = meshes.put(buffer, new Slice(build, region, first, mesh.vertices()));
             ((SectionBuffer) buffer).tessera$regional(true);
             release(old);

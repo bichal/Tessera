@@ -31,19 +31,37 @@ public final class GpuProgram {
 
     /** @param output the fragment shader's output variable */
     public GpuProgram(String name, String vertex, String fragment, String output) {
+        this(name, vertex, fragment, output, null);
+    }
+
+    public GpuProgram(String name, String vertex, String fragment, String output, String attribute) {
         this.name = name;
         var caps = GL.getCapabilities();
         inBackground = caps.GL_KHR_parallel_shader_compile || caps.GL_ARB_parallel_shader_compile;
-        id = GL20.glCreateProgram();
-        String[] sources = {vertex, fragment};
-        for (int i = 0; i < sources.length; i++) {
-            shaders[i] = GL20.glCreateShader(i == 0 ? GL20.GL_VERTEX_SHADER : GL20.GL_FRAGMENT_SHADER);
-            GL20.glShaderSource(shaders[i], sources[i]);
-            GL20.glCompileShader(shaders[i]);
-            GL20.glAttachShader(id, shaders[i]);
+        try {
+            id = GL20.glCreateProgram();
+            if (id == 0) {
+                throw new IllegalStateException("Could not create " + name);
+            }
+            String[] sources = {vertex, fragment};
+            for (int i = 0; i < sources.length; i++) {
+                shaders[i] = GL20.glCreateShader(i == 0 ? GL20.GL_VERTEX_SHADER : GL20.GL_FRAGMENT_SHADER);
+                if (shaders[i] == 0) {
+                    throw new IllegalStateException("Could not create shader for " + name);
+                }
+                GL20.glShaderSource(shaders[i], sources[i]);
+                GL20.glCompileShader(shaders[i]);
+                GL20.glAttachShader(id, shaders[i]);
+            }
+            if (attribute != null) {
+                GL20.glBindAttribLocation(id, 0, attribute);
+            }
+            GL30.glBindFragDataLocation(id, 0, output);
+            GL20.glLinkProgram(id);
+        } catch (RuntimeException | Error failure) {
+            delete();
+            throw failure;
         }
-        GL30.glBindFragDataLocation(id, 0, output);
-        GL20.glLinkProgram(id);
     }
 
     /** Whether it can be used now. Throws when the driver does not take it. */
@@ -57,6 +75,11 @@ public final class GpuProgram {
         if (inBackground && GL20.glGetProgrami(id, COMPLETION_STATUS) == GL11.GL_FALSE) {
             return false;
         }
+        finishLink();
+        return true;
+    }
+
+    private void finishLink() {
         if (GL20.glGetProgrami(id, GL20.GL_LINK_STATUS) == GL11.GL_FALSE) {
             StringBuilder log = new StringBuilder(GL20.glGetProgramInfoLog(id));
             for (int shader : shaders) {
@@ -71,16 +94,12 @@ public final class GpuProgram {
             shaders[i] = 0; // which delete() may be told to delete again
         }
         linked = true;
-        return true;
     }
 
     /** Makes it the current one, waiting for it if needed. */
     public void use() {
         if (!linked) {
-            GL20.glGetProgrami(id, GL20.GL_LINK_STATUS); // waits
-            while (!ready()) {
-                Thread.onSpinWait();
-            }
+            finishLink(); // LINK_STATUS itself waits, even with parallel compilation
         }
         GL20.glUseProgram(id);
     }
@@ -105,8 +124,10 @@ public final class GpuProgram {
         if (id != 0) {
             GL20.glDeleteProgram(id);
             for (int i = 0; i < shaders.length; i++) {
-                GL20.glDeleteShader(shaders[i]);
-                shaders[i] = 0;
+                if (shaders[i] != 0) {
+                    GL20.glDeleteShader(shaders[i]);
+                    shaders[i] = 0;
+                }
             }
             id = 0;
         }

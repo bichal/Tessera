@@ -20,7 +20,15 @@ final class VertexRegion implements AutoCloseable {
 
     // Every section starts at the beginning of the same index buffer. Only its base vertex differs.
     private static final class Indices {
-        static final PointerBuffer ZEROS = BufferUtils.createPointerBuffer(8 * 8 * 8);
+        static PointerBuffer zeros = BufferUtils.createPointerBuffer(8 * 8 * 8);
+    }
+
+    /** A second pass can supply the same section more than once, even in a full region. */
+    static PointerBuffer offsets(int count) {
+        if (count > Indices.zeros.capacity()) {
+            Indices.zeros = BufferUtils.createPointerBuffer(count);
+        }
+        return Indices.zeros;
     }
 
     /** What the vertices are, and the indices that make quads of them, which other things grow and share. */
@@ -58,11 +66,20 @@ final class VertexRegion implements AutoCloseable {
         }
     }
 
+    /** Keep byte offsets representable even on a driver with signed 32 bit buffer sizes. */
+    static int growth(int capacity, int end, int stride) {
+        int limit = Integer.MAX_VALUE / stride;
+        if (end > limit) {
+            return 0;
+        }
+        return Math.min(limit, Math.max(end, Math.max(LEAST, capacity + capacity / 2)));
+    }
+
     /**
      * Only the staging store is orphaned: copies into the region follow earlier draws in the same stream of commands. Leaves no
      * vertex array bound.
      *
-     * @return the first vertex of the mesh
+     * @return the first vertex of the mesh, or -1 if the section needs a buffer of its own
      */
     int upload(int staging, ByteBuffer data) {
         int stride = quads.stride(), count = data.remaining() / stride, indices = count / 4 * 6;
@@ -70,28 +87,43 @@ final class VertexRegion implements AutoCloseable {
         changed = System.nanoTime();
         try {
             if (ranges.end() > capacity) {
-                resize(Math.max(ranges.end(), Math.max(LEAST, capacity + capacity / 2)), indices);
+                int size = growth(capacity, ranges.end(), stride);
+                if (size == 0) {
+                    ranges.release(first, count);
+                    return -1;
+                }
+                resize(size, indices);
             } else if (!quads.hasIndices(indices)) {
+                GlState.clearErrors();
                 GL32C.glBindVertexArray(array);
-                quads.bindIndices(indices);
-                GL32C.glBindVertexArray(0);
+                try {
+                    quads.bindIndices(indices);
+                    check();
+                } finally {
+                    GL32C.glBindVertexArray(0);
+                }
             }
             GL32C.glBindBuffer(GL32C.GL_COPY_READ_BUFFER, staging);
             GL32C.glBufferData(GL32C.GL_COPY_READ_BUFFER, data, GL32C.GL_STREAM_DRAW);
             GL32C.glBindBuffer(GL32C.GL_COPY_WRITE_BUFFER, vertices);
             GL32C.glCopyBufferSubData(GL32C.GL_COPY_READ_BUFFER, GL32C.GL_COPY_WRITE_BUFFER, 0L, (long) first * stride, data.remaining());
             return first;
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | Error e) {
             ranges.release(first, count);
             throw e;
         }
     }
 
-    /** Moves the store to one of another size. The only thing here that can run out of memory, so it is checked. */
+    /** Moves the store to one of another size. Keep the old store until its replacement is complete. */
     private void resize(int size, int indices) {
-        int stride = quads.stride(), buffer = GL32C.glGenBuffers(), vao = GL32C.glGenVertexArrays();
+        int stride = quads.stride(), buffer = 0, vao = 0;
         try {
-            GlState.clearErrors();
+            GlState.clearErrors(); // those of other mods are not ours
+            buffer = GL32C.glGenBuffers();
+            vao = GL32C.glGenVertexArrays();
+            if (buffer == 0 || vao == 0) {
+                throw new IllegalStateException("No terrain buffer or vertex array available");
+            }
             GL32C.glBindBuffer(GL32C.GL_COPY_WRITE_BUFFER, buffer);
             GL32C.glBufferData(GL32C.GL_COPY_WRITE_BUFFER, (long) size * stride, GL32C.GL_STATIC_DRAW);
             check();
@@ -101,10 +133,11 @@ final class VertexRegion implements AutoCloseable {
             }
             GL32C.glBindVertexArray(vao);
             GL32C.glBindBuffer(GL32C.GL_ARRAY_BUFFER, buffer);
+            check();
             quads.attributes();
             quads.bindIndices(indices);
             check();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | Error e) {
             GL32C.glDeleteVertexArrays(vao);
             GL32C.glDeleteBuffers(buffer);
             throw e;
@@ -124,8 +157,18 @@ final class VertexRegion implements AutoCloseable {
         if (now - changed < idle || capacity - needed <= capacity / 8) {
             return false;
         }
-        resize(needed, 6);
-        return true;
+        int read = GL32C.glGetInteger(GL32C.GL_COPY_READ_BUFFER);
+        int write = GL32C.glGetInteger(GL32C.GL_COPY_WRITE_BUFFER);
+        int previous = GL32C.glGetInteger(GL32C.GL_ARRAY_BUFFER_BINDING);
+        int old = vertices;
+        try {
+            resize(needed, 6);
+            return true;
+        } finally {
+            GL32C.glBindBuffer(GL32C.GL_COPY_READ_BUFFER, read == old ? vertices : read);
+            GL32C.glBindBuffer(GL32C.GL_COPY_WRITE_BUFFER, write == old ? vertices : write);
+            GL32C.glBindBuffer(GL32C.GL_ARRAY_BUFFER, previous == old ? vertices : previous);
+        }
     }
 
     int capacity() {
@@ -134,13 +177,20 @@ final class VertexRegion implements AutoCloseable {
 
     void draw(RegionCommands.Group<VertexRegion> group, int indexType) {
         GL32C.glBindVertexArray(array);
-        GL32C.glMultiDrawElementsBaseVertex(GL32C.GL_TRIANGLES, group.counts, indexType, Indices.ZEROS, group.bases);
+        GL32C.glMultiDrawElementsBaseVertex(GL32C.GL_TRIANGLES, group.counts, indexType, offsets(group.counts.remaining()), group.bases);
     }
 
     /** Only when somebody wants to use one section's own buffer again. */
     void read(int first, ByteBuffer data) {
-        GL32C.glBindBuffer(GL32C.GL_COPY_READ_BUFFER, vertices);
-        GL32C.glGetBufferSubData(GL32C.GL_COPY_READ_BUFFER, (long) first * quads.stride(), data);
+        int previous = GL32C.glGetInteger(GL32C.GL_COPY_READ_BUFFER);
+        try {
+            GlState.clearErrors();
+            GL32C.glBindBuffer(GL32C.GL_COPY_READ_BUFFER, vertices);
+            GL32C.glGetBufferSubData(GL32C.GL_COPY_READ_BUFFER, (long) first * quads.stride(), data);
+            check();
+        } finally {
+            GL32C.glBindBuffer(GL32C.GL_COPY_READ_BUFFER, previous);
+        }
     }
 
     boolean release(int first, int count) {

@@ -24,7 +24,7 @@ public final class GlState implements AutoCloseable {
 
     /** Texture units the pipeline uses, from the first. */
     static final int UNITS = 2;
-    private static final int[] SWITCHES = {GL11.GL_BLEND, GL11.GL_DEPTH_TEST, GL11.GL_CULL_FACE, GL11.GL_SCISSOR_TEST,
+    private static final int[] SWITCHES = {GL11.GL_DEPTH_TEST, GL11.GL_CULL_FACE, GL11.GL_SCISSOR_TEST,
             GL11.GL_STENCIL_TEST, GL11.GL_COLOR_LOGIC_OP, GL30.GL_RASTERIZER_DISCARD, GL30.GL_FRAMEBUFFER_SRGB,
             GL13.GL_SAMPLE_ALPHA_TO_COVERAGE, GL13.GL_SAMPLE_COVERAGE, GL32.GL_SAMPLE_MASK};
     private static final int[] PIXELS = {GL11.GL_PACK_ALIGNMENT, GL11.GL_PACK_ROW_LENGTH, GL11.GL_PACK_SKIP_ROWS,
@@ -46,7 +46,14 @@ public final class GlState implements AutoCloseable {
     private final int[] textures = new int[UNITS], samplers = new int[UNITS];
     private final boolean hasSamplers = GL.getCapabilities().OpenGL33 || GL.getCapabilities().GL_ARB_sampler_objects;
 
+    private final boolean blend = GL30.glIsEnabledi(GL11.GL_BLEND, 0);
+
     public GlState() {
+        this(true);
+    }
+
+    /** A draw with its own attributes supplies its own vertex array. */
+    public GlState(boolean needEmptyArray) {
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
         GL11.glGetIntegerv(GL11.GL_COLOR_WRITEMASK, colorMask);
         GL11.glGetIntegerv(GL11.GL_POLYGON_MODE, polygonMode);
@@ -69,16 +76,21 @@ public final class GlState implements AutoCloseable {
             }
         }
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        GL11.glColorMask(true, true, true, true);
+        if (blend) {
+            GL30.glDisablei(GL11.GL_BLEND, 0);
+        }
+        GL30.glColorMaski(0, true, true, true, true);
         if (polygonMode[0] != GL11.GL_FILL) {
             GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_FILL);
         }
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
         GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
-        if (emptyArray == 0) {
-            emptyArray = GL30.glGenVertexArrays();
+        if (needEmptyArray) {
+            if (emptyArray == 0) {
+                emptyArray = GL30.glGenVertexArrays();
+            }
+            GL30.glBindVertexArray(emptyArray);
         }
-        GL30.glBindVertexArray(emptyArray);
     }
 
     /**
@@ -124,7 +136,10 @@ public final class GlState implements AutoCloseable {
         }
         GL13.glActiveTexture(activeUnit);
         GL11.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        GL11.glColorMask(colorMask[0] != 0, colorMask[1] != 0, colorMask[2] != 0, colorMask[3] != 0);
+        if (blend) {
+            GL30.glEnablei(GL11.GL_BLEND, 0);
+        }
+        GL30.glColorMaski(0, colorMask[0] != 0, colorMask[1] != 0, colorMask[2] != 0, colorMask[3] != 0);
         if (polygonMode[0] != GL11.GL_FILL) {
             GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, polygonMode[0]);
         }

@@ -10,6 +10,24 @@ import static org.junit.jupiter.api.Assertions.*;
 class VertexRegionTest {
 
     @Test
+    void capsGrowthInBytesAndDeclinesOversizedRegions() {
+        int limit = Integer.MAX_VALUE / 32;
+        assertEquals(4096, VertexRegion.growth(0, 4, 32));
+        assertEquals(6144, VertexRegion.growth(4096, 4100, 32));
+        assertEquals(limit, VertexRegion.growth(limit - 7, limit - 3, 32));
+        assertEquals(0, VertexRegion.growth(limit, limit + 1, 32));
+    }
+
+    @Test
+    void repeatedEntriesStillHaveOneNullIndexOffsetPerDraw() {
+        var offsets = VertexRegion.offsets(513);
+        assertTrue(offsets.remaining() >= 513);
+        for (int i = 0; i < 513; i++) {
+            assertEquals(0L, offsets.get(i));
+        }
+    }
+
+    @Test
     void negativeOriginsUseTheLowerRegionAndOnlyPositionsMove() {
         int x = -16, y = -128, z = 144;
         VertexRegion region = new VertexRegion(x, y, z, null);
