@@ -30,7 +30,7 @@ public final class GpuProgram {
     private String refused;
 
     /** @param output the fragment shader's output variable */
-    GpuProgram(String name, String vertex, String fragment, String output) {
+    public GpuProgram(String name, String vertex, String fragment, String output) {
         this.name = name;
         var caps = GL.getCapabilities();
         inBackground = caps.GL_KHR_parallel_shader_compile || caps.GL_ARB_parallel_shader_compile;
@@ -66,8 +66,9 @@ public final class GpuProgram {
             refused = "shader " + name + " does not compile: " + log.toString().strip();
             throw new IllegalStateException(refused);
         }
-        for (int shader : shaders) {
-            GL20.glDeleteShader(shader);
+        for (int i = 0; i < shaders.length; i++) {
+            GL20.glDeleteShader(shaders[i]);
+            shaders[i] = 0; // which delete() may be told to delete again
         }
         linked = true;
         return true;
@@ -100,11 +101,12 @@ public final class GpuProgram {
         GL20.glUniform2f(at(uniform), x, y);
     }
 
-    void delete() {
+    public void delete() {
         if (id != 0) {
             GL20.glDeleteProgram(id);
-            for (int shader : shaders) {
-                GL20.glDeleteShader(shader);
+            for (int i = 0; i < shaders.length; i++) {
+                GL20.glDeleteShader(shaders[i]);
+                shaders[i] = 0;
             }
             id = 0;
         }
