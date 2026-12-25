@@ -5,18 +5,11 @@ import org.spongepowered.asm.mixin.Mixin;
 //? >=1.20.2 {
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 //?} else {
-/*import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
+/*import net.bichal.mods.tessera.world.RegionSection;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 *///?}
-//? >=1.21 && <1.21.10 {
-import net.bichal.mods.tessera.world.RegionUpload;
-import net.bichal.mods.tessera.world.TerrainRegions;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-//?}
 //? >=1.21.10 {
 /*import net.bichal.mods.tessera.world.SectionMeshes;
 import org.spongepowered.asm.mixin.Unique;
@@ -32,23 +25,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /*@Mixin(targets = "net.minecraft.client.renderer.LevelRenderer$RenderChunkInfo")*/
 public abstract class RenderSectionMixin implements SectionContent {
 
-    //? >=1.21 && <1.21.10 {
-    @Inject(method = "createCompileTask", at = @At("RETURN"), require = 0)
-    private void tessera$build(CallbackInfoReturnable<?> cir) {
-        RegionUpload.created((SectionRenderDispatcher.RenderSection) (Object) this, cir.getReturnValue());
-    }
-
-    @Inject(method = "reset", at = @At("HEAD"), require = 0)
-    private void tessera$move(CallbackInfo ci) {
-        TerrainRegions.reset((SectionRenderDispatcher.RenderSection) (Object) this);
-    }
-
-    @Inject(method = "setCompiled", at = @At("RETURN"), require = 0)
-    private void tessera$published(CallbackInfo ci) {
-        TerrainRegions.published((SectionRenderDispatcher.RenderSection) (Object) this);
-    }
-    //?}
-
     //? <1.20.2 {
     /*@Shadow
     @Final
@@ -57,6 +33,11 @@ public abstract class RenderSectionMixin implements SectionContent {
     @Override
     public ChunkRenderDispatcher.CompiledChunk tessera$compiled() {
         return chunk.getCompiledChunk();
+    }
+
+    @Override
+    public RegionSection tessera$section() {
+        return (RegionSection) chunk;
     }
     *///?}
 

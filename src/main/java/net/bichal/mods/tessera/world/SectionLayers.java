@@ -57,7 +57,6 @@ public final class SectionLayers {
         source = null;
     }
 
-    //? >=1.21 {
     private static final ObjectArrayList<Object> snapshot = new ObjectArrayList<>();
 
     /** Only full frustum tests can change the order or replace entries. Other updates append. */
@@ -87,8 +86,6 @@ public final class SectionLayers {
         }
     }
 
-    //?}
-
     public static void begin(RenderType type) {
         WorldDrawing.begin();
         layer = type;
@@ -115,9 +112,7 @@ public final class SectionLayers {
         if (index < 0) {
             return visible;
         }
-        //? >=1.21 {
         TerrainRegions.update();
-        //?}
         if (source != visible || sourceSize != visible.size()) {
             list(visible);
         }
@@ -131,35 +126,32 @@ public final class SectionLayers {
             }
             SECTIONS[i].clear();
         }
-        //? >=1.21 {
         TerrainRegions view = TerrainRegions.current();
         if (view != null) {
             view.clearCommands();
             snapshot.clear();
             snapshot.addAll(visible);
         }
-        //?}
         for (int i = 0; i < visible.size(); i++) {
             Object section = visible.get(i);
             //? >=1.20.2 {
             CompiledSection compiled = ((RenderSection) section).getCompiled();
-            //?} else
-            /*CompiledChunk compiled = ((SectionContent) section).tessera$compiled();*/
-            //? >=1.21 {
+            RegionSection place = (RegionSection) section;
+            //?} else {
+            /*CompiledChunk compiled = ((SectionContent) section).tessera$compiled();
+            RegionSection place = ((SectionContent) section).tessera$section();
+            *///?}
             if (view != null) {
-                view.include((RenderSection) section);
-                if (compiled.hasNoRenderableLayers()) { // which 1.21.2 calls something else; there is no view there
+                view.include(place);
+                if (!LayerShader.RENAMED && compiled.hasNoRenderableLayers()) {
                     continue;
                 }
             }
-            //?}
             for (int at = 0; at < SECTIONS.length; at++) {
                 if (!compiled.isEmpty(LAYERS.get(at))) {
-                    //? >=1.21 {
-                    if (view != null && view.add((RenderSection) section, LAYERS.get(at))) {
+                    if (view != null && view.add(place, LAYERS.get(at))) {
                         continue;
                     }
-                    //?}
                     SECTIONS[at].add(section);
                 }
             }

@@ -4,6 +4,8 @@ import net.minecraft.client.renderer.LevelRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+//? <1.21.10
+import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //? >=1.20.2 {
@@ -18,9 +20,8 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectListIterator;
 import net.bichal.mods.tessera.world.SectionLayers;
-//? >=1.21 {
+import net.bichal.mods.tessera.world.RegionSection;
 import net.bichal.mods.tessera.world.TerrainRegions;
-//?}
 import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4f;
 //?} else {
@@ -42,13 +43,12 @@ public abstract class LevelRendererMixin {
     //? <1.21.10 {
     //? >=1.20.2 {
     @Unique
-    private static final String COMPILE = "compileSections", DRAW = "renderSectionLayer";
+    private static final String COMPILE = "compileSections", DRAW = "renderSectionLayer", BUILT = "addRecentlyCompiledSection";
     //?} else {
     /*@Unique
-    private static final String COMPILE = "compileChunks", DRAW = "renderChunkLayer";
+    private static final String COMPILE = "compileChunks", DRAW = "renderChunkLayer", BUILT = "addRecentlyCompiledChunk";
     *///?}
 
-    //? >=1.21 {
     @Inject(method = "renderLevel", at = @At("HEAD"), require = 0)
     private void tessera$frame(CallbackInfo ci) {
         TerrainRegions.beforeFrame((LevelRenderer) (Object) this);
@@ -79,15 +79,18 @@ public abstract class LevelRendererMixin {
     private void tessera$frustum(CallbackInfo ci) {
         SectionLayers.frustum();
     }
-    //?}
+
+    // The last thing done with a section that has been built, with something in it or not. Any thread.
+    @Inject(method = BUILT, at = @At("HEAD"), require = 0)
+    private void tessera$built(@Coerce Object section, CallbackInfo ci) {
+        TerrainRegions.published((RegionSection) section);
+    }
 
     @Inject(method = COMPILE, at = @At("RETURN"), require = 0)
     private void tessera$changed(CallbackInfo ci) {
-        //? >=1.21 {
         if (TerrainRegions.active()) {
             return;
         }
-        //?}
         SectionLayers.changed();
     }
 
@@ -104,18 +107,12 @@ public abstract class LevelRendererMixin {
     //? >=1.20.2 {
     @WrapOperation(method = DRAW, require = 0, at = @At(value = "INVOKE",
             target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;listIterator(I)Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
-    //? >=1.21 {
     private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from, Operation<ObjectListIterator<S>> original,
-                                                    RenderType type, double x, double y, double z) {
+                                                    RenderType type, /*? if <1.20.5 {*/ /*PoseStack pose, *//*?}*/ double x, double y, double z) {
         ObjectArrayList<S> drawn = SectionLayers.drawn(visible);
+        // From the last one back, for what is seen through.
         return TerrainRegions.iterator(visible, original.call(drawn, from == 0 ? 0 : drawn.size()), type, x, y, z);
     }
-    //?} else {
-    /*private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from, Operation<ObjectListIterator<S>> original) {
-        ObjectArrayList<S> drawn = SectionLayers.drawn(visible);
-        return original.call(drawn, from == 0 ? 0 : drawn.size()); // from the last one back, for what is seen through
-    }
-    *///?}
 
     @WrapOperation(method = DRAW, require = 0,
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexBuffer;bind()V"))
@@ -128,9 +125,10 @@ public abstract class LevelRendererMixin {
     /*// Forge brings no MixinExtras.
     @Redirect(method = DRAW, require = 0, at = @At(value = "INVOKE", remap = false,
             target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;listIterator(I)Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
-    private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from) {
+    private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from, RenderType type, PoseStack pose,
+                                                    double x, double y, double z) {
         ObjectArrayList<S> drawn = SectionLayers.drawn(visible);
-        return drawn.listIterator(from == 0 ? 0 : drawn.size()); // from the last one back, for what is seen through
+        return TerrainRegions.iterator(visible, drawn.listIterator(from == 0 ? 0 : drawn.size()), type, x, y, z);
     }
 
     @Redirect(method = DRAW, require = 0,
