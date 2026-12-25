@@ -165,7 +165,7 @@ final class DeepLevels {
      * @return the runs of block rows each level changed in (runs a few rows apart as one band)
      */
     private List<Patch> patch(List<Frame> frames, List<ByteBuffer> bands) {
-        long start = System.nanoTime();
+        long start = TesseraSelfTest.ENABLED ? System.nanoTime() : 0L;
         List<Patch> uploads = new ArrayList<>();
         Map<Integer, BitSet> dirtyRows = new HashMap<>();
         int quality = Config.get(Config.COMPRESSION_QUALITY);

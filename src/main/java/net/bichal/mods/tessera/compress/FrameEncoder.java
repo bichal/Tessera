@@ -105,7 +105,7 @@ final class FrameEncoder {
                 if (in == null) {
                     continue;
                 }
-                long start = System.nanoTime();
+                long start = TesseraSelfTest.ENABLED ? System.nanoTime() : 0L;
                 ByteBuffer blocks = CompressionPipeline.compressBlocking("animation", in.rgba(), in.width(), in.height(), target, quality);
                 if (TesseraSelfTest.ENABLED) {
                     AnimationStats.addBest(System.nanoTime() - start);
