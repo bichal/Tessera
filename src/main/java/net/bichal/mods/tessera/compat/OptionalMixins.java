@@ -36,6 +36,20 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         }
         // What draws batches in a way of its own.
         boolean replaced = any("immediatelyfast", "iris", "oculus", "vulkanmod", "optifine", "optifabric") || optifine();
+        boolean worldMod = sodium || any("iris", "oculus", "vulkanmod", "optifine", "optifabric") || optifine();
+        if (!worldMod) {
+            mixins.addAll(List.of("BlockTintCacheDataMixin", "BlockTintCacheMixin", "BiomeTintLevelMixin"));
+            //? <26.4
+            mixins.add("BiomeManagerAccessor");
+            //? >=1.21 && <1.21.10 {
+            if ((game.equals("1.21.1") || game.equals("1.21")) /*? if fabric {*//*&& !any("fabric-renderer-indigo")*//*?}*/) {
+                mixins.addAll(List.of("SectionCompilerMixin", "MeshTargetsMixin", "WeightedBakedModelAccessor",
+                        "RenderChunkMixin", "PalettedDataMixin", "SimpleBakedModelAccessor", "ModelBlockRendererAccessor"));
+                //? if neoforge
+                mixins.add("ChunkRenderTypeSetAccessor");
+            }
+            //?}
+        }
         //? <26.4 {
         if (!sodium && !replaced) {
             mixins.add("SortedBatchMixin");
@@ -133,5 +147,12 @@ public final class OptionalMixins implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String target, ClassNode node, String mixin, IMixinInfo info) {
+        //? >=1.21 && <1.21.10 {
+        switch (mixin.substring(mixin.lastIndexOf('.') + 1)) {
+            case "SectionCompilerMixin", "MeshTargetsMixin", "ModelBlockRendererAccessor", "RenderChunkMixin",
+                    "SimpleBakedModelAccessor", "WeightedBakedModelAccessor" ->
+                    MeshCompatibility.inspect(node);
+        }
+        //?}
     }
 }

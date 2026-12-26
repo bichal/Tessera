@@ -68,10 +68,11 @@ src/main/java/net/bichal/mods/tessera/
   gui/                  # F3
   keybinds/             # F3+4 (NeoForge up to 1.21.4)
   health/               # turns off what fails, and blames crashes
+  mesh/                 # fasterWorld: building the sections, and the colours of biomes
   mixin/                # hooks into the game, all of them short
   selftest/             # the checks of a real game (see Building)
   vram/                 # VRAM budget
-  world/                # fasterWorld, the order of translucent quads, and what is looked up once per tick
+  world/                # fasterWorld: drawing them; the order of translucent quads, and what is looked up once per tick
 ```
 
 [Back to Home](Home.md)

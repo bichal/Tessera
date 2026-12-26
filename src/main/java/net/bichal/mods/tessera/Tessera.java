@@ -17,6 +17,7 @@ import net.bichal.mods.tessera.entity.EntityDrawing;
 import net.bichal.mods.tessera.gui.KnownEngineBugLogFilter;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
+import net.bichal.mods.tessera.mesh.MeshBuilding;
 import net.bichal.mods.tessera.requiredmods.RequiredMods;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
@@ -94,6 +95,7 @@ public final class Tessera {
         ClientTicks.next();
         Health.tick();
         EntityDrawing.refresh();
+        MeshBuilding.refresh();
         // Whatever has been turned off finishes what it had begun.
         Health.always(Module.MEMORY, SpriteImages::tick);
         Health.always(Module.LOOSE_TEXTURES, LooseTextures::tick);

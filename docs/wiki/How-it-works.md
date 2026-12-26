@@ -277,6 +277,24 @@ looks the same.
 On a laptop with an RTX 4080, 1.21.1 at a render distance of 16 went from 487 to 717 frames per second with the first of these
 alone, and the slowest 1% from 221 to 305.
 
+### Building the sections
+
+When a chunk arrives or a block changes, worker threads turn the blocks of the section into vertices. They share the processor with the
+rest of the game, so this decides how soon the world is there, and how even the frames are while you fly.
+
+- **Colours of biomes**, on all versions: grass, leaves and water take the mean colour of the columns around them, 25 of them unless
+  *Biome Blend* says otherwise, 225 at most. The game adds them up again for each block. `BiomeBlender` works out 16x16 blocks at once
+  with a window that slides over them: one row comes in, one goes out. The colour is the same, bit for bit, and a mod that changes the
+  colours of a biome is still asked for each column.
+- **Vertices**, on 1.21 and 1.21.1: the game asks for the same neighbouring block, its light and its shade many times over, each time through
+  several layers of the chunk. `SectionMesher` unpacks the section and one block around it once, looks each of them up once, and
+  writes a vertex in one step. It allocates almost nothing. A test builds sections both ways and compares them byte by byte.
+  - Liquids, and models with code of their own, are still drawn by the game's or the mod's code.
+  - Before it is used, Tessera looks at the classes of the game it stands in for. If another mod has changed one, as Create does, the
+    game's code stays. So it does with the renderer of the Fabric API, which builds the sections there.
+
+### With other mods
+
 Sodium and its relatives draw the world with code of their own, which is faster still. With one of them there is nothing left
 for this to do, and the setting is locked.
 

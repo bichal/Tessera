@@ -22,6 +22,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   410 flying (1.21.1, render distance 12). A test draws three meshes this way first, and a graphics driver that gets them wrong keeps the sections
   apart, as do resource packs with terrain shaders of their own and mods that draw sections themselves. A vertex is rounded at
   another point of the sum this way: 160 of the 409,920 pixels of a test picture change, most of them by one step of 255.
+- `fasterWorld`: the colours that grass, leaves and water take from the biomes around are worked out for 16x16 blocks at once, and not
+  for each block from the start. They are the same, bit for bit.
+- `fasterWorld` on 1.21 and 1.21.1: turning the blocks of a section into vertices takes 1.3 milliseconds of a worker and 0.2 MB
+  instead of 5.3 and 1.6, measured while flying. The vertices are the same, byte by byte. The
+  game's own code stays if another mod has changed it, as Create and the Fabric API do.
 - `fasterWorld`: in every frame the game goes through all the sections in view to find those to build again, and once more for those
   with chests, signs and the like. Now it does only when a section has changed or the view has. On every version, except for the second
   part on 1.21.5.
