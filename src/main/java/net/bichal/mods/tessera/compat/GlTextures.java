@@ -231,6 +231,18 @@ public final class GlTextures {
         GL11.glPixelStorei(GL12.GL_UNPACK_SKIP_IMAGES, 0);
     }
 
+    /** Runs a read whose destination is an address, one row after another, and not the buffer the game may have bound. */
+    public static void intoMemory(Runnable read) {
+        int packBuffer = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
+        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
+        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
+        GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
+        GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, 0);
+        GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
+        read.run();
+        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, packBuffer);
+    }
+
     /** Every texture the game has loaded, by location; from 26.4 on, also those it only knows how to load. */
     public static Map<?, ?> loadedTextures(net.minecraft.client.renderer.texture.TextureManager manager) {
         return ((TextureManagerAccessor) manager).tessera$byPath();

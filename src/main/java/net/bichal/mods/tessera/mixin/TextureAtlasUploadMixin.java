@@ -27,6 +27,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+//? >=1.21.10 && <26.4 {
+/*import net.bichal.mods.tessera.compress.AtlasDump;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.Coerce;
+
+import java.nio.file.Path;
+import java.util.Map;
+*///?}
+
 /**
  * Compresses an atlas in place, right after vanilla's own {@code upload()}: the same atlas object,
  * every {@code BakedQuad}, UV and vertex byte untouched. {@link InPlaceAtlasCompressor}
@@ -88,6 +97,24 @@ public abstract class TextureAtlasUploadMixin {
         int generation = tessera$generation;
         Health.guard(Module.COMPRESSION, () -> InPlaceAtlasCompressor.compress(atlas, preparations, () -> generation == tessera$generation));
     }
+
+    //? >=1.21.10 && <26.4 {
+    /*@Shadow
+    private static void dumpSpriteNames(Path folder, String name, Map<?, ?> sprites) {
+        throw new AssertionError();
+    }
+
+    /^* F3+S: the game cannot read a compressed texture. ^/
+    @Inject(method = "dumpContents", at = @At("HEAD"), cancellable = true)
+    private void tessera$dump(@Coerce Object location, Path folder, CallbackInfo ci) {
+        TextureAtlas atlas = (TextureAtlas) (Object) this;
+        String name = atlas.location().toDebugFileName();
+        if (AtlasDump.write(atlas, folder, name)) {
+            dumpSpriteNames(folder, name, ((TextureAtlasAccessor) atlas).tessera$texturesByName());
+            ci.cancel();
+        }
+    }
+    *///?}
 
     //? >=1.21.11 {
     /*// Frames of a compressed atlas: drawn by Tessera instead of vanilla's GPU passes into it.

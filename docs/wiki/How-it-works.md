@@ -48,7 +48,8 @@
   texel, and sixteen of them share a compressed 4x4 block; no format can hold sixteen unrelated colours in one. The game
   places the sprites of one size by name. Tessera gives them the same places in another order: it halves them along what
   they differ in most, colour or transparency, until sixteen are left, and then swaps sprites between similar groups while
-  that helps. Bricks no longer look blue from afar.
+  that helps. Bricks no longer look blue from afar. Textures whose colour changes as they are animated, such as fire, have
+  blocks of their own: with each new frame, all sixteen of a block change a little.
 - The work around the encoders (reading the sprites, assembling the atlas, its mip levels, the animation frames) is in
   the native library as well. It runs once per resource reload, before Java has compiled the same loops, and takes
   Java tens of times longer then. Where the library is not available the Java versions do it, with the same result.

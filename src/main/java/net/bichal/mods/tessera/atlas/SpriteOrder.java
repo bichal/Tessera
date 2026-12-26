@@ -18,8 +18,9 @@ import java.util.Map;
  * <p>On the smallest mip level a 16x16 sprite is one texel, and a compressed 4x4 block holds sixteen of them; on the
  * one before, four. The game places sprites of one size by name, so a block ends up with sixteen colours that have
  * nothing to do with each other, and no block format can hold those: from afar, bricks turned blue and planks green.
- * Here sprites that look alike share their blocks, on every level. Nothing else changes: the atlas keeps its size, and
- * each sprite still has a place of its own.
+ * Here sprites that look alike share their blocks, on every level. Those whose colour changes as they are animated share
+ * theirs with each other: a block has few colours to blend between, so with each new frame all sixteen would change a little,
+ * and far away grass flickered. Nothing else changes: the atlas keeps its size, and each sprite still has a place of its own.
  */
 public final class SpriteOrder {
 
@@ -37,8 +38,9 @@ public final class SpriteOrder {
      * @param width    of each sprite with its padding, as {@code height}; only those of the same size change places
      * @param x        left edge of each one's place, {@code y} its top one
      * @param features {@link #FEATURES} per sprite: how they look
+     * @param changing which of them have another colour with each frame
      */
-    static int[] arrange(int[] width, int[] height, int[] x, int[] y, float[] features) {
+    static int[] arrange(int[] width, int[] height, int[] x, int[] y, float[] features, boolean[] changing) {
         int[] takes = new int[width.length];
         Map<Long, List<Integer>> bySize = new HashMap<>();
         for (int i = 0; i < width.length; i++) {
@@ -46,17 +48,57 @@ public final class SpriteOrder {
             bySize.computeIfAbsent((long) width[i] << 32 | height[i], size -> new ArrayList<>()).add(i);
         }
         for (List<Integer> same : bySize.values()) {
-            // Places in an order in which any 4, 16, 64... that follow each other are a square, where all are taken.
-            int[] places = same.stream().sorted(Comparator.<Integer>comparingLong(i ->
-                    interleave(x[i] / width[i]) | interleave(y[i] / height[i]) << 1).thenComparingInt(i -> i)).mapToInt(i -> i).toArray();
+            int[] places = places(same, width, height, x, y);
             Integer[] sprites = same.toArray(new Integer[0]);
-            split(sprites, 0, sprites.length, features);
-            refine(sprites, features);
+            int moving = changingFirst(sprites, features, changing);
+            arrange(sprites, 0, moving, features);
+            arrange(sprites, moving, sprites.length, features);
             for (int i = 0; i < places.length; i++) {
                 takes[sprites[i]] = places[i];
             }
         }
         return takes;
+    }
+
+    /**
+     * The places in an order in which each {@link #BLOCK} that follow each other are one block, and any 4 of it a square. Blocks
+     * with a gap, or with a sprite of another size in them, come last: they would shift all that follow.
+     */
+    private static int[] places(List<Integer> same, int[] width, int[] height, int[] x, int[] y) {
+        Map<Long, Integer> taken = new HashMap<>();
+        long[] order = new long[width.length];
+        for (int i : same) {
+            order[i] = interleave(x[i] / width[i]) | interleave(y[i] / height[i]) << 1;
+            taken.merge(order[i] / BLOCK, 1, Integer::sum);
+        }
+        return same.stream().sorted(Comparator.<Integer>comparingInt(i -> taken.get(order[i] / BLOCK) == BLOCK ? 0 : 1)
+                .thenComparingLong(i -> order[i]).thenComparingInt(i -> i)).mapToInt(i -> i).toArray();
+    }
+
+    /**
+     * Moves the sprites whose colour changes to the front, and after them the ones with the most holes, until their last block is full:
+     * leaves and flowers show the least of what they share it with.
+     *
+     * @return how many that is
+     */
+    private static int changingFirst(Integer[] sprites, float[] features, boolean[] changing) {
+        int count = 0;
+        for (int i : sprites) {
+            count += changing[i] ? 1 : 0;
+        }
+        if (count == 0 || count == sprites.length) {
+            return 0;
+        }
+        Arrays.sort(sprites, Comparator.<Integer>comparingInt(i -> changing[i] ? 0 : 1)
+                .thenComparingDouble(i -> features[i * FEATURES + 3]).thenComparingInt(i -> i));
+        return Math.min((count + BLOCK - 1) / BLOCK * BLOCK, sprites.length);
+    }
+
+    private static void arrange(Integer[] sprites, int from, int to, float[] features) {
+        split(sprites, from, to, features);
+        Integer[] part = Arrays.copyOfRange(sprites, from, to);
+        refine(part, features);
+        System.arraycopy(part, 0, sprites, from, part.length);
     }
 
     /** Halves the sprites along what they differ in most, again and again: neighbours in the result look alike. */
@@ -209,26 +251,49 @@ public final class SpriteOrder {
         int count = sprites.size();
         int[] width = new int[count], height = new int[count], x = new int[count], y = new int[count];
         float[] features = new float[count * FEATURES];
+        boolean[] changing = new boolean[count];
         for (int i = 0; i < count; i++) {
             Placed sprite = sprites.get(i);
             width[i] = sprite.contents().width() + 2 * sprite.padding();
             height[i] = sprite.contents().height() + 2 * sprite.padding();
             x[i] = sprite.x();
             y[i] = sprite.y();
-            look(sprite.contents(), features, i * FEATURES);
+            look(sprite.contents(), 0, features, i * FEATURES);
+            changing[i] = GameSprites.isAnimated(sprite.contents()) && changes(sprite.contents(), features, i * FEATURES);
         }
-        return arrange(width, height, x, y, features);
+        return arrange(width, height, x, y, features, changing);
     }
 
-    /** The mean colour of a sprite's first frame, invisible texels left out, and its mean alpha. */
-    private static void look(SpriteContents contents, float[] features, int at) {
+    /** Of 255, in one channel: what a frame has to differ by from the first one. Water ripples, but its colour is the same. */
+    private static final int CHANGE = 4;
+
+    private static boolean changes(SpriteContents contents, float[] first, int at) {
+        float[] frame = new float[FEATURES];
+        for (int index : GameSprites.uniqueFrames(contents)) {
+            look(contents, index, frame, 0);
+            for (int f = 0; f < FEATURES; f++) {
+                if (Math.abs(frame[f] - first[at + f]) >= CHANGE) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** The mean colour of a frame of a sprite, invisible texels left out, and its mean alpha. */
+    private static void look(SpriteContents contents, int frame, float[] features, int at) {
         NativeImage image = contents.byMipLevel[0];
         long texels = GameSprites.texels(image);
+        int across = Math.max(1, image.getWidth() / contents.width());
+        int left = frame % across * contents.width(), top = frame / across * contents.height();
+        if (top + contents.height() > image.getHeight()) {
+            return;
+        }
         int columns = Math.min(SAMPLES, contents.width()), rows = Math.min(SAMPLES, contents.height());
         long red = 0, green = 0, blue = 0, alpha = 0;
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < columns; column++) {
-                int x = column * contents.width() / columns, y = row * contents.height() / rows;
+                int x = left + column * contents.width() / columns, y = top + row * contents.height() / rows;
                 int abgr = texels != 0L ? MemoryUtil.memGetInt(texels + ((long) y * image.getWidth() + x) * 4) : GameSprites.abgr(image, x, y);
                 int a = abgr >>> 24;
                 red += (long) (abgr & 0xFF) * a;

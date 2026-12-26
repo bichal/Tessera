@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.selftest;
 
+import net.bichal.mods.tessera.compat.GlTextures;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
@@ -111,7 +112,7 @@ final class ShaderBench {
             GL20.glUseProgram(program);
             GL20.glUniform1i(GL20.glGetUniformLocation(program, "Sampler0"), 0);
             drawing.accept(program);
-            Pixels.intoMemory(() -> GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, drawn));
+            GlTextures.intoMemory(() -> GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, drawn));
             return drawn;
         } catch (RuntimeException e) {
             MemoryUtil.memFree(drawn);

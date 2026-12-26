@@ -148,6 +148,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Fixed
 
+- Far away grass changed its colour a little, over and over, on some versions, and so did other blocks. On the smallest mip level
+  it shared a compressed block with an animated texture, and a new frame of that changed all sixteen. With `arrangeAtlases`
+  textures whose colour changes now share their blocks with each other only.
+- F3+S, which writes the game's textures to files, crashed the game on 1.21.5 to 1.21.10 and left out the compressed ones on 1.21.11
+  to 26.3.
 - An error in the log when the settings file is made the first time, on the Forge and NeoForge versions whose file watcher
   tells of it before the loader has read it.
 - `fasterWorld` on Intel's OpenGL driver for Windows, Minecraft 1.20 to 1.21.4 (0.5.5-beta.1 only): the driver refuses to take
