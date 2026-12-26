@@ -47,9 +47,20 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         //? <1.21.11
         mixins.addAll(List.of("LevelBiomesMixin", "SkyColorMixin", "FogColorMixin"));
         //? <1.21.10 {
-        // Its class has another name from 1.21.2 on, where the game does not need it any more. Sodium has the same.
-        if (!sodium && !optifine() && !List.of("1.21.2", "1.21.3", "1.21.4").contains(game)) {
+        // The file for 1.21.1 also loads on 1.21.2 to 1.21.4, where that class has another name and the game does not need it any
+        // more. Sodium has the same.
+        boolean later = List.of("1.21.2", "1.21.3", "1.21.4").contains(game);
+        if (!sodium && !optifine() && !later) {
             mixins.add("ShaderInstanceMixin");
+        }
+        if (!replaced && !later) {
+            mixins.add("DebugLinesMixin");
+            //? >=1.21 {
+            mixins.addAll(List.of("GuiGraphicsAccessor", "FrameBufferBuilderMixin", "FontReloadMixin"));
+            if (!sodium) {
+                mixins.add("ShaderSamplersMixin");
+            }
+            //?}
         }
         if (replaced) {
             return mixins;

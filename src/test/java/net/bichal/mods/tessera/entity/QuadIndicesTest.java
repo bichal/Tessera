@@ -82,5 +82,44 @@ class QuadIndicesTest {
         assertTrue(QuadIndices.knows(VertexSorting.ORTHOGRAPHIC_Z));
         assertFalse(QuadIndices.knows(VertexSorting.byDistance(0, 0, 0)));
     }
+
+    //? >=1.21 && <1.21.10 {
+    @Test
+    void theGameIndexesThePositionOffsetInFloats() {
+        var position = com.mojang.blaze3d.vertex.VertexFormatElement.POSITION;
+        var format = com.mojang.blaze3d.vertex.VertexFormat.builder().padding(4).add("Position", position).padding(16).build();
+        assertEquals(4, format.getOffset(position));
+        try (var store = new com.mojang.blaze3d.vertex.ByteBufferBuilder(1)) {
+            var builder = new com.mojang.blaze3d.vertex.BufferBuilder(store,
+                    com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, format);
+            for (int i = 0; i < 8; i++) {
+                builder.addVertex(0, 0, 0);
+            }
+            try (var mesh = builder.buildOrThrow()) {
+                ByteBuffer bytes = mesh.vertexBuffer();
+                for (int i = 0; i < 8; i++) {
+                    // Two possible position offsets. The orders are opposites.
+                    bytes.putFloat(i * 32 + 4, i);
+                    bytes.putLong(i * 32 + 8, 0);
+                    bytes.putFloat(i * 32 + 16, 8 - i);
+                    bytes.putLong(i * 32 + 20, 0);
+                }
+                mesh.sortQuads(store, VertexSorting.DISTANCE_TO_ORIGIN);
+                assertEquals(0, mesh.indexBuffer().getShort(0));
+                assertFalse(QuadIndices.supported(format.getOffset(position), 32, 8, 256));
+            }
+        }
+    }
+    //?}
+
+    @Test
+    void requireWholeQuadsWithRoomForEveryPosition() {
+        assertTrue(QuadIndices.supported(0, 32, 8, 256));
+        assertFalse(QuadIndices.supported(0, 32, 8, 255));
+        assertFalse(QuadIndices.supported(0, 8, 8, 64));
+        assertFalse(QuadIndices.supported(0, 13, 8, 104));
+        assertFalse(QuadIndices.supported(0, 32, 7, 256));
+        assertFalse(QuadIndices.supported(0, 32, 1 << 29, 256));
+    }
 }
 //?}

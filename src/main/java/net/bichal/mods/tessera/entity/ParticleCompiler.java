@@ -9,8 +9,6 @@ import org.lwjgl.system.MemoryUtil;
 public final class ParticleCompiler {
 
     private static final int SIZE = Math.abs(DirectVertexWriter.PARTICLE);
-    /** Render thread. */
-    private static final Vector3f CORNER = new Vector3f();
 
     private ParticleCompiler() {
     }
@@ -20,7 +18,7 @@ public final class ParticleCompiler {
         int abgr = ((int) (alpha * 255.0F) & 255) << 24 | ((int) (blue * 255.0F) & 255) << 16
                 | ((int) (green * 255.0F) & 255) << 8 | (int) (red * 255.0F) & 255;
         // The game turns all four corners. Two of them are the others seen from behind the centre.
-        Vector3f corner = CORNER;
+        Vector3f corner = new Vector3f();
         rotation.transform(1.0F, -1.0F, 0.0F, corner).mul(size);
         long p = out.tessera$reserveVertices(4);
         put(p, corner.x + x, corner.y + y, corner.z + z, u1, v1, abgr, light);

@@ -1,4 +1,4 @@
-//? <1.21.10 {
+//? >=1.21 && <1.21.10 {
 package net.bichal.mods.tessera.frame;
 
 import org.junit.jupiter.api.Test;
@@ -129,6 +129,7 @@ class ShaderSamplersTest {
                 List.of(),
                 List.of("Sampler0"),
                 List.of("Sampler0", "Sampler2"),
+                List.of("Sampler0", "DiffuseSampler", "Sampler0", "DiffuseSampler"),
                 List.of("Sampler0", "Sampler1", "Sampler2"),
                 List.of("DiffuseSampler"),
                 List.of("Sampler2", "DiffuseSampler", "Sampler0", "Sampler11"),

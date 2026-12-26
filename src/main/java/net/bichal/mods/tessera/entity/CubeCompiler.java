@@ -29,7 +29,8 @@ public final class CubeCompiler {
 
     static boolean write(DirectVertexWriter out, TextureAtlasSprite sprite, ModelPart.Cube cube, PoseStack.Pose pose,
                          int light, int overlay, int color) {
-        if (out == null || cube.getClass() != ModelPart.Cube.class) {
+        // An overridden getU or getV could re-enter the builder and move the reserved memory.
+        if (out == null || cube.getClass() != ModelPart.Cube.class || sprite != null && sprite.getClass() != TextureAtlasSprite.class) {
             return false;
         }
         ModelPart.Polygon[] faces = cube.polygons;

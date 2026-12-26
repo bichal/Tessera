@@ -228,8 +228,7 @@ public final class DebugLinesCache {
         int len = text.length() - 1;
         for (int i = 0; i < len; i++) {
             if (text.charAt(i) == '\u00a7') {
-                char code = text.charAt(i + 1);
-                if (code == 'k' || code == 'K') {
+                if (Character.toLowerCase(text.charAt(i + 1)) == 'k') {
                     return true;
                 }
                 i++;

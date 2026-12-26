@@ -27,6 +27,7 @@ import org.lwjgl.system.MemoryUtil;
 import java.nio.ByteBuffer;
 import java.util.EnumSet;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -113,13 +114,15 @@ class VertexBytesTest {
 
     /** Chests, signs, beds and shields: the texture coordinates of the model become those of a sprite in the atlas. */
     @Test
-    void cubesDrawnThroughASprite() {
+    void cubesDrawnThroughASprite() throws ReflectiveOperationException {
         ResourceLocation name = ResourceLocation.withDefaultNamespace("chest");
+        var constructor = TextureAtlasSprite.class.getDeclaredConstructor(ResourceLocation.class, SpriteContents.class,
+                int.class, int.class, int.class, int.class);
+        constructor.setAccessible(true);
         try (SpriteContents contents = new SpriteContents(name, new FrameSize(64, 48), new NativeImage(64, 48, false), ResourceMetadata.EMPTY)) {
             for (VertexFormat format : FORMATS) {
                 for (int i = 0; i < 256; i++) {
-                    TextureAtlasSprite sprite = new TextureAtlasSprite(name, contents, 1024, 512, random.nextInt(960), random.nextInt(464)) {
-                    };
+                    TextureAtlasSprite sprite = constructor.newInstance(name, contents, 1024, 512, random.nextInt(960), random.nextInt(464));
                     PoseStack.Pose pose = pose(i);
                     ModelPart.Cube cube = new ModelPart.Cube(i % 32, i % 16, value(), value(), value(), value(), value(), value(),
                             value(), value(), value(), (i & 1) == 0, 64, 64, EnumSet.allOf(Direction.class));
@@ -130,6 +133,23 @@ class VertexBytesTest {
                     });
                 }
             }
+        }
+    }
+
+    @Test
+    void neverCallCustomSpriteCodeWithAReservedPointer() {
+        ResourceLocation name = ResourceLocation.withDefaultNamespace("chest");
+        try (SpriteContents contents = new SpriteContents(name, new FrameSize(64, 48), new NativeImage(64, 48, false), ResourceMetadata.EMPTY);
+             ByteBufferBuilder store = new ByteBufferBuilder(32)) {
+            TextureAtlasSprite sprite = new TextureAtlasSprite(name, contents, 1024, 512, 0, 0) {
+                @Override public float getU(float u) {
+                    fail("A sprite override could grow the same buffer here");
+                    return u;
+                }
+            };
+            var cube = new ModelPart.Cube(0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, false, 64, 64, EnumSet.allOf(Direction.class));
+            assertFalse(CubeCompiler.write(new Output(store, DirectVertexWriter.ENTITY), sprite, cube, pose(0), 0, 0, 0));
+            assertNull(store.build());
         }
     }
 
@@ -208,6 +228,26 @@ class VertexBytesTest {
             float x = value(), y = value(), z = value();
             compare(DefaultVertexFormat.PARTICLE, (vanilla, direct) -> particle.draw(vanilla, direct, rotation, x, y, z));
         }
+    }
+
+    @Test
+    void otherMeshBuildersCannotChangeAParticleMidWrite() {
+        Square particle = new Square();
+        compare(DefaultVertexFormat.PARTICLE, (vanilla, direct) -> {
+            DirectVertexWriter paused = new DirectVertexWriter() {
+                public int tessera$stride() { return PARTICLE; }
+                public long tessera$reserveVertices(int count) {
+                    CompletableFuture.runAsync(() -> {
+                        try (ByteBufferBuilder other = new ByteBufferBuilder(1)) {
+                            ParticleCompiler.write(new Output(other, PARTICLE), new Quaternionf(), 0, 0, 0,
+                                    17, 0, 1, 0, 1, 1, 1, 1, 1, 0);
+                        }
+                    }).join();
+                    return direct.tessera$reserveVertices(count);
+                }
+            };
+            particle.draw(vanilla, paused, new Quaternionf(), 0, 0, 0);
+        });
     }
 
     @Test

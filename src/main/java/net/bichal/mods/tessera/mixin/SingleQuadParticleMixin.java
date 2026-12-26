@@ -32,9 +32,11 @@ public abstract class SingleQuadParticleMixin extends Particle {
     @Inject(method = "renderRotatedQuad(Lcom/mojang/blaze3d/vertex/VertexConsumer;Lorg/joml/Quaternionf;FFFF)V", at = @At("HEAD"), cancellable = true)
     private void tessera$write(VertexConsumer buffer, Quaternionf rotation, float x, float y, float z, float partialTicks, CallbackInfo ci) {
         DirectVertexWriter out = EntityDrawing.fast ? DirectVertexWriter.particle(buffer) : null;
-        if (out != null) {
-            ParticleCompiler.write(out, rotation, x, y, z, getQuadSize(partialTicks), getU0(), getU1(), getV0(), getV1(),
-                    rCol, gCol, bCol, alpha, getLightColor(partialTicks));
+        if (out != null && rotation.getClass() == Quaternionf.class) {
+            float size = getQuadSize(partialTicks);
+            float u0 = getU0(), u1 = getU1(), v0 = getV0(), v1 = getV1();
+            int light = getLightColor(partialTicks);
+            ParticleCompiler.write(out, rotation, x, y, z, size, u0, u1, v0, v1, rCol, gCol, bCol, alpha, light);
             ci.cancel();
         }
     }

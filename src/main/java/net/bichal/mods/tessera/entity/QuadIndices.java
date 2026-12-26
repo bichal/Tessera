@@ -36,6 +36,12 @@ public final class QuadIndices {
         return LITTLE_ENDIAN && (sorting == VertexSorting.DISTANCE_TO_ORIGIN || sorting == VertexSorting.ORTHOGRAPHIC_Z);
     }
 
+    /** The game reads a FloatBuffer. Its position offset is a byte count used as a float index. */
+    public static boolean supported(int position, int stride, int vertices, int available) {
+        return position == 0 && stride >= 12 && (stride & 3) == 0 && vertices >= 0 && (vertices & 3) == 0
+                && (long) vertices * stride <= available;
+    }
+
     /**
      * Measures them for {@link #write}. {@code vertices}: where the position of the first vertex is, {@code stride}: bytes from one
      * vertex to the next.
@@ -43,6 +49,9 @@ public final class QuadIndices {
      * @return whether they are in order already, as most of the interface is: then the indices all batches share will do
      */
     public static boolean inOrder(long vertices, int stride, int quads, VertexSorting sorting) {
+        if (quads < 2) {
+            return true;
+        }
         float[] distances = QuadOrder.room(quads);
         boolean depth = sorting == VertexSorting.ORTHOGRAPHIC_Z;
         boolean inOrder = true;

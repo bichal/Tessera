@@ -1,4 +1,4 @@
-//? <1.21.10 {
+//? >=1.21 && <1.21.10 {
 package net.bichal.mods.tessera.frame;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -171,6 +171,7 @@ public final class ShaderSamplers {
     }
 
     public void set(String name, Object texture) {
+        // A pack can declare a name twice. The game reads both slots from the same map entry.
         for (int i = 0; i < names.length; i++) {
             String declared = names[i];
             if (declared == name || declared.equals(name)) {
@@ -180,7 +181,6 @@ public final class ShaderSamplers {
                 } else {
                     values[i] = texture;
                 }
-                return;
             }
         }
     }

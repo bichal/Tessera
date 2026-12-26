@@ -128,6 +128,9 @@ class DebugLinesCacheTest {
         assertTrue(DebugLinesCache.hasObfuscatedFormatting("hello \u00a7kworld"));
         assertTrue(DebugLinesCache.hasObfuscatedFormatting("\u00a7Ksecret"));
 
+        assertEquals(net.minecraft.ChatFormatting.OBFUSCATED, net.minecraft.ChatFormatting.getByCode('\u212a'));
+        assertTrue(DebugLinesCache.hasObfuscatedFormatting("\u00a7\u212asecret"));
+
         assertTrue(DebugLinesCache.isPureZTranslation(new Matrix4f()));
         assertTrue(DebugLinesCache.isPureZTranslation(new Matrix4f().translate(0.0F, 0.0F, 2600.0F)));
         assertFalse(DebugLinesCache.isPureZTranslation(new Matrix4f().translate(1.0F, 0.0F, 0.0F)));
