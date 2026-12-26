@@ -3,7 +3,9 @@
 #include "mip_kernel.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <new>
 
@@ -21,12 +23,12 @@ constexpr float kInvisible = 1.0f / 512.0f;
 
 /// The texel at `i` of a line of `n`, mirrored at both ends, so that every texel counts the same overall.
 inline int Mirror(int i, int n) {
-    const int period = 2 * n;
-    i %= period;
-    if (i < 0) {
-        i += period;
+    const int64_t period = 2LL * n;
+    int64_t m = static_cast<int64_t>(i) % period;
+    if (m < 0) {
+        m += period;
     }
-    return i < n ? i : period - 1 - i;
+    return static_cast<int>(m < n ? m : period - 1 - m);
 }
 
 /// Four floats at once. Each lane does what the plain loop does, in the same order.
@@ -65,22 +67,23 @@ void Halve(const float* src, int width, int height, const Options& options, floa
             const bool inside = 2 * x >= taps - 1 && 2 * x + taps < width;
             Texel sum = Texel::All(0.0f);
             for (int t = 0; t < taps; ++t) {
-                const int left = inside ? 2 * x - t : Mirror(2 * x - t, width);
-                const int right = inside ? 2 * x + 1 + t : Mirror(2 * x + 1 + t, width);
-                sum = sum + weights[t] * (Texel::Load(line + left * 4) + Texel::Load(line + right * 4));
+                const size_t left = static_cast<size_t>(inside ? 2 * x - t : Mirror(2 * x - t, width));
+                const size_t right = static_cast<size_t>(inside ? 2 * x + 1 + t : Mirror(2 * x + 1 + t, width));
+                sum = sum + weights[t] * (Texel::Load(line + left * 4u) + Texel::Load(line + right * 4u));
             }
-            sum.Store(out + x * 4);
+            sum.Store(out + static_cast<size_t>(x) * 4u);
         }
     }
+    const size_t row_floats = static_cast<size_t>(w) * 4u;
     for (int y = 0; y < h; ++y) {
-        float* out = dst + static_cast<size_t>(y) * w * 4u;
+        float* out = dst + static_cast<size_t>(y) * row_floats;
         const float* above[kMaxTaps];
         const float* below[kMaxTaps];
         for (int t = 0; t < taps; ++t) {
-            above[t] = rows + static_cast<size_t>(Mirror(2 * y - t, height)) * w * 4u;
-            below[t] = rows + static_cast<size_t>(Mirror(2 * y + 1 + t, height)) * w * 4u;
+            above[t] = rows + static_cast<size_t>(Mirror(2 * y - t, height)) * row_floats;
+            below[t] = rows + static_cast<size_t>(Mirror(2 * y + 1 + t, height)) * row_floats;
         }
-        for (int i = 0; i < w * 4; i += 4) {
+        for (size_t i = 0; i < row_floats; i += 4u) {
             Texel sum = Texel::All(0.0f);
             for (int t = 0; t < taps; ++t) {
                 sum = sum + weights[t] * (Texel::Load(above[t] + i) + Texel::Load(below[t] + i));
@@ -88,10 +91,12 @@ void Halve(const float* src, int width, int height, const Options& options, floa
             float texel[4];
             sum.Store(texel);
             // A filter with negative parts overshoots at edges.
-            const float raw = std::max(texel[3], 0.0f), alpha = std::min(raw, 1.0f);
+            const float raw = std::isfinite(texel[3]) ? std::max(texel[3], 0.0f) : 0.0f;
+            const float alpha = std::min(raw, 1.0f);
             const float scale = raw > 1.0f ? 1.0f / raw : 1.0f; // the colour itself stays
             for (int c = 0; c < 3; ++c) {
-                out[i + c] = std::min(std::max(texel[c] * scale, 0.0f), alpha);
+                const float v = std::isfinite(texel[c]) ? texel[c] * scale : 0.0f;
+                out[i + c] = std::min(std::max(v, 0.0f), alpha);
             }
             out[i + 3] = alpha;
         }
@@ -99,7 +104,12 @@ void Halve(const float* src, int width, int height, const Options& options, floa
 }
 
 inline uint8_t Encode(float value, const Tables& tables) {
-    return tables.encoded[static_cast<int>(value * static_cast<float>(kEncodeSteps - 1) + 0.5f)];
+    if (!std::isfinite(value)) {
+        return 0;
+    }
+    const float clamped = std::min(std::max(value, 0.0f), 1.0f);
+    const int idx = std::min(kEncodeSteps - 1, std::max(0, static_cast<int>(clamped * static_cast<float>(kEncodeSteps - 1) + 0.5f)));
+    return tables.encoded[idx];
 }
 
 /// The alpha from which on a texel is to be drawn, so that as many of `texels` are as `covered` out of
@@ -126,8 +136,39 @@ int CoverageThreshold(const uint32_t histogram[256], uint64_t covered, int shift
 }  // namespace
 
 bool FilterSprite(const Image& image, const Options& options, const Tables& tables) {
+    if (image.levels == nullptr || options.weights == nullptr || tables.linear == nullptr || tables.encoded == nullptr
+        || image.level_count < 2 || image.level_count > kMaxLevels
+        || options.taps < 1 || options.taps > kMaxTaps
+        || image.width <= 0 || image.height <= 0 || image.frame_width <= 0 || image.frame_height <= 0
+        || image.frame_width > image.width || image.frame_height > image.height) {
+        return false;
+    }
+    const int unit = 1 << (image.level_count - 1);
+    if (image.width % unit != 0 || image.height % unit != 0
+        || image.frame_width % unit != 0 || image.frame_height % unit != 0) {
+        return false;
+    }
+    for (int i = 0; i < image.level_count; ++i) {
+        if (image.levels[i] == nullptr) {
+            return false;
+        }
+    }
+    for (int t = 0; t < options.taps; ++t) {
+        if (!std::isfinite(options.weights[t])) {
+            return false;
+        }
+    }
+    for (int i = 0; i < 256; ++i) {
+        if (!std::isfinite(tables.linear[i])) {
+            return false;
+        }
+    }
     const int fw = image.frame_width, fh = image.frame_height, last = image.level_count - 1;
-    const size_t base = static_cast<size_t>(fw) * fh * 4u;
+    const uint64_t frame_texels = static_cast<uint64_t>(fw) * static_cast<uint64_t>(fh);
+    if (frame_texels > (std::numeric_limits<size_t>::max() - 16u) / (8u * sizeof(float))) {
+        return false;
+    }
+    const size_t base = static_cast<size_t>(frame_texels * 4u);
     // Every level's floats one after the other (less than 4/3 of the base), then the rows of a pass.
     std::unique_ptr<float[]> memory(new (std::nothrow) float[base + base / 2 + base / 2 + 16]);
     if (memory == nullptr) {
@@ -147,14 +188,15 @@ bool FilterSprite(const Image& image, const Options& options, const Tables& tabl
         cutout = cutout && invisible;
     }
 
-    for (int top = 0; top + fh <= image.height; top += fh) {
-        for (int left = 0; left + fw <= image.width; left += fw) {
+    for (int top = 0; top <= image.height - fh; top += fh) {
+        for (int left = 0; left <= image.width - fw; left += fw) {
             float* level = memory.get();
             uint64_t covered = 0;
+            const size_t fw_floats = static_cast<size_t>(fw) * 4u;
             for (int y = 0; y < fh; ++y) {
                 const uint8_t* in = image.levels[0] + (static_cast<size_t>(top + y) * image.width + left) * 4u;
-                float* out = level + static_cast<size_t>(y) * fw * 4u;
-                for (int x = 0; x < fw * 4; x += 4) {
+                float* out = level + static_cast<size_t>(y) * fw_floats;
+                for (size_t x = 0; x < fw_floats; x += 4u) {
                     const float alpha = static_cast<float>(in[x + 3]) * (1.0f / 255.0f);
                     out[x] = tables.linear[in[x]] * alpha;
                     out[x + 1] = tables.linear[in[x + 1]] * alpha;
@@ -165,17 +207,18 @@ bool FilterSprite(const Image& image, const Options& options, const Tables& tabl
             }
             for (int l = 1; l <= last; ++l) {
                 const int w = fw >> l, h = fh >> l, stride = image.width >> l;
+                const size_t w_floats = static_cast<size_t>(w) * 4u;
                 float* next = level + static_cast<size_t>(w) * h * 16u;
                 Halve(level, w * 2, h * 2, options, rows, next);
                 level = next;
                 uint8_t* corner = image.levels[l] + (static_cast<size_t>(top >> l) * stride + (left >> l)) * 4u;
                 uint32_t histogram[256] = {};
                 for (int y = 0; y < h; ++y) {
-                    const float* in = level + static_cast<size_t>(y) * w * 4u;
+                    const float* in = level + static_cast<size_t>(y) * w_floats;
                     uint8_t* out = corner + static_cast<size_t>(y) * stride * 4u;
-                    for (int x = 0; x < w * 4; x += 4) {
+                    for (size_t x = 0; x < w_floats; x += 4u) {
                         const float alpha = in[x + 3];
-                        const int stored = static_cast<int>(alpha * 255.0f + 0.5f);
+                        const int stored = std::min(255, std::max(0, static_cast<int>(alpha * 255.0f + 0.5f)));
                         ++histogram[stored];
                         if (alpha >= kInvisible) {
                             const float scale = 1.0f / alpha;
@@ -197,7 +240,7 @@ bool FilterSprite(const Image& image, const Options& options, const Tables& tabl
                     }
                     for (int y = 0; y < h; ++y) {
                         uint8_t* out = corner + static_cast<size_t>(y) * stride * 4u;
-                        for (int x = 3; x < w * 4; x += 4) {
+                        for (size_t x = 3; x < w_floats; x += 4u) {
                             out[x] = scaled[out[x]];
                         }
                     }
@@ -231,10 +274,11 @@ bool FilterSprite(const Image& image, const Options& options, const Tables& tabl
                                 + (static_cast<size_t>((top >> (l + 1)) + y / 2) * (image.width >> (l + 1)) + (left >> (l + 1))) * 4u;
                     }
                     for (int x = 0; x < w; ++x) {
-                        const bool invisible = l == 0 ? out[x * 4 + 3] == 0
+                        const size_t bx = static_cast<size_t>(x) * 4u;
+                        const bool invisible = l == 0 ? out[bx + 3] == 0
                                                       : level[(static_cast<size_t>(y) * w + x) * 4u + 3] < kInvisible;
                         if (invisible) {
-                            std::memcpy(out + x * 4, above == nullptr ? around : above + (x / 2) * 4, 3);
+                            std::memcpy(out + bx, above == nullptr ? around : above + static_cast<size_t>(x / 2) * 4u, 3);
                         }
                     }
                 }

@@ -234,12 +234,17 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             // From the cache, but the deep levels' RGBA (for per-block frame patches) is rebuilt.
             AtlasPixels atlasPixels = AtlasPixels.assemble(sprites, width, height, mipLevel, null);
             CompressedAtlas chain = stored;
-            job = CompletableFuture.supplyAsync(() -> {
-                try (atlasPixels) {
-                    return chain.withRetained(AtlasEncoder.retainedLevels(
-                            atlasPixels, width, height, mipLevel, retainFrom));
-                }
-            }, TesseraCompat.backgroundExecutor());
+            try {
+                job = CompletableFuture.supplyAsync(() -> {
+                    try (atlasPixels) {
+                        return chain.withRetained(AtlasEncoder.retainedLevels(
+                                atlasPixels, width, height, mipLevel, retainFrom));
+                    }
+                }, TesseraCompat.backgroundExecutor());
+            } catch (Throwable t) {
+                atlasPixels.close();
+                throw t;
+            }
         } else if (stored != null) {
             job = CompletableFuture.completedFuture(stored);
         } else {
@@ -248,26 +253,31 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             if (atlasPixels == null) {
                 return;
             }
-            ReusedBlocks reuse = ReusedBlocks.of(GameSprites.nativeSprites(sprites.toArray(new TextureAtlasSprite[0]), frames));
-            // Encoding (and mip generation) runs off the render thread; only the GL
-            // upload hops back.
-            job = CompletableFuture.supplyAsync(() -> {
-                CompressedAtlas encoded;
-                boolean refused;
-                try (atlasPixels) {
-                    encoded = AtlasEncoder.encode(name, plan.target(), atlasPixels, width, height, mipLevel, retainFrom, reuse);
-                    refused = !encoded.isComplete() && plan.fallback() != null;
-                    if (refused) {
-                        encoded = AtlasEncoder.encode(name, plan.fallback(), atlasPixels, width, height, mipLevel, Integer.MAX_VALUE, reuse);
+            try {
+                ReusedBlocks reuse = ReusedBlocks.of(GameSprites.nativeSprites(sprites.toArray(new TextureAtlasSprite[0]), frames));
+                // Encoding (and mip generation) runs off the render thread; only the GL
+                // upload hops back.
+                job = CompletableFuture.supplyAsync(() -> {
+                    CompressedAtlas encoded;
+                    boolean refused;
+                    try (atlasPixels) {
+                        encoded = AtlasEncoder.encode(name, plan.target(), atlasPixels, width, height, mipLevel, retainFrom, reuse);
+                        refused = !encoded.isComplete() && plan.fallback() != null;
+                        if (refused) {
+                            encoded = AtlasEncoder.encode(name, plan.fallback(), atlasPixels, width, height, mipLevel, Integer.MAX_VALUE, reuse);
+                        }
                     }
-                }
-                // Written to the disk cache on its own task: the upload does not wait for zstd.
-                CompressedAtlas chain = encoded;
-                boolean inFallback = refused;
-                CompletableFuture.runAsync(() -> AtlasChains.store(fingerprint, chain, inFallback, reuse),
-                        TesseraCompat.backgroundExecutor());
-                return encoded;
-            }, TesseraCompat.backgroundExecutor());
+                    // Written to the disk cache on its own task: the upload does not wait for zstd.
+                    CompressedAtlas chain = encoded;
+                    boolean inFallback = refused;
+                    CompletableFuture.runAsync(() -> AtlasChains.store(fingerprint, chain, inFallback, reuse),
+                            TesseraCompat.backgroundExecutor());
+                    return encoded;
+                }, TesseraCompat.backgroundExecutor());
+            } catch (Throwable t) {
+                atlasPixels.close();
+                throw t;
+            }
         }
 
         if (AtlasShaders.isBlocks(name) && AtlasStreaming.wanted() && AtlasStreaming.ready()) {

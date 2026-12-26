@@ -3,9 +3,9 @@
 
 namespace tessera {
 
-bool StartThread(std::vector<std::thread>& threads, const std::function<void()>& body) {
+bool StartThread(std::vector<std::thread>& threads, void (*entry)(void*), void* context) {
     try {
-        threads.emplace_back(body);
+        threads.emplace_back(entry, context);
         return true;
     } catch (...) {
         return false;

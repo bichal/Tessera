@@ -7,6 +7,7 @@ import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
+import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.GpuTextureSupport;
 import net.bichal.mods.tessera.compress.LooseTextures;
 import net.bichal.mods.tessera.compress.SpriteImages;
@@ -102,6 +103,7 @@ public final class Tessera {
         EntityDrawing.refresh();
         MeshBuilding.refresh();
         // Whatever has been turned off finishes what it had begun.
+        Health.always(Module.ANIMATIONS, CompressedAnimationUploader::tick);
         Health.always(Module.MEMORY, SpriteImages::tick);
         Health.always(Module.LOOSE_TEXTURES, LooseTextures::tick);
         Health.guard(Module.SHADERS, AtlasShaders::tick);

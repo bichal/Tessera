@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.function.Supplier;
 
 /**
@@ -41,10 +42,14 @@ public final class Health {
 
     private static final Map<Module, Failure> FAILED = new ConcurrentHashMap<>();
     private static final Set<Module> TRIED = ConcurrentHashMap.newKeySet();
+    /** Lock-free fast-path state per Module ordinal: 0 = untested, 1 = ok, 2 = failed. */
+    private static final AtomicIntegerArray FAST_STATE = new AtomicIntegerArray(Module.values().length);
     /** -Dtessera.health.fail=SHADERS,STREAMING: these fail their test, to see what happens then. */
     private static final List<String> TO_FAIL = Arrays.asList(System.getProperty("tessera.health.fail", "").split(","));
+    private static final String BREAK_PROP = System.getProperty("tessera.health.break", "");
+    private static final boolean HAS_BREAKS = !BREAK_PROP.isEmpty();
     /** -Dtessera.health.break=ANIMATIONS: these throw after a while, as something that stops working does; GLSL spoils the shaders. */
-    private static final List<String> TO_BREAK = Arrays.asList(System.getProperty("tessera.health.break", "").split(","));
+    private static final List<String> TO_BREAK = HAS_BREAKS ? Arrays.asList(BREAK_PROP.split(",")) : List.of();
     /** -Dtessera.health.trust=WORLD: these are not tried first, to measure them with a driver that draws nothing. */
     private static final List<String> TO_TRUST = Arrays.asList(System.getProperty("tessera.health.trust", "").split(","));
     private static final AtomicInteger USES = new AtomicInteger();
@@ -86,11 +91,16 @@ public final class Health {
 
     /** Whether a module can be used: its first use tries it. Any thread. */
     public static boolean ok(Module module) {
-        if (!FAILED.isEmpty() && FAILED.containsKey(module)) {
+        int fast = FAST_STATE.get(module.ordinal());
+        if (fast == 1) {
+            return true;
+        }
+        if (fast == 2) {
             return false;
         }
-        if (TRIED.contains(module)) {
-            return true;
+        if (!FAILED.isEmpty() && FAILED.containsKey(module)) {
+            FAST_STATE.set(module.ordinal(), 2);
+            return false;
         }
         synchronized (module) {
             if (!TRIED.contains(module) && !FAILED.containsKey(module)) {
@@ -105,12 +115,14 @@ public final class Health {
                 TRIED.add(module);
             }
         }
-        return !FAILED.containsKey(module);
+        boolean healthy = !FAILED.containsKey(module);
+        FAST_STATE.set(module.ordinal(), healthy ? 1 : 2);
+        return healthy;
     }
 
     /** Whether it has failed, without trying it. */
     public static boolean failed(Module module) {
-        return !FAILED.isEmpty() && FAILED.containsKey(module);
+        return FAST_STATE.get(module.ordinal()) == 2 || (!FAILED.isEmpty() && FAILED.containsKey(module));
     }
 
     // ---- failing ----
@@ -129,6 +141,7 @@ public final class Health {
 
     private static void turnOff(Module module, String why, Throwable cause) {
         String said = cause == null ? why : why + ": " + describe(cause);
+        FAST_STATE.set(module.ordinal(), 2);
         if (FAILED.putIfAbsent(module, new Failure(module, said, false)) == null) {
             LOGGER.error("{} has been turned off: {}. The game goes on without it; Tessera's settings can turn it on again.", module, said, cause);
         }
@@ -149,6 +162,7 @@ public final class Health {
 
     /** Turned off from the start: its fault, the last time. */
     static void crashed(Module module, String how) {
+        FAST_STATE.set(module.ordinal(), 2);
         FAILED.put(module, new Failure(module, how, true));
         LOGGER.warn("{} stays off: the game crashed in it the last time ({}). Tessera's settings can turn it on again.", module, how);
     }
@@ -167,13 +181,13 @@ public final class Health {
     }
 
     private static void breakIfTold(Module module) {
-        if (breaks(module.name()) && USES.incrementAndGet() > 20) {
+        if (HAS_BREAKS && breaks(module.name()) && USES.incrementAndGet() > 20) {
             throw new IllegalStateException("told to break");
         }
     }
 
     public static boolean breaks(String what) {
-        return TO_BREAK.contains(what);
+        return HAS_BREAKS && TO_BREAK.contains(what);
     }
 
     public static boolean trusts(Module module) {
@@ -255,6 +269,7 @@ public final class Health {
         CrashReports.forgive(module);
         TRIED.remove(module); // first: one that is on without having been tried is taken to work
         FAILED.remove(module);
+        FAST_STATE.set(module.ordinal(), 0);
         if (module == Module.GPU) {
             GpuCompression.forget();
         } else if (module == Module.CACHE) {

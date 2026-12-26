@@ -13,12 +13,14 @@
 #include "parallel.h"
 
 #include <cfloat>
+#include <cmath>
 #include <cstring>
 #include <cstdint>
 #include <algorithm>
+#include <limits>
 #include <memory>
 #include <mutex>
-#include <vector>
+#include <new>
 
 // Constants and Configuration
 
@@ -116,12 +118,16 @@ public:
         for (uint32_t s = size; s > 1; s /= 2) {
             --shift_;
         }
-        entries_.reset(new Entry[size]());
+        entries_.reset(new (std::nothrow) Entry[size]());
     }
 
     /// Writes the encoded form of `texels` (64 bytes) to `out`, calling encode(out) if it is new.
     template <class Encode>
     void Get(const uint8_t* texels, uint8_t* out, Encode encode) {
+        if (entries_ == nullptr) {
+            encode(out);
+            return;
+        }
         uint64_t words[8];
         std::memcpy(words, texels, 64);
         uint64_t hash = 0;
@@ -272,28 +278,60 @@ static constexpr jint kTesseraJniAbiVersion = 5;
 /// Ints per sprite in the `places` array of the sprite entry points: x, y, width, height, padding, stride.
 static constexpr jsize kPlaceInts = 6;
 
-/// Reads the sprites Java describes; empty if any of them makes no sense (a closed image, a bad size).
-static std::vector<tessera_atlas::Sprite> ReadSprites(JNIEnv* env, jlongArray addresses, jintArray places) {
+static bool DirectRead(JNIEnv* env, jobject buf, const uint8_t*& ptr, uint64_t& cap) {
+    if (buf == nullptr) {
+        return false;
+    }
+    void* addr = env->GetDirectBufferAddress(buf);
+    const jlong size = env->GetDirectBufferCapacity(buf);
+    if (addr == nullptr || size < 0) {
+        return false;
+    }
+    ptr = static_cast<const uint8_t*>(addr);
+    cap = static_cast<uint64_t>(size);
+    return true;
+}
+
+static bool DirectWrite(JNIEnv* env, jobject buf, uint8_t*& ptr, uint64_t& cap) {
+    const uint8_t* ro = nullptr;
+    if (!DirectRead(env, buf, ro, cap)) {
+        return false;
+    }
+    ptr = const_cast<uint8_t*>(ro);
+    return true;
+}
+
+/// Reads the sprites Java describes; nullptr if any of them makes no sense (a closed image, a bad size, OOM).
+static std::unique_ptr<tessera_atlas::Sprite[]> ReadSprites(
+    JNIEnv* env, jlongArray addresses, jintArray places, size_t& out_count
+) {
+    out_count = 0;
     if (addresses == nullptr || places == nullptr) {
-        return {};
+        return nullptr;
     }
     const jsize count = env->GetArrayLength(addresses);
-    if (count <= 0 || env->GetArrayLength(places) != count * kPlaceInts) {
-        return {};
+    if (count <= 0 || count > std::numeric_limits<jsize>::max() / kPlaceInts
+        || env->GetArrayLength(places) != count * kPlaceInts) {
+        return nullptr;
     }
-    std::vector<jlong> address(static_cast<size_t>(count));
-    std::vector<jint> place(static_cast<size_t>(count) * kPlaceInts);
-    env->GetLongArrayRegion(addresses, 0, count, address.data());
-    env->GetIntArrayRegion(places, 0, count * kPlaceInts, place.data());
-    std::vector<tessera_atlas::Sprite> sprites(static_cast<size_t>(count));
-    for (size_t i = 0; i < sprites.size(); ++i) {
+    const size_t n = static_cast<size_t>(count);
+    std::unique_ptr<jlong[]> address(new (std::nothrow) jlong[n]);
+    std::unique_ptr<jint[]> place(new (std::nothrow) jint[n * kPlaceInts]);
+    std::unique_ptr<tessera_atlas::Sprite[]> sprites(new (std::nothrow) tessera_atlas::Sprite[n]);
+    if (address == nullptr || place == nullptr || sprites == nullptr) {
+        return nullptr;
+    }
+    env->GetLongArrayRegion(addresses, 0, count, address.get());
+    env->GetIntArrayRegion(places, 0, count * kPlaceInts, place.get());
+    for (size_t i = 0; i < n; ++i) {
         const jint* p = &place[i * kPlaceInts];
         if (address[i] == 0 || p[2] <= 0 || p[3] <= 0 || p[4] < 0 || p[5] < p[2]) {
-            return {};
+            return nullptr;
         }
         sprites[i] = {reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(address[i])),
                       p[5], p[0], p[1], p[2], p[3], p[4]};
     }
+    out_count = n;
     return sprites;
 }
 
@@ -313,21 +351,17 @@ Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeCompre
     JNIEnv* env, jclass, jobject src, jint width, jint height, jint quality, jboolean bc7, jboolean bleed,
     jobject dst
 ) {
-    if (width <= 0 || height <= 0) {
-        return -1;
-    }
-    auto* in = static_cast<const uint8_t*>(env->GetDirectBufferAddress(src));
-    auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(dst));
-    jlong in_capacity = env->GetDirectBufferCapacity(src);
-    jlong out_capacity = env->GetDirectBufferCapacity(dst);
+    const uint8_t* in = nullptr;
+    uint8_t* out = nullptr;
+    uint64_t in_capacity = 0, out_capacity = 0;
     // Bounds are re-checked here, not trusted from Java: an undersized input
     // would otherwise be an out-of-bounds native read.
-    if (in == nullptr || out == nullptr || in_capacity < 0 || out_capacity < 0
-        || static_cast<uint64_t>(in_capacity) < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u) {
+    if (width <= 0 || height <= 0 || !DirectRead(env, src, in, in_capacity) || !DirectWrite(env, dst, out, out_capacity)
+        || in_capacity < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u) {
         return -1;
     }
     return static_cast<jlong>(EncodeInto(in, static_cast<uint32_t>(width), static_cast<uint32_t>(height),
-                                         quality, bc7 == JNI_TRUE, bleed == JNI_TRUE, out, static_cast<uint64_t>(out_capacity)));
+                                         quality, bc7 == JNI_TRUE, bleed == JNI_TRUE, out, out_capacity));
 }
 
 /// Digest of an atlas's sprites (tessera_atlas::DigestSprites).
@@ -339,12 +373,16 @@ JNIEXPORT jint JNICALL
 Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeDigestSprites(
     JNIEnv* env, jclass, jlongArray addresses, jintArray places, jlongArray digest
 ) {
-    const std::vector<tessera_atlas::Sprite> sprites = ReadSprites(env, addresses, places);
-    if (sprites.empty() || digest == nullptr || env->GetArrayLength(digest) != 2) {
+    size_t count = 0;
+    const auto sprites = ReadSprites(env, addresses, places, count);
+    if (sprites == nullptr || count == 0 || digest == nullptr || env->GetArrayLength(digest) != 2) {
         return -1;
     }
     uint64_t hash[2];
-    const tessera_atlas::Alpha alpha = tessera_atlas::DigestSprites(sprites.data(), sprites.size(), hash);
+    const tessera_atlas::Alpha alpha = tessera_atlas::DigestSprites(sprites.get(), count, hash);
+    if (alpha < 0) {
+        return -1;
+    }
     const jlong out[2] = {static_cast<jlong>(hash[0]), static_cast<jlong>(hash[1])};
     env->SetLongArrayRegion(digest, 0, 2, out);
     return alpha;
@@ -357,17 +395,18 @@ JNIEXPORT jint JNICALL
 Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeAssembleSprites(
     JNIEnv* env, jclass, jlongArray addresses, jintArray places, jobject dst, jint width, jint height
 ) {
-    if (width <= 0 || height <= 0) {
+    uint8_t* out = nullptr;
+    uint64_t capacity = 0;
+    if (width <= 0 || height <= 0 || !DirectWrite(env, dst, out, capacity)
+        || capacity < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u) {
         return -1;
     }
-    auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(dst));
-    const jlong capacity = env->GetDirectBufferCapacity(dst);
-    const std::vector<tessera_atlas::Sprite> sprites = ReadSprites(env, addresses, places);
-    if (out == nullptr || capacity < 0 || sprites.empty()
-        || static_cast<uint64_t>(capacity) < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u) {
+    size_t count = 0;
+    const auto sprites = ReadSprites(env, addresses, places, count);
+    if (sprites == nullptr || count == 0) {
         return -1;
     }
-    tessera_atlas::AssembleSprites(sprites.data(), sprites.size(), out, width, height);
+    tessera_atlas::AssembleSprites(sprites.get(), count, out, width, height);
     return 0;
 }
 
@@ -379,14 +418,13 @@ JNIEXPORT jint JNICALL
 Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeBuildMipChain(
     JNIEnv* env, jclass, jobject chain, jint width, jint height, jint levels
 ) {
-    if (width <= 0 || height <= 0 || levels <= 0 || levels > 32) {
+    uint8_t* texels = nullptr;
+    uint64_t capacity = 0;
+    if (width <= 0 || height <= 0 || levels <= 0 || levels > 32 || !DirectWrite(env, chain, texels, capacity)) {
         return -1;
     }
-    auto* texels = static_cast<uint8_t*>(env->GetDirectBufferAddress(chain));
-    const jlong capacity = env->GetDirectBufferCapacity(chain);
-    if (texels == nullptr || capacity < 0
-        || static_cast<uint64_t>(capacity) < tessera_atlas::ChainBytes(static_cast<uint32_t>(width),
-                                                                       static_cast<uint32_t>(height), levels)) {
+    const uint64_t need = tessera_atlas::ChainBytes(static_cast<uint32_t>(width), static_cast<uint32_t>(height), levels);
+    if (need == std::numeric_limits<uint64_t>::max() || capacity < need) {
         return -1;
     }
     tessera_atlas::BuildMipChain(texels, static_cast<uint32_t>(width), static_cast<uint32_t>(height), levels);
@@ -405,15 +443,18 @@ JNIEXPORT jint JNICALL
 Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeFilterSprite(
     JNIEnv* env, jclass, jlongArray levels, jintArray layout, jfloatArray weights, jobject linear, jobject encoded
 ) {
-    if (levels == nullptr || layout == nullptr || weights == nullptr || env->GetArrayLength(layout) != 5) {
+    if (levels == nullptr || layout == nullptr || weights == nullptr || linear == nullptr || encoded == nullptr
+        || env->GetArrayLength(layout) != 5) {
         return -1;
     }
     const jsize count = env->GetArrayLength(levels), taps = env->GetArrayLength(weights);
     const auto* to_linear = static_cast<const float*>(env->GetDirectBufferAddress(linear));
     const auto* to_bytes = static_cast<const uint8_t*>(env->GetDirectBufferAddress(encoded));
+    const jlong linear_cap = env->GetDirectBufferCapacity(linear);
+    const jlong encoded_cap = env->GetDirectBufferCapacity(encoded);
     if (count < 2 || count > tessera_mips::kMaxLevels || taps < 1 || taps > tessera_mips::kMaxTaps
-        || to_linear == nullptr || to_bytes == nullptr || env->GetDirectBufferCapacity(linear) < 256
-        || env->GetDirectBufferCapacity(encoded) < tessera_mips::kEncodeSteps) {
+        || to_linear == nullptr || to_bytes == nullptr || linear_cap < 256
+        || encoded_cap < tessera_mips::kEncodeSteps) {
         return -1;
     }
     jint l[5];
@@ -447,17 +488,15 @@ JNIEXPORT jdouble JNICALL
 Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativePunchThrough(
     JNIEnv* env, jclass, jobject rgba, jint width, jint height, jobject blocks
 ) {
-    if (width <= 0 || height <= 0) {
+    const uint8_t* texels = nullptr;
+    uint8_t* out = nullptr;
+    uint64_t in_capacity = 0, out_capacity = 0;
+    if (width <= 0 || height <= 0 || !DirectRead(env, rgba, texels, in_capacity)
+        || !DirectWrite(env, blocks, out, out_capacity)) {
         return -1.0;
     }
-    auto* texels = static_cast<const uint8_t*>(env->GetDirectBufferAddress(rgba));
-    auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(blocks));
-    const jlong in_capacity = env->GetDirectBufferCapacity(rgba);
-    const jlong out_capacity = env->GetDirectBufferCapacity(blocks);
     const uint64_t need = ((static_cast<uint64_t>(width) + 3u) / 4u) * ((static_cast<uint64_t>(height) + 3u) / 4u) * 8u;
-    if (texels == nullptr || out == nullptr || in_capacity < 0 || out_capacity < 0
-        || static_cast<uint64_t>(in_capacity) < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u
-        || static_cast<uint64_t>(out_capacity) < need) {
+    if (in_capacity < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u || out_capacity < need) {
         return -1.0;
     }
     return tessera_bc1::PunchThrough(texels, static_cast<uint32_t>(width), static_cast<uint32_t>(height), out);
@@ -476,53 +515,80 @@ Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeBuildF
     JNIEnv* env, jclass, jobject image, jint stride, jint image_height, jintArray map_x, jintArray map_y,
     jintArray corners, jdoubleArray weights, jint blend, jlong seed, jobject dst, jlongArray hashes
 ) {
+    const uint8_t* texels = nullptr;
+    uint8_t* out = nullptr;
+    uint64_t in_capacity = 0, out_capacity = 0;
     if (stride <= 0 || image_height <= 0 || map_x == nullptr || map_y == nullptr || corners == nullptr
-        || weights == nullptr || hashes == nullptr || blend < 0 || blend > tessera_frames::kShader) {
+        || weights == nullptr || hashes == nullptr || blend < 0 || blend > tessera_frames::kShader
+        || !DirectRead(env, image, texels, in_capacity) || !DirectWrite(env, dst, out, out_capacity)) {
         return -1;
     }
     const jsize width = env->GetArrayLength(map_x), height = env->GetArrayLength(map_y);
     const jsize count = env->GetArrayLength(weights);
-    auto* texels = static_cast<const uint8_t*>(env->GetDirectBufferAddress(image));
-    auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(dst));
-    const jlong in_capacity = env->GetDirectBufferCapacity(image);
-    const jlong out_capacity = env->GetDirectBufferCapacity(dst);
-    if (width <= 0 || height <= 0 || count <= 0 || env->GetArrayLength(corners) != count * 4
-        || env->GetArrayLength(hashes) < count || texels == nullptr || out == nullptr
-        || in_capacity < static_cast<jlong>(stride) * image_height * 4
-        || out_capacity < static_cast<jlong>(width) * height * 4 * count) {
+    if (width <= 0 || height <= 0 || count <= 0 || count > std::numeric_limits<jsize>::max() / 4
+        || env->GetArrayLength(corners) != count * 4 || env->GetArrayLength(hashes) < count) {
         return -1;
     }
-    std::vector<jint> columns(static_cast<size_t>(width)), rows(static_cast<size_t>(height));
-    std::vector<jint> corner(static_cast<size_t>(count) * 4u);
-    std::vector<jdouble> weight(static_cast<size_t>(count));
-    env->GetIntArrayRegion(map_x, 0, width, columns.data());
-    env->GetIntArrayRegion(map_y, 0, height, rows.data());
-    env->GetIntArrayRegion(corners, 0, count * 4, corner.data());
-    env->GetDoubleArrayRegion(weights, 0, count, weight.data());
-    const jint last_x = *std::max_element(columns.begin(), columns.end());
-    const jint last_y = *std::max_element(rows.begin(), rows.end());
-    if (*std::min_element(columns.begin(), columns.end()) < 0 || *std::min_element(rows.begin(), rows.end()) < 0
-        || last_x >= stride || last_y >= image_height) {
+    const uint64_t in_texels = static_cast<uint64_t>(stride) * static_cast<uint64_t>(image_height);
+    const uint64_t frame_texels = static_cast<uint64_t>(width) * static_cast<uint64_t>(height);
+    if (in_texels > in_capacity / 4u || frame_texels > out_capacity / 4u
+        || static_cast<uint64_t>(count) > (out_capacity / 4u) / frame_texels) {
         return -1;
+    }
+    const size_t w_n = static_cast<size_t>(width), h_n = static_cast<size_t>(height), c_n = static_cast<size_t>(count);
+    std::unique_ptr<jint[]> raw_cols(new (std::nothrow) jint[w_n]);
+    std::unique_ptr<jint[]> raw_rows(new (std::nothrow) jint[h_n]);
+    std::unique_ptr<int32_t[]> cols(new (std::nothrow) int32_t[w_n]);
+    std::unique_ptr<int32_t[]> rows(new (std::nothrow) int32_t[h_n]);
+    std::unique_ptr<jint[]> corner(new (std::nothrow) jint[c_n * 4u]);
+    std::unique_ptr<jdouble[]> weight(new (std::nothrow) jdouble[c_n]);
+    std::unique_ptr<tessera_frames::Frame[]> frames(new (std::nothrow) tessera_frames::Frame[c_n]);
+    std::unique_ptr<uint64_t[]> hash(new (std::nothrow) uint64_t[c_n]);
+    std::unique_ptr<jlong[]> jhashes(new (std::nothrow) jlong[c_n]);
+    if (!raw_cols || !raw_rows || !cols || !rows || !corner || !weight || !frames || !hash || !jhashes) {
+        return -1;
+    }
+    env->GetIntArrayRegion(map_x, 0, width, raw_cols.get());
+    env->GetIntArrayRegion(map_y, 0, height, raw_rows.get());
+    env->GetIntArrayRegion(corners, 0, count * 4, corner.get());
+    env->GetDoubleArrayRegion(weights, 0, count, weight.get());
+    int32_t last_x = 0, last_y = 0;
+    for (size_t i = 0; i < w_n; ++i) {
+        const int32_t v = static_cast<int32_t>(raw_cols[i]);
+        if (v < 0 || v >= stride) {
+            return -1;
+        }
+        cols[i] = v;
+        last_x = std::max(last_x, v);
+    }
+    for (size_t i = 0; i < h_n; ++i) {
+        const int32_t v = static_cast<int32_t>(raw_rows[i]);
+        if (v < 0 || v >= image_height) {
+            return -1;
+        }
+        rows[i] = v;
+        last_y = std::max(last_y, v);
     }
     auto inside = [&](jint x, jint y) {
         return x >= 0 && y >= 0 && x < stride - last_x && y < image_height - last_y;
     };
-    std::vector<tessera_frames::Frame> frames(static_cast<size_t>(count));
-    for (size_t i = 0; i < frames.size(); ++i) {
-        const jint* c = &corner[i * 4];
-        if (!inside(c[0], c[1]) || (weight[i] >= 0.0 && !inside(c[2], c[3]))) {
+    for (size_t i = 0; i < c_n; ++i) {
+        const jint* c = &corner[i * 4u];
+        const double w = static_cast<double>(weight[i]);
+        if (!std::isfinite(w) || !inside(c[0], c[1]) || (w >= 0.0 && (w > 1.0 || !inside(c[2], c[3])))) {
             return -1;
         }
-        frames[i] = {c[0], c[1], c[2], c[3], weight[i]};
+        frames[i] = {static_cast<int32_t>(c[0]), static_cast<int32_t>(c[1]),
+                     static_cast<int32_t>(c[2]), static_cast<int32_t>(c[3]), w};
     }
-    std::vector<uint64_t> hash(static_cast<size_t>(count));
-    // jint is long in the Windows headers of older JDKs: as wide as int, but another type.
-    const tessera_frames::Region region{texels, stride, width, height, reinterpret_cast<const int32_t*>(columns.data()),
-                                        reinterpret_cast<const int32_t*>(rows.data())};
-    tessera_frames::BuildFrames(region, frames.data(), frames.size(), static_cast<tessera_frames::Blend>(blend),
-                                static_cast<uint64_t>(seed), out, hash.data());
-    env->SetLongArrayRegion(hashes, 0, count, reinterpret_cast<const jlong*>(hash.data()));
+    const tessera_frames::Region region{texels, static_cast<int32_t>(stride), static_cast<int32_t>(width),
+                                        static_cast<int32_t>(height), cols.get(), rows.get()};
+    tessera_frames::BuildFrames(region, frames.get(), c_n, static_cast<tessera_frames::Blend>(blend),
+                                static_cast<uint64_t>(seed), out, hash.get());
+    for (size_t i = 0; i < c_n; ++i) {
+        jhashes[i] = static_cast<jlong>(hash[i]);
+    }
+    env->SetLongArrayRegion(hashes, 0, count, jhashes.get());
     return 0;
 }
 
@@ -532,13 +598,10 @@ JNIEXPORT jint JNICALL
 Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeBleed(
     JNIEnv* env, jclass, jobject rgba, jint width, jint height
 ) {
-    if (width <= 0 || height <= 0) {
-        return -1;
-    }
-    auto* texels = static_cast<uint8_t*>(env->GetDirectBufferAddress(rgba));
-    const jlong capacity = env->GetDirectBufferCapacity(rgba);
-    if (texels == nullptr || capacity < 0
-        || static_cast<uint64_t>(capacity) < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u) {
+    uint8_t* texels = nullptr;
+    uint64_t capacity = 0;
+    if (width <= 0 || height <= 0 || !DirectWrite(env, rgba, texels, capacity)
+        || capacity < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u) {
         return -1;
     }
     tessera_atlas::BleedImage(texels, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
@@ -553,19 +616,17 @@ JNIEXPORT jint JNICALL
 Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeDecompressBc7(
     JNIEnv* env, jclass, jobject src, jint width, jint height, jobject dst
 ) {
-    if (width <= 0 || height <= 0) {
+    const uint8_t* in = nullptr;
+    uint8_t* out = nullptr;
+    uint64_t in_capacity = 0, out_capacity = 0;
+    if (width <= 0 || height <= 0 || !DirectRead(env, src, in, in_capacity) || !DirectWrite(env, dst, out, out_capacity)) {
         return -1;
     }
-    auto* in = static_cast<const uint8_t*>(env->GetDirectBufferAddress(src));
-    auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(dst));
-    jlong in_capacity = env->GetDirectBufferCapacity(src);
-    jlong out_capacity = env->GetDirectBufferCapacity(dst);
     const uint64_t blocks_x = (static_cast<uint64_t>(width) + 3u) / 4u;
     const uint64_t blocks_y = (static_cast<uint64_t>(height) + 3u) / 4u;
     const uint64_t need_in = blocks_x * blocks_y * 16u;
     const uint64_t need_out = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u;
-    if (in == nullptr || out == nullptr || in_capacity < 0 || out_capacity < 0
-        || static_cast<uint64_t>(in_capacity) < need_in || static_cast<uint64_t>(out_capacity) < need_out) {
+    if (in_capacity < need_in || out_capacity < need_out) {
         return -1;
     }
     for (uint64_t by = 0; by < blocks_y; ++by) {
@@ -593,40 +654,36 @@ JNIEXPORT jlong JNICALL
 Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeCompressAstc(
     JNIEnv* env, jclass, jobject src, jint width, jint height, jint block_w, jint block_h, jint quality, jobject dst
 ) {
-    if (width <= 0 || height <= 0 || block_w < 4 || block_h < 4 || block_w > 12 || block_h > 12) {
-        return -1;
-    }
-    auto* in = static_cast<const uint8_t*>(env->GetDirectBufferAddress(src));
-    auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(dst));
-    jlong in_capacity = env->GetDirectBufferCapacity(src);
-    jlong out_capacity = env->GetDirectBufferCapacity(dst);
+    const uint8_t* in = nullptr;
+    uint8_t* out = nullptr;
+    uint64_t in_capacity = 0, out_capacity = 0;
     // Re-checked here, not trusted from Java: an undersized input would be an out-of-bounds native read.
-    if (in == nullptr || out == nullptr || in_capacity < 0 || out_capacity < 0
-        || static_cast<uint64_t>(in_capacity) < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u) {
+    if (width <= 0 || height <= 0 || block_w < 4 || block_h < 4 || block_w > 12 || block_h > 12
+        || !DirectRead(env, src, in, in_capacity) || !DirectWrite(env, dst, out, out_capacity)
+        || in_capacity < static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u) {
         return -1;
     }
     return static_cast<jlong>(tessera_astc::Compress(
         in, static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint32_t>(block_w),
-        static_cast<uint32_t>(block_h), quality, out, static_cast<uint64_t>(out_capacity)));
+        static_cast<uint32_t>(block_h), quality, out, out_capacity));
 }
 
 JNIEXPORT jint JNICALL
 Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeDecompressAstc(
     JNIEnv* env, jclass, jobject src, jint width, jint height, jint block_w, jint block_h, jobject dst
 ) {
-    if (width <= 0 || height <= 0 || block_w < 4 || block_h < 4 || block_w > 12 || block_h > 12) {
+    const uint8_t* in = nullptr;
+    uint8_t* out = nullptr;
+    uint64_t in_capacity = 0, out_capacity = 0;
+    if (width <= 0 || height <= 0 || block_w < 4 || block_h < 4 || block_w > 12 || block_h > 12
+        || !DirectRead(env, src, in, in_capacity) || !DirectWrite(env, dst, out, out_capacity)) {
         return -1;
     }
-    auto* in = static_cast<const uint8_t*>(env->GetDirectBufferAddress(src));
-    auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(dst));
-    jlong in_capacity = env->GetDirectBufferCapacity(src);
-    jlong out_capacity = env->GetDirectBufferCapacity(dst);
     const uint64_t blocks_x = (static_cast<uint64_t>(width) + static_cast<uint64_t>(block_w) - 1u) / static_cast<uint64_t>(block_w);
     const uint64_t blocks_y = (static_cast<uint64_t>(height) + static_cast<uint64_t>(block_h) - 1u) / static_cast<uint64_t>(block_h);
     const uint64_t need_in = blocks_x * blocks_y * 16u;
     const uint64_t need_out = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u;
-    if (in == nullptr || out == nullptr || in_capacity < 0 || out_capacity < 0
-        || static_cast<uint64_t>(in_capacity) < need_in || static_cast<uint64_t>(out_capacity) < need_out) {
+    if (in_capacity < need_in || out_capacity < need_out) {
         return -1;
     }
     return tessera_astc::Decompress(in, need_in, static_cast<uint32_t>(width), static_cast<uint32_t>(height),

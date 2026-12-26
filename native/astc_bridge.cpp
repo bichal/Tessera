@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -23,6 +24,8 @@ constexpr float kQuality[9] = {0.0f, 2.5f, 5.0f, 7.5f, 10.0f, 25.0f, 60.0f, 98.0
 
 /// Blocks each thread should have to encode (a block takes some microseconds).
 constexpr uint64_t kBlocksPerThread = 64;
+/// Upper bound on worker threads per ASTC call so task storage lives on the stack with no throwing allocations.
+constexpr unsigned kMaxThreads = 128;
 
 constexpr astcenc_swizzle kIdentity = {ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
 
@@ -80,16 +83,31 @@ private:
     unsigned next_ = 0;
 };
 
-IdleContexts& Idle() {
-    static IdleContexts* idle = new IdleContexts(); // never freed: threads of the game may outlive static objects
-    return *idle;
+IdleContexts* Idle() {
+    static IdleContexts* idle = new (std::nothrow) IdleContexts(); // never freed: threads of the game may outlive static objects
+    return idle;
+}
+
+struct CompressTask {
+    astcenc_context* context;
+    astcenc_image* image;
+    uint8_t* out;
+    uint64_t out_size;
+    unsigned index;
+    astcenc_error status;
+};
+
+void CompressWorker(void* raw) {
+    auto* task = static_cast<CompressTask*>(raw);
+    task->status = astcenc_compress_image(task->context, task->image, &kIdentity, task->out, task->out_size, task->index);
 }
 
 }  // namespace
 
 int64_t Compress(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t block_w, uint32_t block_h,
                  int quality_preset, uint8_t* out, uint64_t out_capacity) {
-    if (width == 0 || height == 0) {
+    if (rgba == nullptr || out == nullptr || width == 0 || height == 0
+        || block_w < 4 || block_h < 4 || block_w > 12 || block_h > 12) {
         return -1;
     }
     const uint64_t blocks_x = (static_cast<uint64_t>(width) + block_w - 1u) / block_w;
@@ -102,11 +120,12 @@ int64_t Compress(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t 
 
     // No more than the machine has cores, and only as many as the image keeps busy: astcenc allocates
     // working memory for each.
-    const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
+    const unsigned hardware = std::max(1u, std::min(kMaxThreads, std::thread::hardware_concurrency()));
     const unsigned threads = static_cast<unsigned>(
         std::max<uint64_t>(1u, std::min<uint64_t>(hardware, blocks_x * blocks_y / kBlocksPerThread)));
-    Context context = threads == 1 ? Idle().Take(block_w, block_h, preset)
-                                   : NewContext(block_w, block_h, preset, threads);
+    IdleContexts* idle = Idle();
+    Context context = (threads == 1 && idle != nullptr) ? idle->Take(block_w, block_h, preset)
+                                                        : NewContext(block_w, block_h, preset, threads);
     if (!context) {
         return -1;
     }
@@ -114,33 +133,37 @@ int64_t Compress(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t 
     void* slice = const_cast<uint8_t*>(rgba);
     astcenc_image image{width, height, 1, ASTCENC_TYPE_U8, &slice};
 
-    std::vector<astcenc_error> status(threads, ASTCENC_SUCCESS);
+    CompressTask tasks[kMaxThreads];
+    for (unsigned i = 0; i < threads; ++i) {
+        tasks[i] = {context.get(), &image, out, out_size, i, ASTCENC_SUCCESS};
+    }
     std::vector<std::thread> workers;
     for (unsigned i = 1; i < threads; ++i) {
-        const bool started = tessera::StartThread(workers, [&, i] {
-            status[i] = astcenc_compress_image(context.get(), &image, &kIdentity, out, out_size, i);
-        });
-        if (!started) {
+        if (!tessera::StartThread(workers, &CompressWorker, &tasks[i])) {
             break; // astcenc hands its blocks to the threads that ask for them
         }
     }
-    status[0] = astcenc_compress_image(context.get(), &image, &kIdentity, out, out_size, 0);
+    tasks[0].status = astcenc_compress_image(context.get(), &image, &kIdentity, out, out_size, 0);
     for (std::thread& worker : workers) {
         worker.join();
     }
-    for (astcenc_error error : status) {
-        if (error != ASTCENC_SUCCESS) {
+    for (unsigned i = 0; i < threads; ++i) {
+        if (tasks[i].status != ASTCENC_SUCCESS) {
             return -1;
         }
     }
-    if (threads == 1 && astcenc_compress_reset(context.get()) == ASTCENC_SUCCESS) {
-        Idle().Give(std::move(context), block_w, block_h, preset);
+    if (threads == 1 && idle != nullptr && astcenc_compress_reset(context.get()) == ASTCENC_SUCCESS) {
+        idle->Give(std::move(context), block_w, block_h, preset);
     }
     return static_cast<int64_t>(out_size);
 }
 
 int Decompress(const uint8_t* blocks, uint64_t blocks_len, uint32_t width, uint32_t height,
                uint32_t block_w, uint32_t block_h, uint8_t* rgba_out) {
+    if (blocks == nullptr || rgba_out == nullptr || width == 0 || height == 0
+        || block_w < 4 || block_h < 4 || block_w > 12 || block_h > 12) {
+        return -1;
+    }
     astcenc_config config;
     if (astcenc_config_init(ASTCENC_PRF_LDR, block_w, block_h, 1, 0.0f, ASTCENC_FLG_DECOMPRESS_ONLY, &config)
         != ASTCENC_SUCCESS) {

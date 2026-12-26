@@ -108,7 +108,7 @@ public final class AtlasKernel {
 
     /** Copies the sprites, padding filled in, over a zeroed {@code width x height} RGBA8 atlas at the start of {@code atlas}. */
     public static boolean assemble(Sprites sprites, ByteBuffer atlas, int width, int height) {
-        return available() && atlas.isDirect()
+        return available() && sprites != null && atlas != null && atlas.isDirect() && !atlas.isReadOnly()
                 && JniCompressionBackend.nativeAssembleSprites(sprites.addresses, sprites.places, atlas, width, height) == 0;
     }
 
@@ -118,7 +118,7 @@ public final class AtlasKernel {
      * @param levels how many, the base included
      */
     public static boolean buildMipChain(ByteBuffer chain, int width, int height, int levels) {
-        return available() && chain.isDirect()
+        return available() && chain != null && chain.isDirect() && !chain.isReadOnly()
                 && JniCompressionBackend.nativeBuildMipChain(chain, width, height, levels) == 0;
     }
 
@@ -147,8 +147,9 @@ public final class AtlasKernel {
     public static boolean buildFrames(ByteBuffer image, int stride, int imageHeight, int[] mapX, int[] mapY,
                                       int[] corners, double[] weights, int blend, long seed, ByteBuffer dst,
                                       long[] hashes) {
-        return available() && image.isDirect() && dst.isDirect() && JniCompressionBackend.nativeBuildFrames(
-                image.slice(), stride, imageHeight, mapX, mapY, corners, weights, blend, seed, dst.slice(), hashes) == 0;
+        return available() && image != null && dst != null && image.isDirect() && dst.isDirect() && !dst.isReadOnly()
+                && JniCompressionBackend.nativeBuildFrames(
+                        image.slice(), stride, imageHeight, mapX, mapY, corners, weights, blend, seed, dst.slice(), hashes) == 0;
     }
 
     /**
@@ -157,12 +158,13 @@ public final class AtlasKernel {
      * @return PSNR of the visible texels, or -1 when it did nothing
      */
     public static double punchThrough(ByteBuffer rgba, int width, int height, ByteBuffer blocks) {
-        return available() && rgba.isDirect() && blocks.isDirect() && !blocks.isReadOnly()
+        return available() && rgba != null && blocks != null && rgba.isDirect() && blocks.isDirect() && !blocks.isReadOnly()
                 ? JniCompressionBackend.nativePunchThrough(rgba.slice(), width, height, blocks.slice()) : -1.0;
     }
 
     /** {@code TransparentTexelBleed.apply}, in place, over the image at the position of {@code rgba}. */
     public static boolean bleed(ByteBuffer rgba, int width, int height) {
-        return available() && rgba.isDirect() && JniCompressionBackend.nativeBleed(rgba.slice(), width, height) == 0;
+        return available() && rgba != null && rgba.isDirect() && !rgba.isReadOnly()
+                && JniCompressionBackend.nativeBleed(rgba.slice(), width, height) == 0;
     }
 }

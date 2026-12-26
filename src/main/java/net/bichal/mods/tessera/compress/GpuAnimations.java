@@ -377,7 +377,7 @@ final class GpuAnimations extends AtlasPlayer {
         }
         try {
             showNext();
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
             GpuPipeline.disable("showing the frames of " + atlas.location() + " failed: " + e.getMessage());
             release();
             net.minecraft.client.Minecraft.getInstance().reloadResourcePacks();

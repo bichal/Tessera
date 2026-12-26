@@ -158,9 +158,9 @@ if(MSVC)
     target_compile_options(tessera_bridge PRIVATE
             $<$<CONFIG:Release>:/O2 /Oi /Ot>
             /GR-
-            /fp:fast /Gy /Gw
+            /fp:fast /Gy /Gw /guard:cf
     )
-    target_link_options(tessera_bridge PRIVATE $<$<CONFIG:Release>:/OPT:REF /OPT:ICF>)
+    target_link_options(tessera_bridge PRIVATE /GUARD:CF $<$<CONFIG:Release>:/OPT:REF /OPT:ICF>)
     # No /arch:AVX2: an AVX2-only binary loads fine on pre-AVX2 CPUs and then
     # dies with an illegal-instruction fault the JVM cannot catch. MSVC itself keeps
     # to SSE2 on x64; what is written with intrinsics (astcenc, bc1_encoder.cpp, the
@@ -172,7 +172,7 @@ if(MSVC)
 else()
     target_compile_options(tessera_bridge PRIVATE
         -O3 -ffast-math -fno-exceptions -fno-rtti -fomit-frame-pointer -ffunction-sections -fdata-sections
-        -fno-asynchronous-unwind-tables -fno-unwind-tables
+        -fno-asynchronous-unwind-tables -fno-unwind-tables -fstack-protector-strong
     )
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
         # Baseline SSE4.1 only (see the MSVC note above). An AVX2 build of the same
@@ -187,8 +187,9 @@ else()
         # libstdc++ version (older distros ship older GLIBCXX symbols).
         # What it brings is not exported: that would keep all of it, used or not. Nor are symbols kept for a debugger.
         target_sources(tessera_bridge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/terminate.cpp)
+        target_compile_options(tessera_bridge PRIVATE $<$<CONFIG:Release>:-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2>)
         target_link_options(tessera_bridge PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,-O1
-            $<$<CONFIG:Release>:-s>)
+            -Wl,-z,relro,-z,now -Wl,-z,noexecstack $<$<CONFIG:Release>:-s>)
     endif()
     # Drops what no entry point reaches: most of the basis_universal transcoder, the parts of astcenc for HDR and 3D blocks.
     if(APPLE)
@@ -216,6 +217,7 @@ install(TARGETS tessera_bridge
 
 # Standalone C++ tests (no JVM), which ctest runs in the build directory: see native/test/.
 option(TESSERA_BUILD_TESTS "Build the native tests" ON)
+option(TESSERA_SANITIZERS "Build native safety test with ASan and UBSan" OFF)
 if(TESSERA_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     enable_testing()
     # The same source without its SIMD loops, renamed so both can be linked.
@@ -235,4 +237,25 @@ if(TESSERA_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         endif()
     endforeach()
     add_test(NAME bc7enc_simd_test COMMAND bc7enc_simd_test)
+
+    add_executable(native_safety_test
+        test/native_safety_test.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/atlas_kernel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/frame_kernel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/mip_kernel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/bc1_punch_through.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/parallel.cpp
+    )
+    target_include_directories(native_safety_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(native_safety_test PRIVATE Threads::Threads)
+    if(MSVC)
+        target_compile_options(native_safety_test PRIVATE /O2 /fp:precise /EHsc)
+    else()
+        target_compile_options(native_safety_test PRIVATE -O2 -fno-fast-math -ffp-contract=off -Wall -Wextra)
+        if(TESSERA_SANITIZERS)
+            target_compile_options(native_safety_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+            target_link_options(native_safety_test PRIVATE -fsanitize=address,undefined)
+        endif()
+    endif()
+    add_test(NAME native_safety_test COMMAND native_safety_test)
 endif()

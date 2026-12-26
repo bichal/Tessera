@@ -128,7 +128,8 @@ void BuildFrames(const Region& region, const Frame* frames, size_t count, Blend 
     tessera::ParallelItems(static_cast<uint32_t>(count), count * (bytes / 4u) / kTexelsPerThread + 1, [&](auto next) {
         for (uint32_t i; (i = next()) < count;) {
             uint8_t* frame = out + i * bytes;
-            if (frames[i].weight < 0.0) {
+            const double w = frames[i].weight;
+            if (!std::isfinite(w) || w < 0.0) {
                 CopyFrame(region, frames[i], frame);
             } else if (blend == kMixDouble) {
                 BlendFrame<MixDouble>(region, frames[i], frame);

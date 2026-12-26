@@ -60,7 +60,15 @@ final class JniCompressionBackend implements CompressionBackend {
 
     /** Bytes of an ASTC image: 16 per block, partial blocks at the edges count whole. */
     private static long astcBytes(int width, int height, int blockWidth, int blockHeight) {
-        return (long) ((width + blockWidth - 1) / blockWidth) * ((height + blockHeight - 1) / blockHeight) * 16L;
+        if (width <= 0 || height <= 0 || blockWidth <= 0 || blockHeight <= 0) {
+            return -1L;
+        }
+        long bx = ((long) width + blockWidth - 1L) / blockWidth;
+        long by = ((long) height + blockHeight - 1L) / blockHeight;
+        if (bx > Long.MAX_VALUE / 16L / by) {
+            return Long.MAX_VALUE;
+        }
+        return bx * by * 16L;
     }
 
     /** The ABI version the loaded library reports; the static initializer already checks it. */
@@ -75,10 +83,17 @@ final class JniCompressionBackend implements CompressionBackend {
      * @return width * height RGBA8 texels, or {@code null} if the decoder rejects the input
      */
     static ByteBuffer decompressBc7(ByteBuffer bc7, int width, int height) {
-        if (!bc7.isDirect()) {
+        if (bc7 == null || !bc7.isDirect()) {
             throw new IllegalArgumentException("decompressBc7 requires a direct source buffer");
         }
-        ByteBuffer dst = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
+        if (width <= 0 || height <= 0) {
+            return null;
+        }
+        long outBytes = (long) width * height * 4L;
+        if (outBytes > Integer.MAX_VALUE) {
+            return null;
+        }
+        ByteBuffer dst = ByteBuffer.allocateDirect((int) outBytes).order(ByteOrder.LITTLE_ENDIAN);
         return nativeDecompressBc7(bc7.slice(), width, height, dst) == 0 ? dst : null;
     }
 
@@ -89,21 +104,28 @@ final class JniCompressionBackend implements CompressionBackend {
      * @return width * height RGBA8 texels, or {@code null} if the decoder rejects the input
      */
     static ByteBuffer decompressAstc(ByteBuffer astc, int width, int height, int blockWidth, int blockHeight) {
-        if (!astc.isDirect()) {
+        if (astc == null || !astc.isDirect()) {
             throw new IllegalArgumentException("decompressAstc requires a direct source buffer");
         }
-        ByteBuffer dst = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
+        if (width <= 0 || height <= 0 || blockWidth < 4 || blockHeight < 4 || blockWidth > 12 || blockHeight > 12) {
+            return null;
+        }
+        long outBytes = (long) width * height * 4L;
+        if (outBytes > Integer.MAX_VALUE) {
+            return null;
+        }
+        ByteBuffer dst = ByteBuffer.allocateDirect((int) outBytes).order(ByteOrder.LITTLE_ENDIAN);
         return nativeDecompressAstc(astc.slice(), width, height, blockWidth, blockHeight, dst) == 0 ? dst : null;
     }
 
     @Override
     public ByteBuffer compressAstc(ByteBuffer rgba8Direct, int width, int height, int blockWidth, int blockHeight,
                                    int qualityPreset) {
-        if (!rgba8Direct.isDirect()) {
+        if (rgba8Direct == null || !rgba8Direct.isDirect()) {
             throw new IllegalArgumentException("JniCompressionBackend requires a direct source buffer");
         }
         long size = astcBytes(width, height, blockWidth, blockHeight);
-        if (size > Integer.MAX_VALUE) {
+        if (size <= 0 || size > Integer.MAX_VALUE) {
             return null;
         }
         ByteBuffer dst = ByteBuffer.allocateDirect((int) size).order(ByteOrder.LITTLE_ENDIAN);
@@ -127,17 +149,22 @@ final class JniCompressionBackend implements CompressionBackend {
 
     private static ByteBuffer compress(ByteBuffer rgba8Direct, int width, int height, int quality, boolean bc7,
                                        boolean bleed) {
-        if (!rgba8Direct.isDirect()) {
+        if (rgba8Direct == null || !rgba8Direct.isDirect()) {
             throw new IllegalArgumentException("JniCompressionBackend requires a direct source buffer");
+        }
+        if (width <= 0 || height <= 0) {
+            return null;
         }
         // Native code reads from the buffer's base address, so pass a slice
         // starting at the current position.
         ByteBuffer src = rgba8Direct.slice();
-        long blocks = (long) ((width + 3) >> 2) * ((height + 3) >> 2);
-        long size = blocks * (bc7 ? BC7_BYTES_PER_BLOCK : BC1_BYTES_PER_BLOCK);
-        if (size > Integer.MAX_VALUE) {
+        long blocksX = ((long) width + 3L) >> 2;
+        long blocksY = ((long) height + 3L) >> 2;
+        long blockBytes = bc7 ? BC7_BYTES_PER_BLOCK : BC1_BYTES_PER_BLOCK;
+        if (blocksX > Integer.MAX_VALUE / blockBytes / blocksY) {
             return null;
         }
+        long size = blocksX * blocksY * blockBytes;
         ByteBuffer dst = ByteBuffer.allocateDirect((int) size).order(ByteOrder.LITTLE_ENDIAN);
         long written = nativeCompress(src, width, height, quality, bc7, bleed, dst);
         if (written <= 0) {

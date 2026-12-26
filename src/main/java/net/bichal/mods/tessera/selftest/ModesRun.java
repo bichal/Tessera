@@ -33,19 +33,32 @@ import java.util.stream.Collectors;
  */
 public final class ModesRun implements TesseraSelfTest.Run {
 
-    static final boolean WANTED = Boolean.getBoolean("tessera.selftest.modes");
+    private static final String MODES_PROP = System.getProperty("tessera.selftest.modes", "");
+    static final boolean WANTED = !MODES_PROP.isEmpty() && !"false".equalsIgnoreCase(MODES_PROP);
 
     private record Mode(String name, List<Setting<Boolean>> on) {
     }
 
-    private static final List<Mode> MODES = List.of(
+    private static final List<Mode> ALL_MODES = List.of(
             new Mode("no compression", List.of(Config.DISABLE_NATIVE_COMPRESSION)),
-            new Mode("default", List.of()),
-            new Mode("frames in VRAM", List.of(Config.ANIMATION_FRAMES_IN_VRAM)),
+            new Mode("uncompressed + VRAM", List.of(Config.DISABLE_NATIVE_COMPRESSION, Config.ANIMATION_FRAMES_IN_VRAM)),
+            new Mode("compressed (PBO)", List.of()),
+            new Mode("default", List.of(Config.ANIMATION_FRAMES_IN_VRAM)),
             new Mode("animations in shaders", List.of(Config.ANIMATIONS_IN_SHADER)),
             new Mode("everything on GPU", List.of(Config.EVERYTHING_ON_GPU)),
             new Mode("preset All GPU", List.of(Config.EVERYTHING_ON_GPU, Config.ANIMATIONS_IN_SHADER, Config.COMPRESS_LOOSE_TEXTURES)),
             new Mode("no compression again", List.of(Config.DISABLE_NATIVE_COMPRESSION))); // is the computer as fast as it was?
+
+    private static final List<Mode> MODES = selectModes();
+
+    private static List<Mode> selectModes() {
+        if (MODES_PROP.isEmpty() || "true".equalsIgnoreCase(MODES_PROP) || "false".equalsIgnoreCase(MODES_PROP)) {
+            return ALL_MODES;
+        }
+        List<String> wanted = Arrays.stream(MODES_PROP.split(",")).map(String::trim).toList();
+        List<Mode> picked = ALL_MODES.stream().filter(m -> wanted.contains(m.name())).toList();
+        return picked.isEmpty() ? ALL_MODES : picked;
+    }
 
     /** Water, lava, fire and other animated blocks before the player, and ordinary ones around them. */
     private static final List<String> SCENE = List.of("gamerule doDaylightCycle false", "gamerule advance_time false", "time set 6000",
@@ -67,6 +80,28 @@ public final class ModesRun implements TesseraSelfTest.Run {
     private static int frames;
     private static long lastFrame;
     private static boolean measuring, ticked;
+    private static long animCycleStart, animCycleNanos, animCycleMaxNanos;
+    private static int animCycles;
+
+    /** Called at HEAD of TextureAtlas.cycleAnimationFrames when measuring. */
+    public static void beginAnimCycle() {
+        if (measuring) {
+            animCycleStart = System.nanoTime();
+        }
+    }
+
+    /** Called at RETURN of TextureAtlas.cycleAnimationFrames when measuring. */
+    public static void endAnimCycle() {
+        if (measuring && animCycleStart != 0L) {
+            long dt = System.nanoTime() - animCycleStart;
+            animCycleNanos += dt;
+            if (dt > animCycleMaxNanos) {
+                animCycleMaxNanos = dt;
+            }
+            animCycles++;
+            animCycleStart = 0L;
+        }
+    }
 
     /** The game has drawn the world. */
     public static void frame() {
@@ -115,6 +150,10 @@ public final class ModesRun implements TesseraSelfTest.Run {
             measuringSince = tick;
             frames = 0;
             lastFrame = 0;
+            animCycleStart = 0;
+            animCycleNanos = 0;
+            animCycleMaxNanos = 0;
+            animCycles = 0;
         }
     }
 
@@ -123,6 +162,10 @@ public final class ModesRun implements TesseraSelfTest.Run {
         mc.options.enableVsync().set(false);
         mc.options.framerateLimit().set(260);
         mc.options.pauseOnLostFocus = false;
+        int rd = Integer.getInteger("tessera.selftest.rd", 8);
+        if (rd > 0) {
+            mc.options.renderDistance().set(rd);
+        }
         //? >=1.21.4
         /*mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);*/
         report.add("Minecraft " + version() + ", Tessera " + Platform.version() + ", " + Platform.loader() + ", Java " + System.getProperty("java.version")
@@ -130,8 +173,8 @@ public final class ModesRun implements TesseraSelfTest.Run {
         report.add(Vulkan.active() ? "Vulkan" : GL11.glGetString(GL11.GL_VENDOR) + ", " + GL11.glGetString(GL11.GL_RENDERER) + ", "
                 + GL11.glGetString(GL11.GL_VERSION));
         report.add("window " + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + ", render distance " + mc.options.renderDistance().get());
-        report.add(String.format("%-22s %8s %9s %9s %9s %11s %11s %9s %8s  %s", "mode", "frames/s", "median ms", "worst 1%", "worst .1%",
-                "plain frame", "after tick", "blocks MB", "ready s", "notes"));
+        report.add(String.format("%-22s %8s %9s %9s %9s %11s %11s %10s %9s %8s  %s", "mode", "frames/s", "median ms", "worst 1%", "worst .1%",
+                "plain frame", "after tick", "anim us/t", "blocks MB", "ready s", "notes"));
     }
 
     private static String version() {
@@ -147,7 +190,7 @@ public final class ModesRun implements TesseraSelfTest.Run {
             return;
         }
         Mode wanted = MODES.get(mode);
-        for (Mode one : MODES) {
+        for (Mode one : ALL_MODES) {
             one.on().forEach(setting -> setting.set(wanted.on().contains(setting)));
         }
         ShaderAnimations.settingChanged();
@@ -200,9 +243,10 @@ public final class ModesRun implements TesseraSelfTest.Run {
         if (!Health.failures().isEmpty()) {
             notes.add("turned off: " + Health.failures().stream().map(one -> one.module().key()).collect(Collectors.joining(", ")));
         }
-        return String.format("%-22s %8.1f %9.2f %9.2f %9.2f %11.2f %11.2f %9.1f %8.1f  %s", mode.name(), frames / (sum / 1e9), ms(sorted, 0.5),
+        double animUs = animCycleNanos / 1e3 / Math.max(1, MEASURED);
+        return String.format("%-22s %8.1f %9.2f %9.2f %9.2f %11.2f %11.2f %10.1f %9.1f %8.1f  %s", mode.name(), frames / (sum / 1e9), ms(sorted, 0.5),
                 ms(sorted, 0.99), ms(sorted, 0.999), by[0] / Math.max(1, count[0]) / 1e6, by[1] / Math.max(1, count[1]) / 1e6,
-                blockAtlasBytes() / 1048576.0, ticks / 20.0,
+                animUs, blockAtlasBytes() / 1048576.0, ticks / 20.0,
                 String.join(", ", notes));
     }
 

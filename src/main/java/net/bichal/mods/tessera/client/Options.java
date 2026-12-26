@@ -63,7 +63,9 @@ final class Options {
     private final Option.Number animationMemory = new Option.Number(Config.ANIMATION_MEMORY_MB, 8, 2048, 8, withoutShaders,
             value -> Component.literal("MB"));
     private final Option.Bool animationsInVram = new Option.Bool(Config.ANIMATION_FRAMES_IN_VRAM,
-            Lock.first(inThisVersion, withoutShaders, onGpuAnyway, () -> gpuCompression.isOn() ? Lock.on(note("onWithGpu")) : null));
+            Lock.first(inThisVersion, () -> animationMod != null ? Lock.otherMod("locked.otherMod", animationMod) : null,
+                    onGpuAnyway, () -> gpuCompression.isOn() ? Lock.on(note("onWithGpu")) : null,
+                    () -> animationsInShader.isOn() && !ShaderMods.packInUse() ? Lock.off(note("notWithShader")) : null));
 
     private final Option.Bool smoothAnimations = new Option.Bool(Config.SMOOTH_ANIMATIONS,
             Lock.first(animationsInShader::locked, () -> !animationsInShader.value ? Lock.off(note("needsShaderAnimations")) : null));

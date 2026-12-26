@@ -41,11 +41,18 @@ public abstract class DebugScreenEntriesMixin {
     //? if >=26.4 {
     /*@Inject(method = "bootstrap", at = @At("TAIL"))
     private static void tessera$registerEntries(WritableRegistry<DebugScreenEntry> registry, CallbackInfo ci) {
-        DebugGroup summary = tessera$group(), breakdown = tessera$group();
+        DebugGroup summary = DebugGroup.Builder.titled("Tessera")
+                .withAccentColor(0xD875FF)
+                .withPreferredColumn(DebugColumn.Side.RIGHT)
+                .build();
+        DebugGroup breakdown = DebugGroup.Builder.titled("Tessera Atlases")
+                .withAccentColor(0xD875FF)
+                .withPreferredColumn(DebugColumn.Side.RIGHT)
+                .build();
         Registry.register(registry, tessera$key("atlas_compression"),
-                (displayer, level, clientChunk, serverChunk) -> displayer.addToGroup(summary, DebugOverlay.summaryLines()));
+                (displayer, level, clientChunk, serverChunk) -> DebugOverlay.displaySummary(displayer, summary));
         Registry.register(registry, tessera$key("atlas_compression_breakdown"),
-                (displayer, level, clientChunk, serverChunk) -> displayer.addToGroup(breakdown, DebugOverlay.breakdownLines()));
+                (displayer, level, clientChunk, serverChunk) -> DebugOverlay.displayBreakdown(displayer, breakdown));
     }
 
     /^* The default profile as it is made: NeoForge keeps the map of profiles to itself, and adds the entries of other mods to it later. ^/
@@ -59,11 +66,6 @@ public abstract class DebugScreenEntriesMixin {
     @Unique
     private static ResourceKey<DebugScreenEntry> tessera$key(String path) {
         return ResourceKey.create(ClientRegistries.DEBUG_SCREEN_ENTRY, TesseraCompat.id(path));
-    }
-
-    @Unique
-    private static DebugGroup tessera$group() {
-        return DebugGroup.Builder.titleless().withPreferredColumn(DebugColumn.Side.RIGHT).build();
     }
     *///?} else if >=1.21.10 {
     /*@Shadow

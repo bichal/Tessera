@@ -1,0 +1,221 @@
+package net.bichal.mods.tessera.compress;
+
+import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL21;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL32;
+import org.lwjgl.opengl.GL44;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.ByteBuffer;
+
+/**
+ * Single-copy Pixel Buffer Object ring for streaming animation frame updates without client-memory driver stalls.
+ *
+ * <p>On OpenGL 4.4 / {@code GL_ARB_buffer_storage} (non-software GL), uses one persistently mapped coherent buffer
+ * split into {@value #SEGMENTS} fenced ring segments: each upload copies straight into the mapped segment and issues
+ * {@code glCompressedTexSubImage2D} / {@code glTexSubImage2D} directly from that offset (one copy total, with
+ * per-segment {@code glFenceSync} preventing GPU read/write hazards). On OpenGL 3.2–4.3 (including macOS), falls back
+ * to buffer orphaning with {@code GL_MAP_UNSYNCHRONIZED_BIT}.
+ *
+ * <p>Render thread only. Automatically disables itself and returns {@code false} on any GL error so callers fall back
+ * cleanly to direct uploads.
+ */
+final class AnimationPboRing {
+
+    private static final int SEGMENTS = 4;
+    private static final int SEGMENT_BYTES = 1 << 20; // 1 MiB per segment (4 MiB total)
+    private static final int TOTAL_BYTES = SEGMENTS * SEGMENT_BYTES;
+    private static final int ALIGNMENT = 16;
+    private static final long FENCE_TIMEOUT_NANOS = 100_000_000L; // 100 ms safety bound
+
+    private static boolean initialized;
+    private static boolean persistent;
+    private static boolean disabled;
+    private static int buffer;
+    private static long mappedAddress;
+    private static int segment;
+    private static int cursor;
+    private static final long[] fences = new long[SEGMENTS];
+
+    private AnimationPboRing() {
+    }
+
+    /**
+     * Uploads a compressed frame region into the currently bound {@code GL_TEXTURE_2D} via the PBO ring.
+     * Caller must have reset unpack state and bound the destination texture.
+     */
+    static boolean uploadCompressed(int level, int x, int y, int w, int h, int glFormat, ByteBuffer blocks) {
+        if (blocks == null || !blocks.isDirect()) {
+            return false;
+        }
+        int bytes = blocks.remaining();
+        if (bytes <= 0 || bytes > SEGMENT_BYTES) {
+            return false;
+        }
+        long offset = stage(MemoryUtil.memAddress(blocks), bytes);
+        if (offset < 0L) {
+            return false;
+        }
+        // Callers guarantee unpack PBO is 0 (via resetUnpackState); avoid glGetInteger stalls on NVIDIA threaded GL.
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+        try {
+            GL13.glCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, glFormat, bytes, offset);
+        } finally {
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        }
+        return true;
+    }
+
+    /**
+     * Uploads tight RGBA8 pixels from {@code srcAddress} into the currently bound {@code GL_TEXTURE_2D} via the PBO ring.
+     * Caller must have reset unpack state and bound the destination texture.
+     */
+    static boolean uploadRgba(int level, int x, int y, int w, int h, long srcAddress, int bytes) {
+        if (srcAddress == 0L || bytes <= 0 || bytes > SEGMENT_BYTES) {
+            return false;
+        }
+        long offset = stage(srcAddress, bytes);
+        if (offset < 0L) {
+            return false;
+        }
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+        try {
+            GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, offset);
+        } finally {
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        }
+        return true;
+    }
+
+    private static long stage(long srcAddress, int bytes) {
+        if (disabled) {
+            return -1L;
+        }
+        if (!initialized && !init()) {
+            return -1L;
+        }
+        int aligned = (bytes + (ALIGNMENT - 1)) & ~(ALIGNMENT - 1);
+        if (persistent) {
+            return stagePersistent(srcAddress, bytes, aligned);
+        }
+        return stageOrphan(srcAddress, bytes);
+    }
+
+    private static boolean init() {
+        initialized = true;
+        if (GpuCapabilities.softwareRenderer()) {
+            disabled = true;
+            return false;
+        }
+        var caps = GL.getCapabilities();
+        int prevPbo = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+        GpuCapabilities.clearGlErrors();
+        buffer = GL15.glGenBuffers();
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+        try {
+            if (caps.OpenGL44 || caps.GL_ARB_buffer_storage) {
+                int flags = GL30.GL_MAP_WRITE_BIT | GL44.GL_MAP_PERSISTENT_BIT | GL44.GL_MAP_COHERENT_BIT;
+                GL44.glBufferStorage(GL21.GL_PIXEL_UNPACK_BUFFER, TOTAL_BYTES, flags);
+                ByteBuffer mapped = GL11.glGetError() == GL11.GL_NO_ERROR
+                        ? GL30.glMapBufferRange(GL21.GL_PIXEL_UNPACK_BUFFER, 0, TOTAL_BYTES, flags) : null;
+                if (mapped != null && GL11.glGetError() == GL11.GL_NO_ERROR) {
+                    mappedAddress = MemoryUtil.memAddress(mapped);
+                    persistent = true;
+                    segment = 0;
+                    cursor = 0;
+                    return true;
+                }
+                // Storage may be immutable; recreate a mutable buffer for orphan fallback.
+                GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+                GL15.glDeleteBuffers(buffer);
+                buffer = GL15.glGenBuffers();
+                GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+                GpuCapabilities.clearGlErrors();
+            }
+            GL15.glBufferData(GL21.GL_PIXEL_UNPACK_BUFFER, SEGMENT_BYTES, GL15.GL_STREAM_DRAW);
+            if (GL11.glGetError() != GL11.GL_NO_ERROR) {
+                GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+                GL15.glDeleteBuffers(buffer);
+                buffer = 0;
+                disabled = true;
+                return false;
+            }
+            persistent = false;
+            return true;
+        } finally {
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, prevPbo);
+        }
+    }
+
+    private static long stagePersistent(long srcAddress, int bytes, int aligned) {
+        if (cursor + aligned > SEGMENT_BYTES) {
+            if (fences[segment] != 0L) {
+                GL32.glDeleteSync(fences[segment]);
+            }
+            fences[segment] = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            segment = (segment + 1) % SEGMENTS;
+            cursor = 0;
+            long fence = fences[segment];
+            if (fence != 0L) {
+                int wait = GL32.glClientWaitSync(fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, FENCE_TIMEOUT_NANOS);
+                if (wait == GL32.GL_WAIT_FAILED || wait == GL32.GL_TIMEOUT_EXPIRED) {
+                    return -1L; // never overwrite in-flight GPU memory; fall back to direct upload this once
+                }
+                GL32.glDeleteSync(fence);
+                fences[segment] = 0L;
+            }
+        }
+        long offset = (long) segment * SEGMENT_BYTES + cursor;
+        MemoryUtil.memCopy(srcAddress, mappedAddress + offset, bytes);
+        cursor += aligned;
+        return offset;
+    }
+
+    private static long stageOrphan(long srcAddress, int bytes) {
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+        try {
+            GL15.glBufferData(GL21.GL_PIXEL_UNPACK_BUFFER, bytes, GL15.GL_STREAM_DRAW);
+            ByteBuffer mapped = GL30.glMapBufferRange(GL21.GL_PIXEL_UNPACK_BUFFER, 0, bytes,
+                    GL30.GL_MAP_WRITE_BIT | GL30.GL_MAP_INVALIDATE_BUFFER_BIT | GL30.GL_MAP_UNSYNCHRONIZED_BIT);
+            if (mapped == null) {
+                return -1L;
+            }
+            MemoryUtil.memCopy(srcAddress, MemoryUtil.memAddress(mapped), bytes);
+            boolean ok = GL15.glUnmapBuffer(GL21.GL_PIXEL_UNPACK_BUFFER);
+            return ok ? 0L : -1L;
+        } finally {
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        }
+    }
+
+    /** Frees the GL buffer and fences (render thread). */
+    static void release() {
+        for (int i = 0; i < SEGMENTS; i++) {
+            if (fences[i] != 0L) {
+                GL32.glDeleteSync(fences[i]);
+                fences[i] = 0L;
+            }
+        }
+        if (buffer != 0) {
+            if (persistent && mappedAddress != 0L) {
+                int prevPbo = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+                GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+                GL15.glUnmapBuffer(GL21.GL_PIXEL_UNPACK_BUFFER);
+                GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, prevPbo);
+            }
+            GL15.glDeleteBuffers(buffer);
+            buffer = 0;
+        }
+        mappedAddress = 0L;
+        persistent = false;
+        initialized = false;
+        disabled = false;
+        segment = 0;
+        cursor = 0;
+    }
+}

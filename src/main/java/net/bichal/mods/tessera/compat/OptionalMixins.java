@@ -77,6 +77,10 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             mixins.addAll(List.of("BlockTintCacheDataMixin", "BlockTintCacheMixin", "BiomeTintLevelMixin"));
             //? <26.4
             mixins.add("BiomeManagerAccessor");
+            //? >=1.21.10 && <26.4
+            /*mixins.addAll(List.of("DrawCallsMixin", "VertexArrayCacheMixin"));*/
+            //? >=26.4
+            /*mixins.addAll(List.of("LevelExtractorMixin", "SectionDirtyMixin"));*/
             //? >=1.21 && <1.21.10 {
             if ((game.equals("1.21.1") || game.equals("1.21")) /*? if fabric {*//*&& !any("fabric-renderer-indigo")*//*?}*/) {
                 mixins.addAll(List.of("SectionCompilerMixin", "MeshTargetsMixin", "WeightedBakedModelAccessor",
@@ -93,8 +97,6 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             mixins.add("SortedBatchesMixin");
         }
         //?}
-        //? >=26.4
-        /*mixins.addAll(List.of("LevelExtractorMixin", "SectionDirtyMixin"));*/
         // With Sodium as well: it mixes the colours in a way of its own, but from as many biomes.
         //? <1.21.11
         mixins.addAll(List.of("LevelBiomesMixin", "SkyColorMixin", "FogColorMixin", "AmbientParticlesMixin"));

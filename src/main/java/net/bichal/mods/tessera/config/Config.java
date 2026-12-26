@@ -120,12 +120,11 @@ public final class Config {
             and with Kerria installed. A mod that draws blocks with shaders of its own shows them without
             movement. Restart the game after changing it.
             """).withoutReload();
-    public static final Setting<Boolean> ANIMATION_FRAMES_IN_VRAM = FILE.bool("animations.animationFramesInVram", false, """
-            EXPERIMENTAL. Keeps the animation frames drawn in VRAM and copies them on the GPU instead of
-            uploading them every tick (OpenGL 4.3; not on macOS). Takes up to 64 MB of VRAM per atlas, or
-            twice animationMemoryMb if that is more. Whether it is faster depends on the driver. Always on
-            with gpuCompression. On Intel's integrated GPUs, with OpenGL, the block atlas is compressed only with
-            this, animationsInShader or everythingOnGpu: their driver stalls at each upload.
+    public static final Setting<Boolean> ANIMATION_FRAMES_IN_VRAM = FILE.bool("animations.animationFramesInVram", true, """
+            Keeps drawn animation frames (both keyframes and interpolated steps) in VRAM and copies them on the GPU
+            instead of re-uploading them every tick (OpenGL 4.3 / ARB_copy_image; falls back to a persistent PBO ring
+            on macOS / older OpenGL). Works on both compressed and uncompressed atlases, and unlocks compressed block
+            atlases on Intel integrated GPUs. Takes up to 64 MB of VRAM per atlas, or twice animationMemoryMb if larger.
             """);
     public static final Setting<Boolean> SMOOTH_ANIMATIONS = FILE.bool("animations.smoothAnimations", false, """
             EXPERIMENTAL. With animationsInShader, blends every animation's frames into each other, not only of

@@ -69,7 +69,13 @@ final class AnimationPrecode {
         for (TextureAtlasSprite sprite : animated) {
             SpriteContents contents = sprite.contents();
             NativeImage[] images = contents.byMipLevel;
+            if (images == null || images.length == 0 || !GameSprites.isOpen(images[0])) {
+                continue;
+            }
             int frameLevels = Math.min(levels, images.length - 1);
+            while (frameLevels > 0 && !GameSprites.isOpen(images[frameLevels])) {
+                frameLevels--;
+            }
             Object animation = stateBySprite.get(contents);
             AnimationReader.Timeline timeline = GlTextures.GPU_ANIMATION
                     ? (animation != null && AnimationReader.AVAILABLE ? AnimationReader.timeline(animation) : null)
@@ -108,6 +114,9 @@ final class AnimationPrecode {
                         result.stills(), result.blends(), levels + 1, readMillis, (System.nanoTime() - start) / 1_000_000,
                         stored != null ? "reading them from the disk cache" : "building and encoding");
                 AnimationWorker.handOff(() -> {
+                    if (dropped) {
+                        return;
+                    }
                     finish();
                     then.accept(result);
                 });

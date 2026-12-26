@@ -14,21 +14,43 @@ import java.nio.IntBuffer;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * An atlas put together from its sprites: its RGBA8 texels at the start of {@code pixels}, which may have room for the
  * mip chain after them. No OpenGL; any thread, while the sprites' images are open.
  *
- * @param levels  how many mip levels are in place, the game's own as it made them for each sprite; 1 for the base alone
- * @param address where {@code pixels} was allocated outside the JVM, to be freed by {@link #close}; 0
- *                when the garbage collector owns it
+ * <p>Uses an {@link AtomicLong} for the native allocation address so {@link #close()} is idempotent and can never
+ * double-free off-heap memory.
  */
-public record AtlasPixels(ByteBuffer pixels, int levels, long address) implements AutoCloseable {
+public final class AtlasPixels implements AutoCloseable {
 
     /** At most this many sprites per parallel chunk when copying or digesting an atlas's sprites... */
     private static final int SPRITES_PER_CHUNK = 16;
     /** ...and a chunk closes once it holds this many texels, so atlases of a few large sprites split too. */
     private static final int TEXELS_PER_CHUNK = 128 * 128;
+
+    private final ByteBuffer pixels;
+    private final int levels;
+    private final AtomicLong address;
+
+    public AtlasPixels(ByteBuffer pixels, int levels, long address) {
+        this.pixels = pixels;
+        this.levels = levels;
+        this.address = new AtomicLong(address);
+    }
+
+    public ByteBuffer pixels() {
+        return pixels;
+    }
+
+    public int levels() {
+        return levels;
+    }
+
+    public long address() {
+        return address.get();
+    }
 
     /** The mip chain down to {@code maxLevel}: what is in place, or else made from the base. */
     List<MipChainBuilder.MipLevel> chain(int width, int height, int maxLevel) {
@@ -38,11 +60,14 @@ public record AtlasPixels(ByteBuffer pixels, int levels, long address) implement
 
     /**
      * Frees the texels now rather than at some later garbage collection (they take a third more than the
-     * uncompressed atlas). Nothing may read them, or a slice of them, afterwards.
+     * uncompressed atlas). Idempotent: safe if called more than once. Nothing may read them afterwards.
      */
     @Override
     public void close() {
-        MemoryUtil.nmemFree(address);
+        long addr = address.getAndSet(0L);
+        if (addr != 0L) {
+            MemoryUtil.nmemFree(addr);
+        }
     }
 
     /**
@@ -111,12 +136,20 @@ public record AtlasPixels(ByteBuffer pixels, int levels, long address) implement
             }
             atlas = new AtlasPixels(MemoryUtil.memByteBuffer(address, (int) bytes), 1, address);
         }
-        if (!AtlasKernel.assemble(source, atlas.pixels(), atlasWidth, atlasHeight)) {
+        try {
+            if (!AtlasKernel.assemble(source, atlas.pixels(), atlasWidth, atlasHeight)) {
+                atlas.close();
+                return null;
+            }
+            if (assembleLevels(sprites, frames, atlas.pixels(), atlasWidth, atlasHeight, mipLevel)) {
+                long owned = atlas.address.getAndSet(0L);
+                return new AtlasPixels(atlas.pixels(), mipLevel + 1, owned);
+            }
+            return atlas;
+        } catch (Throwable t) {
             atlas.close();
-            return null;
+            throw t;
         }
-        return assembleLevels(sprites, frames, atlas.pixels(), atlasWidth, atlasHeight, mipLevel)
-                ? new AtlasPixels(atlas.pixels(), mipLevel + 1, atlas.address()) : atlas;
     }
 
     /**

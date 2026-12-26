@@ -24,7 +24,8 @@ public enum Module {
     }, "InPlaceAtlasCompressor", "AtlasPixels", "Fingerprint", "AtlasEncoder", "AtlasUpload", "CompressionPipeline",
             "JniCompressionBackend", "SoftwareCompressionBackend", "AtlasKernel", "TesseraRuntime", "StreamedUpload", "VulkanTextures", "AtlasFormats", "MipChainBuilder"),
     ANIMATIONS(off -> off.put(Config.COMPRESS_ANIMATED_ATLASES, false), "CompressedAnimationUploader", "DeepLevels", "FrameEncoder",
-            "AnimationWorker", "AnimationPrecode", "AnimationFrames", "AnimationReader", "AnimationPrecoder", "AtlasPlayer"),
+            "AnimationWorker", "AnimationPrecode", "AnimationFrames", "AnimationReader", "AnimationPrecoder", "AtlasPlayer",
+            "AnimationPboRing", "UncompressedAnimationBank"),
     GPU(off -> {
         off.put(Config.EVERYTHING_ON_GPU, false);
         off.put(Config.GPU_COMPRESSION, false);

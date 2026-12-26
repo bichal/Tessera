@@ -14,6 +14,8 @@ import net.bichal.mods.tessera.compress.TextureFiltering;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
+import net.bichal.mods.tessera.selftest.ModesRun;
+import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.minecraft.client.renderer.texture.SpriteLoader;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -130,6 +132,9 @@ public abstract class TextureAtlasUploadMixin {
     /** cycleAnimationFrames ticks every animated sprite; see SpriteContentsUploadMixin. */
     @Inject(method = "cycleAnimationFrames", at = @At("HEAD"))
     private void tessera$beginAnimationCycle(CallbackInfo ci) {
+        if (TesseraSelfTest.ENABLED) {
+            ModesRun.beginAnimCycle();
+        }
         Health.always(Module.ANIMATIONS, () -> CompressedAnimationUploader.beginAnimationCycle((TextureAtlas) (Object) this));
     }
 
@@ -137,6 +142,9 @@ public abstract class TextureAtlasUploadMixin {
     private void tessera$endAnimationCycle(CallbackInfo ci) {
         if (!Health.guard(Module.ANIMATIONS, CompressedAnimationUploader::endAnimationCycle)) {
             CompressedAnimationUploader.dropAnimationCycle();
+        }
+        if (TesseraSelfTest.ENABLED) {
+            ModesRun.endAnimCycle();
         }
     }
     //?}

@@ -56,6 +56,11 @@ final class DeepLevels {
     private static final BlockCache BY_CONTENT = new BlockCache(8L << 20);
     private static ByteBuffer scratch = ByteBuffer.allocateDirect(16 * 16 * 4).order(ByteOrder.LITTLE_ENDIAN);
 
+    /** Drops cached deep-level blocks when no compressed atlas remains (render thread). */
+    static void forget() {
+        BY_CONTENT.clear();
+    }
+
     /**
      * A frame that is shown now: its region at level 0, and how to read its pixels from the copies of the sprite's images.
      *
@@ -111,7 +116,13 @@ final class DeepLevels {
             SpriteContents contents = sprite.contents();
             if (GameSprites.isAnimated(contents)) {
                 NativeImage[] images = contents.byMipLevel;
-                sources.put(contents, Images.copy(images, first, Math.min(last, images.length - 1)));
+                if (images != null && first < images.length && GameSprites.isOpen(images[first])) {
+                    int maxLevel = Math.min(last, images.length - 1);
+                    while (maxLevel > first && !GameSprites.isOpen(images[maxLevel])) {
+                        maxLevel--;
+                    }
+                    sources.put(contents, Images.copy(images, first, maxLevel));
+                }
             }
         }
         return sources;

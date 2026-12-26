@@ -91,7 +91,7 @@ final class StreamedAtlas {
     private final int wanted, wantedTexture, copy;
     private long fence;
     private int step;
-    private final IntBuffer read;
+    private IntBuffer read;
 
     StreamedAtlas(SplitAtlas split, int glId, Object gpuTexture) {
         this.glId = glId;
@@ -331,10 +331,13 @@ final class StreamedAtlas {
         try {
             detail.read(tile, blocks);
             return blocks.flip();
-        } catch (IOException e) {
+        } catch (Throwable e) {
             MemoryUtil.memFree(blocks);
             if (!closed) {
                 LOGGER.warn("Reading the detail of a texture failed: {}", e.toString());
+            }
+            if (e instanceof Error err) {
+                throw err;
             }
             return null;
         }
@@ -354,16 +357,19 @@ final class StreamedAtlas {
             }
             most -= tile.bytes();
             ByteBuffer blocks = loaded.blocks();
-            ShaderUnits.write(poolTexture, ShaderUnits.poolUnit(), () -> {
-                int at = 0;
-                for (int level = 0; level < first; level++) {
-                    int width = tile.width() >> level, height = tile.height() >> level, bytes = (int) target.levelBytes(width, height);
-                    GL13.glCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, BuddyPool.x(place.square) >> level,
-                            BuddyPool.y(place.square) >> level, width, height, target.glFormat(), blocks.slice(at, bytes));
-                    at += bytes;
-                }
-            });
-            MemoryUtil.memFree(blocks);
+            try {
+                ShaderUnits.write(poolTexture, ShaderUnits.poolUnit(), () -> {
+                    int at = 0;
+                    for (int level = 0; level < first; level++) {
+                        int width = tile.width() >> level, height = tile.height() >> level, bytes = (int) target.levelBytes(width, height);
+                        GL13.glCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, BuddyPool.x(place.square) >> level,
+                                BuddyPool.y(place.square) >> level, width, height, target.glFormat(), blocks.slice(at, bytes));
+                        at += bytes;
+                    }
+                });
+            } finally {
+                MemoryUtil.memFree(blocks);
+            }
             place.arrived = true;
             place.least = first * 32;
             fading.add(tile);
@@ -467,8 +473,12 @@ final class StreamedAtlas {
         drop();
         if (fence != 0) {
             GL32.glDeleteSync(fence);
+            fence = 0;
         }
-        MemoryUtil.memFree(read);
+        if (read != null) {
+            MemoryUtil.memFree(read);
+            read = null;
+        }
         GL42.glBindImageTexture(ShaderUnits.IMAGE_UNIT, 0, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
         GL11.glDeleteTextures(new int[]{poolTexture, detailTexture, wantedTexture});
         GL15.glDeleteBuffers(new int[]{wanted, copy});

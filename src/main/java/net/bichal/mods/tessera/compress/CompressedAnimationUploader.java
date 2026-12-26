@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
+import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,6 +88,8 @@ public final class CompressedAnimationUploader {
 
     /** Compressed atlases. */
     private static final Map<TextureAtlas, AtlasState> COMPRESSED_ATLASES = new IdentityHashMap<>();
+    /** Atlas currently inside cycleAnimationFrames (up to 1.21.10), compressed or uncompressed. */
+    private static TextureAtlas activeAtlas;
     /** Atlas currently inside cycleAnimationFrames (up to 1.21.10), or null when it is not compressed. */
     private static AtlasState active;
     /** Atlas bound for this tick's uploads (see {@link #prepareUploads}). */
@@ -153,12 +156,23 @@ public final class CompressedAnimationUploader {
      */
     public static void unregister(TextureAtlas atlas) {
         AtlasPlayer.stop(atlas);
+        UncompressedAnimationBank.unregister(atlas);
         if (drop(COMPRESSED_ATLASES.remove(atlas))) {
             prepared = null;
             if (COMPRESSED_ATLASES.isEmpty()) {
                 FrameEncoder.forget();
+                DeepLevels.forget();
                 UploadRelay.release();
+                AnimationPboRing.release();
             }
+        }
+    }
+
+    /** Once per client tick on the render thread: drains background results even when no compressed atlas is ticking. */
+    public static void tick() {
+        AnimationWorker.applyFinished();
+        if (activeAtlas != null || active != null) {
+            dropAnimationCycle();
         }
     }
 
@@ -196,7 +210,7 @@ public final class CompressedAnimationUploader {
 
     /** For F3: VRAM the frame banks take. */
     public static long frameBankBytes() {
-        return GpuFrameBank.totalBytes();
+        return GpuFrameBank.totalBytes() + UncompressedAnimationBank.totalBytes();
     }
 
     /** Puts a sprite's precoded frames in the cache, over those encoded in software meanwhile (render thread). */
@@ -219,13 +233,19 @@ public final class CompressedAnimationUploader {
 
     public static void beginAnimationCycle(TextureAtlas atlas) {
         AtlasPlayer.beginCycle(atlas);
+        activeAtlas = atlas;
         active = COMPRESSED_ATLASES.get(atlas);
         prepared = null;
+        if (active == null) {
+            UncompressedAnimationBank.beginCycle(atlas);
+        }
     }
 
     /** The end of a cycle that failed. */
     public static void dropAnimationCycle() {
         AtlasPlayer.dropCycle();
+        UncompressedAnimationBank.endCycle();
+        activeAtlas = null;
         active = null;
         prepared = null;
     }
@@ -247,7 +267,10 @@ public final class CompressedAnimationUploader {
                 prepareUploads(active); // in case nothing else is drawn after the precode ends
             }
             flushDeep(active);
+        } else {
+            UncompressedAnimationBank.endCycle();
         }
+        activeAtlas = null;
         active = null;
         prepared = null;
     }
@@ -263,8 +286,6 @@ public final class CompressedAnimationUploader {
         drainBound = null;
         unpackReset = false; // vanilla may have set it since the last tick
         AnimationWorker.applyFinished();
-        bindForUploads(state);
-        drainBound = null;
         prepared = state;
         AnimationPrecode precode = state.precode();
         if (!precode.running && !precode.held.isEmpty()) {
@@ -314,12 +335,17 @@ public final class CompressedAnimationUploader {
             VulkanTextures.write(state.glId(), level, x, y, w, h, blocks);
             return;
         }
+        bindForUploads(state);
         resetUnpackOnce();
-        if (((x | y | w | h) & 3) == 0 && AtlasPolicy.integratedIntel() && GpuFrameBank.possible(state.target())) {
-            UploadRelay.send(state.glId(), state.target().glFormat(), level, x, y, w, h, blocks.duplicate());
+        if (((x | y | w | h) & 3) == 0 && AtlasPolicy.integratedIntel() && GpuFrameBank.possible(state.target())
+                && UploadRelay.send(state.glId(), state.target().glFormat(), state.target().bytesPerBlock(), level, x, y, w, h, blocks)) {
             return;
         }
-        GL13.glCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, state.target().glFormat(), blocks.duplicate());
+        if (AnimationPboRing.uploadCompressed(level, x, y, w, h, state.target().glFormat(), blocks)) {
+            return;
+        }
+        GL13.nglCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, state.target().glFormat(),
+                blocks.remaining(), MemoryUtil.memAddress(blocks));
     }
 
     /** Has the smallest levels follow the frames that have been shown, and uploads them when that is done. */
@@ -389,7 +415,7 @@ public final class CompressedAnimationUploader {
         }
         AtlasState state = active;
         if (state == null) {
-            return false;
+            return UncompressedAnimationBank.upload(activeAtlas, contents, x, y, frameX, frameY, images);
         }
         long drawStart = TesseraSelfTest.ENABLED ? System.nanoTime() : 0L;
         int w = contents.width();
@@ -427,7 +453,10 @@ public final class CompressedAnimationUploader {
             return true;
         }
         AtlasState state = active;
-        AnimationReader.Timeline timeline = state != null ? state.timelines().get(contents) : null;
+        if (state == null) {
+            return UncompressedAnimationBank.uploadBlend(activeAtlas, contents, index, subFrame, x, y);
+        }
+        AnimationReader.Timeline timeline = state.timelines().get(contents);
         if (timeline == null || index >= timeline.indices().length) {
             return false;
         }

@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.atlas;
 
 import net.bichal.mods.tessera.compat.GlTextures;
+import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import org.lwjgl.opengl.GL;
@@ -39,6 +40,7 @@ public final class AtlasUpload {
         // What the driver says of these calls has the atlas's name, where it can (not on macOS, nor over OpenGL ES).
         GLCapabilities caps = GL.getCapabilities();
         boolean debugGroups = caps.OpenGL43 || caps.GL_KHR_debug;
+        GpuCapabilities.clearGlErrors();
         if (debugGroups) {
             GL43.glPushDebugGroup(GL43.GL_DEBUG_SOURCE_APPLICATION, 0, "tessera:upload:" + compressed.atlasLocation());
         }

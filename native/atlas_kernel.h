@@ -18,7 +18,7 @@ struct Sprite {
 };
 
 /// What the alpha of every sprite holds, in the order of AtlasFormats.Alpha.
-enum Alpha : int32_t { kOpaque = 0, kBinary = 1, kBlended = 2 };
+enum Alpha : int32_t { kError = -1, kOpaque = 0, kBinary = 1, kBlended = 2 };
 
 /// 128-bit digest of the sprites' places and texels, in order. The padding repeats edge texels, so
 /// only its size goes in. Returns what their alpha holds.

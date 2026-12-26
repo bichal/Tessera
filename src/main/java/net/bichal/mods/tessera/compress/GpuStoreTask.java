@@ -63,19 +63,27 @@ final class GpuStoreTask implements GpuPipeline.Task {
     public void finished() {
         ByteBuffer all = blocks;
         blocks = null;
-        List<CompressedLevel> levels = new ArrayList<>();
-        for (CompressedLevel level : atlas.levels()) {
-            levels.add(new CompressedLevel(level.level(), level.width(), level.height(), all.slice((int) level.offset(), level.bytes())));
+        if (all == null) {
+            return;
         }
-        CompressedAtlas chain = new CompressedAtlas(atlas.atlasLocation(), atlas.target(), levels, atlas.requestedMaxLevel(),
-                atlas.retainedRgba(), encoding);
-        CompletableFuture.runAsync(() -> {
-            try {
-                AtlasChains.store(fingerprint, chain, refused, null);
-            } finally {
-                MemoryUtil.memFree(all);
+        try {
+            List<CompressedLevel> levels = new ArrayList<>();
+            for (CompressedLevel level : atlas.levels()) {
+                levels.add(new CompressedLevel(level.level(), level.width(), level.height(), all.slice((int) level.offset(), level.bytes())));
             }
-        }, TesseraCompat.backgroundExecutor());
+            CompressedAtlas chain = new CompressedAtlas(atlas.atlasLocation(), atlas.target(), levels, atlas.requestedMaxLevel(),
+                    atlas.retainedRgba(), encoding);
+            CompletableFuture.runAsync(() -> {
+                try {
+                    AtlasChains.store(fingerprint, chain, refused, null);
+                } finally {
+                    MemoryUtil.memFree(all);
+                }
+            }, TesseraCompat.backgroundExecutor());
+        } catch (Throwable t) {
+            MemoryUtil.memFree(all);
+            throw t;
+        }
     }
 
     @Override

@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <memory>
+#include <new>
 
 namespace tessera_atlas {
 
@@ -143,16 +145,23 @@ void DownsampleRow(const uint8_t* row0, const uint8_t* row1, uint32_t width, uin
         return;
     }
     for (uint32_t x = 0; x < out_width; ++x) {
-        const uint32_t mean = Average4(Load32(row0 + x * 8u), Load32(row0 + x * 8u + 4u),
-                                       Load32(row1 + x * 8u), Load32(row1 + x * 8u + 4u));
-        std::memcpy(out + x * 4u, &mean, 4);
+        const size_t sx = static_cast<size_t>(x) * 8u;
+        const uint32_t mean = Average4(Load32(row0 + sx), Load32(row0 + sx + 4u),
+                                       Load32(row1 + sx), Load32(row1 + sx + 4u));
+        std::memcpy(out + static_cast<size_t>(x) * 4u, &mean, 4);
     }
 }
 
 }  // namespace
 
 Alpha DigestSprites(const Sprite* sprites, size_t count, uint64_t digest[2]) {
-    std::unique_ptr<SpriteDigest[]> digests(new SpriteDigest[count]);
+    if (sprites == nullptr || count == 0 || digest == nullptr) {
+        return kError;
+    }
+    std::unique_ptr<SpriteDigest[]> digests(new (std::nothrow) SpriteDigest[count]);
+    if (digests == nullptr) {
+        return kError;
+    }
     tessera::ParallelItems(static_cast<uint32_t>(count), TotalTexels(sprites, count) / kTexelsPerThread + 1,
                            [&](auto next) {
         for (uint32_t i; (i = next()) < count;) {
@@ -198,7 +207,15 @@ void AssembleSprites(const Sprite* sprites, size_t count, uint8_t* atlas, int32_
 uint64_t ChainBytes(uint32_t width, uint32_t height, int levels) {
     uint64_t bytes = 0;
     for (int level = 0; level < levels; ++level) {
-        bytes += static_cast<uint64_t>(width) * height * 4u;
+        const uint64_t texels = static_cast<uint64_t>(width) * height;
+        if (texels > std::numeric_limits<uint64_t>::max() / 4u) {
+            return std::numeric_limits<uint64_t>::max();
+        }
+        const uint64_t level_bytes = texels * 4u;
+        if (level_bytes > std::numeric_limits<uint64_t>::max() - bytes) {
+            return std::numeric_limits<uint64_t>::max();
+        }
+        bytes += level_bytes;
         width = std::max(width / 2u, 1u);
         height = std::max(height / 2u, 1u);
     }
@@ -270,7 +287,7 @@ void BleedImage(uint8_t* rgba8, uint32_t width, uint32_t height) {
             const uint32_t h = std::min(4u, height - by * 4u);
             for (uint32_t x = 0; x < width; x += 4) {
                 const uint32_t w = std::min(4u, width - x);
-                uint8_t* corner = rgba8 + by * 4u * stride + x * 4u;
+                uint8_t* corner = rgba8 + static_cast<size_t>(by) * 4u * stride + static_cast<size_t>(x) * 4u;
                 uint8_t block[64];
                 for (uint32_t y = 0; y < h; ++y) {
                     std::memcpy(block + y * 16u, corner + y * stride, w * 4u);

@@ -206,7 +206,8 @@ public final class SpriteMips {
     public static NativeImage[] halve(NativeImage image, int frameWidth, int frameHeight, int count, float[] weights, int flags) {
         long base = GameSprites.texels(image);
         int width = image.getWidth(), height = image.getHeight();
-        if (base == 0L || count >= MAX_LEVELS || ((width | height | frameWidth | frameHeight) & (1 << count) - 1) != 0
+        if (base == 0L || count <= 0 || count >= MAX_LEVELS || frameWidth <= 0 || frameHeight <= 0
+                || ((width | height | frameWidth | frameHeight) & (1 << count) - 1) != 0
                 || frameWidth > width || frameHeight > height) {
             return null;
         }

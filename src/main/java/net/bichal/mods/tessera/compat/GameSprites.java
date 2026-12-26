@@ -192,14 +192,26 @@ public final class GameSprites {
             int at = sprites.length;
             for (ShaderAnimations.Strip strip : layout.strips()) {
                 SpriteContents contents = strip.sprite().contents();
+                if (level >= contents.byMipLevel.length || strip.columns() <= 0) {
+                    return null;
+                }
                 NativeImage image = contents.byMipLevel[level];
-                int w = Math.max(1, contents.width() >> level), h = Math.max(1, contents.height() >> level), rows = image.getHeight() / h;
+                long base = texels(image);
+                int w = Math.max(1, contents.width() >> level), h = Math.max(1, contents.height() >> level);
+                if (base == 0L || w > image.getWidth() || h > image.getHeight()) {
+                    return null;
+                }
+                int rows = image.getHeight() / h;
                 for (int i = 0; i < strip.frames().length; i++) {
-                    int column = strip.frames()[i] % strip.columns(), row = strip.frames()[i] / strip.columns();
-                    if (row >= rows) {
+                    int frame = strip.frames()[i];
+                    if (frame < 0) {
                         return null;
                     }
-                    result.set(at++, texels(image) + 4L * ((long) row * h * image.getWidth() + (long) column * w), image.getWidth(),
+                    int column = frame % strip.columns(), row = frame / strip.columns();
+                    if (row >= rows || (long) (column + 1) * w > image.getWidth()) {
+                        return null;
+                    }
+                    result.set(at++, base + 4L * ((long) row * h * image.getWidth() + (long) column * w), image.getWidth(),
                             strip.at()[i * 2] >> level, strip.at()[i * 2 + 1] >> level, w, h, strip.sprite().padding() >> level);
                 }
             }

@@ -256,6 +256,7 @@ public final class ShaderAnimations {
         final int[] frames;
         int current;
         boolean changed = true;
+        boolean released;
 
         Playing(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int map, int[] frames, int firstLevel) {
             super(atlas, layout.strips().stream().map(strip -> strip.sprite().contents()).toList(), spritesByState);
@@ -335,16 +336,24 @@ public final class ShaderAnimations {
 
         @Override
         void release() {
+            if (released) {
+                return;
+            }
+            released = true;
             bindEmpty();
             GL11.glDeleteTextures(map);
             GL11.glDeleteTextures(frames);
             MemoryUtil.memFree(table);
-            playing = null;
+            if (playing == this) {
+                playing = null;
+            }
         }
     }
 
     private static Playing playing;
     private static int emptyMap, emptyFrames;
+    /** Cap the R16UI lookup map at 4 MiB (2M cells) so an odd-sized modded sprite never allocates 32-128 MB. */
+    private static final long MAX_MAP_CELLS = 2L << 20;
 
     /**
      * {@code atlas} now holds {@code layout}'s frames, compressed. Render thread.
@@ -353,15 +362,26 @@ public final class ShaderAnimations {
      */
     /** @param firstLevel the mip level the atlas's texture begins with: what the shaders see as its size */
     public static void register(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int firstLevel) {
+        if (layout.strips().isEmpty() || layout.strips().size() > 65535) {
+            LOGGER.warn("Shader animations skipped for {}: {} strips cannot be indexed in R16UI", atlas.location(), layout.strips().size());
+            return;
+        }
         int cell = 0;
         for (Strip strip : layout.strips()) {
             cell = AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(cell, strip.sprite().x()), strip.sprite().y()),
                     strip.width()), strip.height());
         }
         cell = AtlasShaders.gcd(AtlasShaders.gcd(cell, layout.width()), layout.height());
+        if (cell <= 0) {
+            return;
+        }
         int columns = layout.width() / cell, rows = layout.height() / cell;
+        if ((long) columns * rows > MAX_MAP_CELLS) {
+            LOGGER.warn("Shader animations skipped for {}: lookup map {}x{} (cell {}) exceeds limit", atlas.location(), columns, rows, cell);
+            return;
+        }
         ShortBuffer cells = MemoryUtil.memCallocShort(columns * rows);
-        Playing now;
+        Playing now = null;
         try {
             for (int i = 0; i < layout.strips().size(); i++) {
                 Strip strip = layout.strips().get(i);
@@ -374,18 +394,24 @@ public final class ShaderAnimations {
             int[] frames = new int[TABLES];
             GL11.glGenTextures(frames);
             now = new Playing(atlas, layout, spritesByState, GL11.glGenTextures(), frames, firstLevel);
-            ShaderUnits.fill(now.map, ShaderUnits.mapUnit(), () -> {
+            final Playing created = now;
+            ShaderUnits.fill(created.map, ShaderUnits.mapUnit(), () -> {
                 GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 2); // a row of an odd number of cells is not padded
                 GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R16UI, columns, rows, 0, GL30.GL_RED_INTEGER,
                         GL11.GL_UNSIGNED_SHORT, cells);
                 GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
             });
+            for (int table : created.frames) {
+                ShaderUnits.fill(table, ShaderUnits.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, layout.strips().size(), 2, 0,
+                        GL11.GL_RGBA, GL11.GL_FLOAT, created.table));
+            }
+        } catch (Throwable t) {
+            if (now != null) {
+                now.release();
+            }
+            throw t;
         } finally {
             MemoryUtil.memFree(cells);
-        }
-        for (int table : now.frames) {
-            ShaderUnits.fill(table, ShaderUnits.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, layout.strips().size(), 2, 0,
-                    GL11.GL_RGBA, GL11.GL_FLOAT, now.table));
         }
         AtlasPlayer.start(now); // which frees the one before
         playing = now;

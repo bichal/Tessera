@@ -268,7 +268,11 @@ float Direction(const Moments& m, Vec& axis) {
     float along = 0;
     std::memcpy(axis.v, cov[widest], sizeof(axis.v));
     for (int pass = 0; pass < 5; pass++) {
-        const float scale = 1 / std::sqrt(axis.v[0] * axis.v[0] + axis.v[1] * axis.v[1] + axis.v[2] * axis.v[2] + axis.v[3] * axis.v[3]);
+        const float norm_sq = axis.v[0] * axis.v[0] + axis.v[1] * axis.v[1] + axis.v[2] * axis.v[2] + axis.v[3] * axis.v[3];
+        if (!(norm_sq > 1e-12f)) {
+            break;
+        }
+        const float scale = 1 / std::sqrt(norm_sq);
         for (float& a : axis.v) {
             a *= scale;
         }
@@ -281,7 +285,8 @@ float Direction(const Moments& m, Vec& axis) {
         along = next.v[0] * axis.v[0] + next.v[1] * axis.v[1] + next.v[2] * axis.v[2] + next.v[3] * axis.v[3];
         axis = next;
     }
-    return std::max(0.0f, trace - along);
+    const float residual = trace - along;
+    return residual > 0.0f && residual <= trace ? residual : 0.0f;
 }
 
 /// Fits a line to the texels: from the direction they lie in, then ends and places in turns. A line that starts at
