@@ -1,21 +1,28 @@
 //? >=1.21 && <1.21.10 {
 package net.bichal.mods.tessera.entity;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.core.Direction;
 import net.minecraft.client.model.geom.ModelPart;
-import java.util.EnumSet;
+import net.minecraft.client.renderer.SpriteCoordinateExpander;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.SpriteContents;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.metadata.animation.FrameSize;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceMetadata;
 import org.joml.Quaternionf;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
+import java.util.EnumSet;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -97,6 +104,28 @@ class VertexBytesTest {
                 cube.polygons[0].vertices[0].pos.set(-0f, value(), value());
                 cube.polygons[0].vertices[2] = cube.polygons[2].vertices[3];
                 compare(format, draw);
+            }
+        }
+    }
+
+    /** Chests, signs, beds and shields: the texture coordinates of the model become those of a sprite in the atlas. */
+    @Test
+    void cubesDrawnThroughASprite() {
+        ResourceLocation name = ResourceLocation.withDefaultNamespace("chest");
+        try (SpriteContents contents = new SpriteContents(name, new FrameSize(64, 48), new NativeImage(64, 48, false), ResourceMetadata.EMPTY)) {
+            for (VertexFormat format : FORMATS) {
+                for (int i = 0; i < 256; i++) {
+                    TextureAtlasSprite sprite = new TextureAtlasSprite(name, contents, 1024, 512, random.nextInt(960), random.nextInt(464)) {
+                    };
+                    PoseStack.Pose pose = pose(i);
+                    ModelPart.Cube cube = new ModelPart.Cube(i % 32, i % 16, value(), value(), value(), value(), value(), value(),
+                            value(), value(), value(), (i & 1) == 0, 64, 64, EnumSet.allOf(Direction.class));
+                    int light = random.nextInt(), overlay = random.nextInt(), color = random.nextInt();
+                    compare(format, (vanilla, direct) -> {
+                        cube.compile(pose, new SpriteCoordinateExpander(vanilla, sprite), light, overlay, color);
+                        assertTrue(CubeCompiler.write(direct, sprite, cube, pose, light, overlay, color));
+                    });
+                }
             }
         }
     }

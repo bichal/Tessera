@@ -255,7 +255,10 @@ does not change, not by a pixel.
 - **1.20 to 1.21.4**: each layer of each section has a vertex array of its own, which is among the slowest things to change in
   a driver, and only the buffer in it differs. They share one, and only the buffer is changed. The game also goes through all
   the sections in view once per layer; they are sorted into layers in one go. Needs OpenGL 4.3 or
-  `ARB_vertex_attrib_binding`, so not on macOS.
+  `ARB_vertex_attrib_binding`, so not on macOS. The opaque layers go further: 8x8x8 sections keep their vertices in one buffer, and
+  those in view are drawn with one call per layer. Before it is used, three small meshes are drawn that way where nobody sees them
+  and read back; if they come out wrong, the sections stay apart. They also do with terrain shaders of a resource pack and with
+  mods that draw sections themselves.
 - **1.21.5 to 26.2**: the same vertex array and index buffer are not bound again for each section.
 - **From 1.21.6**: most sections in view are air or solid rock, with nothing to draw. Each remembers it, so that the game
   need not load their meshes from memory to find out.
@@ -267,6 +270,22 @@ alone, and the slowest 1% from 221 to 305.
 
 Sodium and its relatives draw the world with code of their own, which is faster still. With one of them there is nothing left
 for this to do, and the setting is locked.
+
+## Drawing the entities
+
+Up to 1.21.4 the game draws each mob as soon as the next one needs another texture, and its shadow in between: with two hundred
+mobs in sight, that is several hundred calls for a few thousand triangles. `fasterEntities` keeps what has the same render type
+until all of them are there, and draws it with one call.
+
+- Only what gives the same picture in another order waits: opaque types, which test the depth and write it, and what is laid over
+  them without writing depth, such as shadows and glowing eyes. A mob whose layers lie on each other, as a villager's clothes do,
+  has them drawn in its order. Translucent types, name tags and enchantments are drawn by the game in their place.
+- An entity whose renderer draws by itself, past the game's buffers, is noticed, and what comes before it is drawn first.
+- On 1.21 and 1.21.1, the vertices of boxes and quads are written into the buffer in one step instead of attribute by attribute.
+  A test compares them with the game's byte by byte. With Sodium, which has its own way of writing them, this part is left out.
+
+With 256 mobs in sight, the processor's time for a frame went from 3245 to 1648 microseconds, and with Sodium from 2668
+to 1410.
 
 ## With Vulkan
 

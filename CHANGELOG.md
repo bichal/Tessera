@@ -22,7 +22,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   apart, as do resource packs with terrain shaders of their own and mods that draw sections themselves.
 - `fasterEntities` (on by default), on 1.20 to 1.21.4: the entities that have the same texture are drawn together, with one call for all
   instead of one or more for each mob and another for its shadow. The processor's time per frame goes from 3245 to 1648 microseconds
-  with 256 mobs in sight. On 1.21.1 the vertices of mobs, chests, signs and dropped items are written in one step as well. They look
+  with 256 mobs in sight, and with Sodium from 2668 to 1410. On 1.21.1 the vertices of mobs, chests, signs and dropped items are written in one step as well. They look
   the same: what depends on the order, such as slimes, name tags and enchantments, is drawn as before. The first part works with Sodium
   too, and steps aside with Iris, Oculus and ImmediatelyFast.
 - Atlases with animations, the blocks among them, are compressed on graphics cards that have ASTC and not BC7 as well,

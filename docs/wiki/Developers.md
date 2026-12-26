@@ -63,6 +63,7 @@ src/main/java/net/bichal/mods/tessera/
   compress/gpu/         # everythingOnGpu: slices of work between frames, encoders (GLSL among the resources), checks
   compress/software/    # the pure-Java encoders
   config/               # the settings, declared once for both loaders
+  entity/               # fasterEntities
   gui/                  # F3
   keybinds/             # F3+4 (NeoForge up to 1.21.4)
   health/               # turns off what fails, and blames crashes
