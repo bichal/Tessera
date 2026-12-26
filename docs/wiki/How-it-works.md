@@ -324,7 +324,12 @@ next tick (`ClientTicks`). It does so with Sodium as well, and there is no setti
 
 - The colours of the sky and the fog are each mixed from the 6x6x6 biome cells around the camera, 432 lookups through chunks and
   their palettes. `NearbyBiomes` keeps the cells in a table, and the game mixes them for the exact place of the camera in every frame,
-  as before. From 1.21.11 on the game also looks once per tick, and Tessera leaves it alone.
+  as before. From 1.21.11 on the game also looks once per tick, and Tessera leaves it alone. The fog and the sky ask for the colour of
+  the sky one after the other, and the second gets what the first one got.
+- Some biomes have particles in the air, as those of the Nether do. To find out, the game takes 1334 blocks around the player in every
+  tick and works out the biome of each that is not a full block. Biomes have uneven borders, so that takes 8 distances for each.
+  `AmbientParticles` asks each section around for the list of its biomes first. If none has such particles, the game does not ask for the
+  biomes of the blocks. Ticks are what makes some frames slower than others. From 1.21.11 on the game needs less work for it.
 - A particle moves once per tick, and that is when the light around it is looked up again.
 - Each time it moves, the game gathers the shapes of the blocks around it to see whether it hits one. `EmptySpace` looks first whether
   they are all air. In a test of five million moves among campfires, fences and walls, it never missed one that hit something.

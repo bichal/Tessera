@@ -5,6 +5,8 @@ public final class ClientTicks {
 
     /** Render thread. */
     public static int now;
+    /** The same for frames. */
+    public static int frame;
 
     private ClientTicks() {
     }

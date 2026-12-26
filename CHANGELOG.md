@@ -38,7 +38,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   driver has to catch up with everything before it can answer. It is not asked any more, as the game itself does from 1.21.2 on.
 - The colours of the sky and the fog are mixed from the 216 biome cells around the camera, which the game looks up for each of the two
   in every frame. They are looked up once per tick now, as the game itself does from 1.21.11 on; mixing is still done for each frame.
-  It is up to a tenth of the processor's time, with Sodium as well. On 1.20 to 1.21.10.
+  It is up to a tenth of the processor's time, with Sodium as well. On 1.20 to 1.21.10. The colour of the sky is mixed once per frame
+  and not twice.
+- In every tick the game takes 1334 blocks around the player and works out the biome of nearly each one, only to see whether it has
+  particles of its own, as those of the Nether do. The lists of biomes of the sections around are looked at first, and most of the time
+  none has. It was two fifths of the time of the slowest frames standing still, with Sodium as well. On 1.20 to 1.21.10.
 - Particles: the light where they are is looked up when they move, once per tick, instead of in every frame, and those with only air
   around are not tested against blocks. On 1.21 and 1.21.1 they are written in one step too. In the smoke of 64 campfires, the
   processor's time per frame goes from 808 to 633 microseconds (1473 without Tessera), and with Sodium from 677 to 448.
