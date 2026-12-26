@@ -20,6 +20,7 @@ import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.requiredmods.RequiredMods;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
+import net.bichal.mods.tessera.world.ClientTicks;
 import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -90,6 +91,7 @@ public final class Tessera {
 
     /** Once per client tick, on the render thread. */
     private static void onClientTick() {
+        ClientTicks.next();
         Health.tick();
         EntityDrawing.refresh();
         // Whatever has been turned off finishes what it had begun.

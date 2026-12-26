@@ -70,7 +70,7 @@ src/main/java/net/bichal/mods/tessera/
   mixin/                # hooks into the game, all of them short
   selftest/             # the checks of a real game (see Building)
   vram/                 # VRAM budget
-  world/                # fasterWorld
+  world/                # fasterWorld, the order of translucent quads, and what is looked up once per tick
 ```
 
 [Back to Home](Home.md)

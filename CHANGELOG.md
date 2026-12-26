@@ -27,6 +27,12 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   too, and steps aside with Iris, Oculus and ImmediatelyFast.
 - Up to 1.21.1 the game asks the graphics driver about 30 times per frame where the textures of a shader go, which it knows. NVIDIA's
   driver has to catch up with everything before it can answer. It is not asked any more, as the game itself does from 1.21.2 on.
+- The colours of the sky and the fog are mixed from the 216 biome cells around the camera, which the game looks up for each of the two
+  in every frame. They are looked up once per tick now, as the game itself does from 1.21.11 on; mixing is still done for each frame.
+  It is up to a tenth of the processor's time, with Sodium as well. On 1.20 to 1.21.10.
+- Particles: the light where they are is looked up when they move, once per tick, instead of in every frame, and those with only air
+  around are not tested against blocks. On 1.21 and 1.21.1 they are written in one step too. In the smoke of 64 campfires, the
+  processor's time per frame goes from 808 to 633 microseconds (1473 without Tessera), and with Sodium from 677 to 448.
 - Translucent quads, such as water, glass, dropped items and texts, are sorted by distance in a quarter of the time, into the same
   order. On every version but 1.21.5 to 1.21.8. Sodium has its own way.
 - Atlases with animations, the blocks among them, are compressed on graphics cards that have ASTC and not BC7 as well,

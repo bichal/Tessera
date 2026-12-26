@@ -220,8 +220,8 @@ public final class Config {
             Sodium, leaves it nothing to do.
             """).withoutReload();
     public static final Setting<Boolean> FASTER_ENTITIES = FILE.bool("world.fasterEntities", true, """
-            Draws mobs, chests, signs and dropped items with less work for the processor: with one draw call for
-            all that have the same texture instead of several for each, and their vertices written in one step.
+            Draws mobs, chests, signs, dropped items and particles with less work for the processor: with one draw
+            call for all that have the same texture instead of several for each, and their vertices written in one step.
             They look the same. Up to Minecraft 1.21.4: later versions of the game already do it.
             """).withoutReload();
 

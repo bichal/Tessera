@@ -135,7 +135,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
         addConfigOption("fasterWorld", "Faster World Drawing",
                 "Draws the world with less work for the processor, which is what limits the frame rate wherever the graphics card is not: its sections share what the game sets up again for each one, and those with nothing in them are skipped. The world looks the same. A mod that draws the world itself, such as Sodium, leaves it nothing to do.");
         addConfigOption("fasterEntities", "Faster Entities",
-                "Draws mobs, chests, signs and dropped items with less work for the processor: with one draw call for all that have the same texture instead of several for each, and their vertices written in one step. They look the same.");
+                "Draws mobs, chests, signs, dropped items and particles with less work for the processor: with one draw call for all that have the same texture instead of several for each, and their vertices written in one step. They look the same.");
         addConfigOption("textureView", "Texture View (Experimental)",
                 "EXPERIMENTAL: what the shaders do with the textures of blocks, as the view modes of game engines.");
         add("tessera.configuration.textureView.off", "Off");

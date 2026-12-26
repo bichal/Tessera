@@ -34,6 +34,9 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         if (!sodium /*? if =1.21.10 {*//*&& (game.equals("1.21.10") || game.equals("1.21.9"))*//*?}*/) {
             mixins.add("VertexSortingMixin");
         }
+        // With Sodium as well: it mixes the colours in a way of its own, but from as many biomes.
+        //? <1.21.11
+        mixins.addAll(List.of("LevelBiomesMixin", "SkyColorMixin", "FogColorMixin"));
         //? <1.21.10 {
         // Its class has another name from 1.21.2 on, where the game does not need it any more. Sodium has the same.
         if (!sodium && !optifine() && !List.of("1.21.2", "1.21.3", "1.21.4").contains(game)) {
@@ -50,7 +53,7 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         // 1.21.2 to 1.21.4, which have other quads.
         if ((game.equals("1.21.1") || game.equals("1.21")) && !sodium) {
             mixins.addAll(List.of("DirectBufferBuilderMixin", "SpriteCoordinatesAccessor", "VertexConsumerBulkMixin", "ModelPartCubeMixin",
-                    "BakedGlyphMixin", "FontManagerMixin", "StringRenderOutputMixin"));
+                    "BakedGlyphMixin", "FontManagerMixin", "StringRenderOutputMixin", "SingleQuadParticleMixin"));
             //? if neoforge
             mixins.add("NeoForgeBulkMixin");
         }

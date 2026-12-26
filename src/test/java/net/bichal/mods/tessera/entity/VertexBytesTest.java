@@ -10,6 +10,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.particle.ParticleRenderType;
+import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.SpriteCoordinateExpander;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -53,7 +55,7 @@ class VertexBytesTest {
     private record Output(ByteBufferBuilder buffer, int tessera$stride) implements DirectVertexWriter {
         @Override
         public long tessera$reserveVertices(int count) {
-            return buffer.reserve(count * tessera$stride);
+            return buffer.reserve(count * Math.abs(tessera$stride));
         }
     }
 
@@ -72,7 +74,7 @@ class VertexBytesTest {
             }
             BufferBuilder builder = new BufferBuilder(expected, VertexFormat.Mode.QUADS, format);
             int stride = DirectVertexWriter.stride(actual, VertexFormat.Mode.QUADS, format);
-            assertEquals(format.getVertexSize(), stride);
+            assertEquals(format.getVertexSize(), Math.abs(stride));
             draw.draw(builder, new Output(actual, stride));
             try (MeshData mesh = builder.buildOrThrow(); ByteBufferBuilder.Result result = actual.build()) {
                 ByteBuffer a = mesh.vertexBuffer();
@@ -170,6 +172,41 @@ class VertexBytesTest {
                     }
                 });
             }
+        }
+    }
+
+    /** Its light, size and place in the texture come from its subclasses. */
+    private final class Square extends SingleQuadParticle {
+        private final float size = value(), u0 = random.nextFloat(), u1 = random.nextFloat(), v0 = random.nextFloat(), v1 = random.nextFloat();
+        private final int light = random.nextInt();
+
+        private Square() {
+            super(null, 0, 0, 0);
+            setColor(random.nextFloat(), random.nextFloat(), random.nextFloat());
+            alpha = random.nextFloat();
+        }
+
+        @Override public float getQuadSize(float partialTicks) { return size; }
+        @Override protected float getU0() { return u0; }
+        @Override protected float getU1() { return u1; }
+        @Override protected float getV0() { return v0; }
+        @Override protected float getV1() { return v1; }
+        @Override protected int getLightColor(float partialTicks) { return light; }
+        @Override public ParticleRenderType getRenderType() { return ParticleRenderType.PARTICLE_SHEET_OPAQUE; }
+
+        private void draw(BufferBuilder vanilla, DirectVertexWriter direct, Quaternionf rotation, float x, float y, float z) {
+            renderRotatedQuad(vanilla, rotation, x, y, z, 0);
+            ParticleCompiler.write(direct, rotation, x, y, z, size, u0, u1, v0, v1, rCol, gCol, bCol, alpha, light);
+        }
+    }
+
+    @Test
+    void particles() {
+        for (int i = 0; i < 4096; i++) {
+            Square particle = new Square();
+            Quaternionf rotation = i % 8 == 0 ? new Quaternionf() : new Quaternionf().rotationYXZ(value(), value(), i % 2 == 0 ? value() : 0);
+            float x = value(), y = value(), z = value();
+            compare(DefaultVertexFormat.PARTICLE, (vanilla, direct) -> particle.draw(vanilla, direct, rotation, x, y, z));
         }
     }
 

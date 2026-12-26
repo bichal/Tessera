@@ -75,7 +75,8 @@ public enum Module {
             "VertexBufferMixin"),
     FASTER_ENTITIES(off -> off.put(Config.FASTER_ENTITIES, false), "EntityBatches", "EntityBatchesMixin", "BatchedTypeMixin", "EntityLoopMixin",
             "QuadCompiler", "ModelVertices", "CubeCompiler", "DirectVertexWriter", "DirectBufferBuilderMixin", "VertexConsumerBulkMixin",
-            "NeoForgeBulkMixin", "ModelPartCubeMixin"),
+            "NeoForgeBulkMixin", "ModelPartCubeMixin", "BatchedType", "DrawnAtOnceMixin", "GlyphCompiler", "BakedGlyphMixin", "FontManagerMixin",
+            "StringRenderOutputMixin", "ParticleCompiler", "SingleQuadParticleMixin"),
     DEBUG(off -> off.put(Config.SHOW_EXTENDED_DEBUG_BREAKDOWN, false), "DebugOverlay");
 
     private final Consumer<Map<Setting<?>, Object>> values;

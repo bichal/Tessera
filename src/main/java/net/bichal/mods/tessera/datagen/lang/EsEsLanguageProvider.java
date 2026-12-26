@@ -135,7 +135,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         addConfigOption("fasterWorld", "Dibujar el Mundo Más Rápido",
                 "Dibuja el mundo con menos trabajo para el procesador, que es lo que limita los FPS cuando no lo hace la tarjeta gráfica: sus secciones comparten lo que el juego prepara otra vez para cada una, y las que no tienen nada se saltan. El mundo se ve igual. Con un mod que dibuja el mundo por su cuenta, como Sodium, no tiene nada que hacer.");
         addConfigOption("fasterEntities", "Dibujar las Entidades Más Rápido",
-                "Dibuja mobs, cofres, carteles y objetos en el suelo con menos trabajo para el procesador: con una sola orden de dibujo para todos los que tienen la misma textura en vez de varias para cada uno, y con sus vértices escritos de una vez. Se ven igual.");
+                "Dibuja mobs, cofres, carteles, objetos en el suelo y partículas con menos trabajo para el procesador: con una sola orden de dibujo para todos los que tienen la misma textura en vez de varias para cada uno, y con sus vértices escritos de una vez. Se ven igual.");
         addConfigOption("textureView", "Vista de Texturas (Experimental)",
                 "EXPERIMENTAL: qué hacen los shaders con las texturas de los bloques, como los modos de vista de los motores de juegos.");
         add("tessera.configuration.textureView.off", "Desactivada");

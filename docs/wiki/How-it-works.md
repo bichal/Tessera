@@ -285,7 +285,7 @@ until all of them are there, and draws it with one call.
   them without writing depth, such as shadows and glowing eyes. A mob whose layers lie on each other, as a villager's clothes do,
   has them drawn in its order. Translucent types, name tags and enchantments are drawn by the game in their place.
 - An entity whose renderer draws by itself, past the game's buffers, is noticed, and what comes before it is drawn first.
-- On 1.21 and 1.21.1, the vertices of boxes, quads and letters are written into the buffer in one step instead of attribute by attribute.
+- On 1.21 and 1.21.1, the vertices of boxes, quads, letters and particles are written into the buffer in one step instead of attribute by attribute.
   A test compares them with the game's byte by byte. With Sodium, which has its own way of writing them, this part is left out.
 
 With 256 mobs in sight, the processor's time for a frame went from 3245 to 1648 microseconds, and with Sodium from 2668
@@ -294,6 +294,18 @@ to 1410.
 What is translucent has to be drawn from the farthest to the nearest. The game sorts the numbers of the quads by looking up and
 comparing two distances at a time; Tessera sorts the distances themselves, digit by digit. The order is the same, and a test holds
 it against the game's. This is always on, except on 1.21.5 to 1.21.8 and with Sodium.
+
+## What the game looks up too often
+
+The game asks the world the same things in every frame, though they change 20 times per second at most. Tessera keeps the answers until the
+next tick (`ClientTicks`). It does so with Sodium as well, and there is no setting for it.
+
+- The colours of the sky and the fog are each mixed from the 6x6x6 biome cells around the camera, 432 lookups through chunks and
+  their palettes. `NearbyBiomes` keeps the cells in a table, and the game mixes them for the exact place of the camera in every frame,
+  as before. From 1.21.11 on the game also looks once per tick, and Tessera leaves it alone.
+- A particle moves once per tick, and that is when the light around it is looked up again.
+- Each time it moves, the game gathers the shapes of the blocks around it to see whether it hits one. `EmptySpace` looks first whether
+  they are all air. In a test of five million moves among campfires, fences and walls, it never missed one that hit something.
 
 ## With Vulkan
 

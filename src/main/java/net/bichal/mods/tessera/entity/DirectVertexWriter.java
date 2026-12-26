@@ -9,12 +9,13 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 
 import java.nio.ByteOrder;
 
-/** The stride is also the layout tag. Only vanilla quad buffers have a nonzero tag. */
+/** The size of a vertex is also the tag of its layout, below zero where another has the same. Only the game's own buffers of quads have one. */
 public interface DirectVertexWriter {
 
     int BLOCK = 32;
     int ENTITY = 36;
     int TEXT = 28;
+    int PARTICLE = -28;
 
     static int stride(ByteBufferBuilder buffer, VertexFormat.Mode mode, VertexFormat format) {
         if (mode != VertexFormat.Mode.QUADS || buffer.getClass() != ByteBufferBuilder.class
@@ -26,6 +27,9 @@ public interface DirectVertexWriter {
         }
         if (format == DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP && format.getVertexSize() == TEXT) {
             return TEXT;
+        }
+        if (format == DefaultVertexFormat.PARTICLE && format.getVertexSize() == -PARTICLE) {
+            return PARTICLE;
         }
         return format == DefaultVertexFormat.BLOCK && format.getVertexSize() == BLOCK ? BLOCK : 0;
     }
@@ -45,6 +49,12 @@ public interface DirectVertexWriter {
     /** The same for letters. */
     static DirectVertexWriter text(VertexConsumer consumer) {
         return consumer.getClass() == BufferBuilder.class && consumer instanceof DirectVertexWriter writer && writer.tessera$stride() == TEXT
+                ? writer : null;
+    }
+
+    /** The same for particles. */
+    static DirectVertexWriter particle(VertexConsumer consumer) {
+        return consumer.getClass() == BufferBuilder.class && consumer instanceof DirectVertexWriter writer && writer.tessera$stride() == PARTICLE
                 ? writer : null;
     }
 
