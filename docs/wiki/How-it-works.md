@@ -265,6 +265,9 @@ looks the same.
     section again, their new order is copied over the old one.
   - A vertex is stored relative to its region and not to its section, so the sum that places it on the screen is rounded at another
     point. Of the 409,920 pixels of a test picture about 180 change, most of them by one step of 255, at the edges of blocks.
+- **All versions**: in every frame the game asks each section in view whether it has to be built again, and whether it has chests,
+  signs or other blocks that are drawn like entities. `KnownSections` keeps both lists and only makes them again when a section was
+  marked or built, or when other sections are in view. On 1.21.5 the second is left to the game.
 - **1.21.5 to 26.2**: the same vertex array and index buffer are not bound again for each section.
 - **From 1.21.6**: most sections in view are air or solid rock, with nothing to draw. Each remembers it, so that the game
   need not load their meshes from memory to find out.
@@ -312,8 +315,7 @@ interface is, need no indices of their own.
   though most shaders have two or three. Tessera keeps those the shader has in a list. The driver gets the same calls.
 - The F3 screen measures and lays out each line letter by letter in every frame, and most lines have not changed. On 1.21 and 1.21.1
   their vertices are kept and copied. Animated text (`§k`) is drawn anew. What F3 says of the noise and the biome of a place is worked
-  out when the camera gets to another one, and the driver is asked for its name once. The processor's time per frame with F3 open went
-  from 867 to 558 microseconds.
+  out when the camera gets to another one, and the driver is asked for its name once.
 
 ## What the game looks up too often
 

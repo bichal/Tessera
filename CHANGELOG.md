@@ -18,18 +18,22 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   lookups of what is not there. It looks the same. Sodium does this its own way, and the setting is locked with it.
 - `fasterWorld` on 1.20 to 1.21.4: the sections are kept together in regions of 8x8x8, each drawn with one call per layer. Water and
   glass as well, from the farthest region to the nearest. The world takes about a tenth of the game's own calls to the graphics driver.
-  The processor's time per frame goes from 1089 to 583 microseconds standing still, 1018 to 556 turning and 1198 to 627 flying
-  (render distance 12). A test draws three meshes this way first, and a graphics driver that gets them wrong keeps the sections
+  With all of Tessera, the processor's time per frame goes from 1019 to 406 microseconds standing still, 1197 to 457 turning and 1228 to
+  410 flying (1.21.1, render distance 12). A test draws three meshes this way first, and a graphics driver that gets them wrong keeps the sections
   apart, as do resource packs with terrain shaders of their own and mods that draw sections themselves. A vertex is rounded at
   another point of the sum this way: 160 of the 409,920 pixels of a test picture change, most of them by one step of 255.
+- `fasterWorld`: in every frame the game goes through all the sections in view to find those to build again, and once more for those
+  with chests, signs and the like. Now it does only when a section has changed or the view has. On every version, except for the second
+  part on 1.21.5.
 - `fasterEntities` (on by default), on 1.20 to 1.21.4: the entities that have the same texture are drawn together, with one call for all
   instead of one or more for each mob and another for its shadow. The processor's time per frame goes from 3245 to 1648 microseconds
-  with 256 mobs in sight, and with Sodium from 2668 to 1410. On 1.21.1 the vertices of mobs, chests, signs, dropped items and letters are written in one step as well. They look
-  the same: what depends on the order, such as slimes, name tags and enchantments, is drawn as before. The first part works with Sodium
-  too, and steps aside with Iris, Oculus and ImmediatelyFast.
+  with 256 mobs in sight, and with Sodium from 2668 to 1410. On 1.21.1 the vertices of mobs, chests, signs, dropped items and letters
+  are written in one step as well, and the normal and the colour of an item's quad are worked out once and not for each corner. They
+  look the same: what depends on the order, such as slimes, name tags and enchantments, is drawn as before. The first part works with
+  Sodium too, and steps aside with Iris, Oculus and ImmediatelyFast.
 - `fasterFrames` (on by default), on 1.20 to 1.21.4: what the game prepares again in every frame, though it has not changed, is kept: the
   textures each shader uses, and on 1.21 and 1.21.1 the lines of the F3 screen. With F3 open, the processor's time per frame goes from
-  867 to 558 microseconds.
+  1545 to 564 microseconds with all of Tessera.
 - Up to 1.21.1 the game asks the graphics driver about 30 times per frame where the textures of a shader go, which it knows. NVIDIA's
   driver has to catch up with everything before it can answer. It is not asked any more, as the game itself does from 1.21.2 on.
 - The colours of the sky and the fog are mixed from the 216 biome cells around the camera, which the game looks up for each of the two
