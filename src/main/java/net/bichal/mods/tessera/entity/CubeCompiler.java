@@ -52,7 +52,7 @@ public final class CubeCompiler {
                 ModelPart.Vertex vertex = face.vertices[i];
                 Vector3f v = vertex.pos;
                 pose.pose().transformPosition(v.x / 16f, v.y / 16f, v.z / 16f, temp);
-                ModelVertices.put(p, stride, temp, abgr, sprite == null ? vertex.u : sprite.getU(vertex.u),
+                ModelVertices.put(p, stride, temp.x, temp.y, temp.z, abgr, sprite == null ? vertex.u : sprite.getU(vertex.u),
                         sprite == null ? vertex.v : sprite.getV(vertex.v), overlay, light, normal);
             }
         }

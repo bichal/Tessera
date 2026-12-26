@@ -171,6 +171,10 @@ class VertexBytesTest {
                     data[v + 7] = random.nextBoolean() ? 0 : random.nextInt();
                     lights[j] = random.nextInt();
                     brightness[j] = random.nextFloat();
+                    if ((i & 8) == 0) { // as in nearly all of the game's
+                        data[v + 3] = data[3];
+                        data[v + 7] = data[7];
+                    }
                 }
                 BakedQuad quad = new BakedQuad(data, 0, Direction.values()[i % 6], null, true);
                 float r = random.nextFloat(), g = random.nextFloat(), b = random.nextFloat(), a = random.nextFloat();

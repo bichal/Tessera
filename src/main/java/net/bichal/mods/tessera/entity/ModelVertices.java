@@ -19,10 +19,10 @@ final class ModelVertices {
         return (int) (Mth.clamp(n, -1.0F, 1.0F) * 127.0F) & 255;
     }
 
-    static void put(long p, int stride, Vector3f pos, int abgr, float u, float v, int overlay, int light, int normal) {
-        MemoryUtil.memPutFloat(p, pos.x);
-        MemoryUtil.memPutFloat(p + 4, pos.y);
-        MemoryUtil.memPutFloat(p + 8, pos.z);
+    static void put(long p, int stride, float x, float y, float z, int abgr, float u, float v, int overlay, int light, int normal) {
+        MemoryUtil.memPutFloat(p, x);
+        MemoryUtil.memPutFloat(p + 4, y);
+        MemoryUtil.memPutFloat(p + 8, z);
         MemoryUtil.memPutInt(p + 12, abgr);
         MemoryUtil.memPutFloat(p + 16, u);
         MemoryUtil.memPutFloat(p + 20, v);
