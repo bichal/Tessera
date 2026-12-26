@@ -89,8 +89,8 @@ public final class ModesRun implements TesseraSelfTest.Run {
         ticked = true;
         now = tick;
         if (mc.level == null || mc.player == null) {
-            if (tick == OPEN_AFTER && !TestWorld.open(mc)) {
-                TesseraSelfTest.finish(mc, " (modes)", false, List.of("not written for this version"));
+            if (tick == OPEN_AFTER) {
+                TestWorld.open(mc);
             }
             return;
         }

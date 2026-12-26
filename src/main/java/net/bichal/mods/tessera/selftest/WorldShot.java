@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * {@code -Dtessera.selftest.world=<commands file>}: opens (creating it on the first run) a creative superflat world,
  * builds a showcase of textures with the commands of that file, stands the player in front of it and leaves
- * {@code tessera-world-ready} in the game directory for a screenshot. Up to 1.21.4, and 26.1 on.
+ * {@code tessera-world-ready} in the game directory for a screenshot.
  */
 final class WorldShot implements TesseraSelfTest.Run {
 
@@ -25,8 +25,8 @@ final class WorldShot implements TesseraSelfTest.Run {
     @Override
     public void tick(Minecraft mc, int tick) throws IOException {
         if (mc.level == null || mc.player == null) {
-            if (tick == OPEN_AFTER && !TestWorld.open(mc)) {
-                TesseraSelfTest.finish(mc, " (world shot)", false, List.of("not written for this version"));
+            if (tick == OPEN_AFTER) {
+                TestWorld.open(mc);
             }
             return;
         }
