@@ -23,7 +23,9 @@ import net.bichal.mods.tessera.world.SectionLayers;
 import net.bichal.mods.tessera.world.RegionSection;
 import net.bichal.mods.tessera.world.TerrainRegions;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ViewArea;
 import org.joml.Matrix4f;
+import org.spongepowered.asm.mixin.Shadow;
 //?} else {
 /*import net.bichal.mods.tessera.world.SectionContent;
 import net.bichal.mods.tessera.world.SectionMeshes;
@@ -49,6 +51,9 @@ public abstract class LevelRendererMixin {
     private static final String COMPILE = "compileChunks", DRAW = "renderChunkLayer", BUILT = "addRecentlyCompiledChunk";
     *///?}
 
+    @Shadow
+    private ViewArea viewArea;
+
     @Inject(method = "renderLevel", at = @At("HEAD"), require = 0)
     private void tessera$frame(CallbackInfo ci) {
         TerrainRegions.beforeFrame((LevelRenderer) (Object) this);
@@ -66,12 +71,14 @@ public abstract class LevelRendererMixin {
 
     @Inject(method = "close", at = @At("RETURN"), require = 0)
     private void tessera$context(CallbackInfo ci) {
-        SectionLayers.close();
+        if (TerrainRegions.main((LevelRenderer) (Object) this)) {
+            SectionLayers.close();
+        }
     }
 
     @Inject(method = "allChanged", at = @At("RETURN"), require = 0)
     private void tessera$view(CallbackInfo ci) {
-        TerrainRegions.newView((LevelRenderer) (Object) this);
+        TerrainRegions.newView((LevelRenderer) (Object) this, viewArea);
     }
 
     // A new frustum can replace every entry without changing the list's size. Partial updates only append.
@@ -109,6 +116,9 @@ public abstract class LevelRendererMixin {
             target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;listIterator(I)Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
     private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from, Operation<ObjectListIterator<S>> original,
                                                     RenderType type, /*? if <1.20.5 {*/ /*PoseStack pose, *//*?}*/ double x, double y, double z) {
+        if (!TerrainRegions.main((LevelRenderer) (Object) this)) {
+            return original.call(visible, from);
+        }
         ObjectArrayList<S> drawn = SectionLayers.drawn(visible);
         // From the last one back, for what is seen through.
         return TerrainRegions.iterator(visible, original.call(drawn, from == 0 ? 0 : drawn.size()), type, x, y, z);
@@ -127,6 +137,9 @@ public abstract class LevelRendererMixin {
             target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;listIterator(I)Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
     private <S> ObjectListIterator<S> tessera$drawn(ObjectArrayList<S> visible, int from, RenderType type, PoseStack pose,
                                                     double x, double y, double z) {
+        if (!TerrainRegions.main((LevelRenderer) (Object) this)) {
+            return visible.listIterator(from);
+        }
         ObjectArrayList<S> drawn = SectionLayers.drawn(visible);
         return TerrainRegions.iterator(visible, drawn.listIterator(from == 0 ? 0 : drawn.size()), type, x, y, z);
     }

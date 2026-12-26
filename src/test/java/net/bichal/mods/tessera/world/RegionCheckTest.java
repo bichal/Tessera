@@ -117,6 +117,28 @@ class RegionCheckTest {
             assertTrue(slot >= 0);
             assertEquals(4096, region.capacity());
             assertEquals(4096, region.indexCapacity());
+
+            // Cross the 16-bit limit, grow both stores once more, then give the tail back.
+            int count = 65540, words = count / 4 * 6;
+            var large = org.lwjgl.BufferUtils.createByteBuffer(count * 12).putFloat(0, -17f);
+            var wide = org.lwjgl.BufferUtils.createByteBuffer(words * 4).putInt(0, 65539);
+            long second = region.uploadSorted(staging, large, wide);
+            assertEquals(4, VertexRegion.vertexFirst(second));
+            assertEquals(3, VertexRegion.indexFirst(second));
+            long tail = region.uploadSorted(staging, large, wide);
+            assertFalse(region.release(VertexRegion.vertexFirst(tail), count, VertexRegion.indexFirst(tail), words));
+            assertTrue(region.trim(System.nanoTime(), 0));
+            assertTrue(region.trim(System.nanoTime(), 0));
+            assertFalse(region.trim(System.nanoTime(), 0));
+            assertEquals(count + 4, region.capacity());
+            assertEquals(words + 3, region.indexCapacity());
+            var head = org.lwjgl.BufferUtils.createByteBuffer(4);
+            region.read(VertexRegion.vertexFirst(second), head);
+            assertEquals(-17f, head.getFloat(0));
+            region.readIndices(VertexRegion.indexFirst(second), head);
+            assertEquals(65539, head.getInt(0));
+            wide.putInt(0, 65537);
+            region.updateIndices(staging, VertexRegion.indexFirst(second), wide);
             var updated = org.lwjgl.BufferUtils.createByteBuffer(12);
             updated.putShort(0, (short) 3).putShort(2, (short) 2).putShort(4, (short) 1)
                     .putShort(6, (short) 1).putShort(8, (short) 0).putShort(10, (short) 3);
@@ -129,6 +151,9 @@ class RegionCheckTest {
             for (int i = 0; i < 6; i++) {
                 assertEquals(updated.getShort(i * 2), readIdx.getShort(i * 2));
             }
+            region.readIndices(VertexRegion.indexFirst(second), head);
+            assertEquals(65537, head.getInt(0));
+            assertFalse(region.release(VertexRegion.vertexFirst(second), count, VertexRegion.indexFirst(second), words));
             assertTrue(region.release(VertexRegion.vertexFirst(slot), 4, VertexRegion.indexFirst(slot), 3));
         }
     }

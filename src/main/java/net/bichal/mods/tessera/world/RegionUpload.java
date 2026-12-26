@@ -3,11 +3,13 @@ package net.bichal.mods.tessera.world;
 //? <1.21.10 {
 //? >=1.21
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 
+import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.util.function.Supplier;
 
@@ -20,13 +22,13 @@ public final class RegionUpload {
 
     /** One ResortTransparencyTask, tied to the live build whose vertices it is resorting. */
     public static final class Resort {
-        private final TerrainRegions view;
         private final RegionUpload expected;
+        private final Object mesh;
         private volatile boolean cancelled;
 
-        private Resort(TerrainRegions view, RegionUpload expected) {
-            this.view = view;
+        Resort(RegionUpload expected, Object mesh) {
             this.expected = expected;
+            this.mesh = mesh;
         }
 
         public void cancel() {
@@ -43,20 +45,19 @@ public final class RegionUpload {
             }
         }
 
-        private void upload(Runnable original, ByteBuffer data, int indexType, Runnable close, VertexBuffer buffer) {
-            if (buffer.isInvalid() || view != TerrainRegions.current()) {
-                close.run();
-                return;
+        boolean stale() {
+            if (cancelled || mesh != expected.section.tessera$compiledMesh()
+                    || expected.previous != null && expected.previous.get() == mesh) {
+                return true;
             }
             BlockPos origin = expected.section.tessera$origin();
-            if (expected.x != origin.getX() || expected.y != origin.getY() || expected.z != origin.getZ()) {
-                close.run();
-                return;
-            }
-            int status = view.uploadIndices(expected, buffer, data, indexType);
-            if (status > 0) {
-                close.run();
-            } else if (cancelled) {
+            return expected.x != origin.getX() || expected.y != origin.getY() || expected.z != origin.getZ();
+        }
+
+        void upload(Runnable original, ByteBuffer data, int indexType, Runnable close, VertexBuffer buffer) {
+            // A newer sort can cancel this one between the worker's last check and its enqueue.
+            if (stale() || buffer.isInvalid() || expected.view != TerrainRegions.current()
+                    || expected.view.uploadIndices(expected, buffer, data, indexType) > 0) {
                 close.run();
             } else {
                 original.run();
@@ -66,15 +67,15 @@ public final class RegionUpload {
 
     private static final ThreadLocal<RegionUpload> BUILDING = new ThreadLocal<>();
     private static final ThreadLocal<Resort> RESORTING = new ThreadLocal<>();
-    /** Set on the render thread only while RenderSection.resortTransparency constructs its task. */
-    private static Resort pendingResort;
 
+    // The layer can arrive before the last upload publishes the new compiled section. Do not keep the old mesh alive.
+    private WeakReference<Object> previous;
     private final TerrainRegions view;
     final RegionSection section;
     final int x, y, z;
     private volatile boolean cancelled;
 
-    private RegionUpload(TerrainRegions view, RegionSection section) {
+    RegionUpload(TerrainRegions view, RegionSection section) {
         this.view = view;
         this.section = section;
         BlockPos origin = section.tessera$origin();
@@ -86,28 +87,22 @@ public final class RegionUpload {
     /** On the render thread, before the compile task can start. */
     public static void created(RegionSection section, Object task) {
         TerrainRegions view = TerrainRegions.current();
-        if (view != null && task instanceof Task rebuild) {
+        if (view != null && task instanceof Task rebuild && section.tessera$indexIn(view.sections) >= 0) {
             rebuild.tessera$build(new RegionUpload(view, section));
         }
     }
 
-    /** On the render thread, before ResortTransparencyTask is constructed. */
-    public static void beginResort(RegionSection section) {
+    public static Resort resort(RegionSection section, Object mesh) {
         TerrainRegions view = TerrainRegions.current();
-        if (view == null) {
-            pendingResort = null;
-            return;
+        if (view == null || !RenderSystem.isOnRenderThread() || section.tessera$indexIn(view.sections) < 0) {
+            return null;
         }
         RegionUpload expected = view.buildOf(section.tessera$buffer(RenderType.translucent()));
-        pendingResort = expected == null ? null : new Resort(view, expected);
+        return expected == null ? null : new Resort(expected, mesh);
     }
 
-    public static Resort currentResort() {
-        return pendingResort;
-    }
-
-    public static void endResort() {
-        pendingResort = null;
+    void replacing(Object mesh) {
+        previous = new WeakReference<>(mesh);
     }
 
     boolean cancelled() {

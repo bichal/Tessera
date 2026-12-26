@@ -18,6 +18,7 @@ import net.bichal.mods.tessera.health.Module;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.opengl.GL;
@@ -50,6 +51,7 @@ public final class TerrainRegions {
     private static Boolean possible, shaders;
     private static boolean wanted, tried;
 
+    final Object[] sections;
     private final Long2ObjectOpenHashMap<VertexRegion> regions = new Long2ObjectOpenHashMap<>();
     private final IntArrayList freeRegionSlots = new IntArrayList();
     private int nextRegionSlot;
@@ -84,7 +86,11 @@ public final class TerrainRegions {
         }
     }
 
-    private TerrainRegions() {
+    private TerrainRegions(ViewArea area) {
+        //? >=1.20.2 {
+        sections = area.sections;
+        //?} else
+        /*sections = area.chunks;*/
         staging = GL15C.glGenBuffers();
         if (staging == 0) {
             throw new IllegalStateException("No terrain staging buffer available");
@@ -143,7 +149,7 @@ public final class TerrainRegions {
     }
 
     /** Some mods make renderers of their own, whose sections are not those of the world around the player. */
-    private static boolean main(LevelRenderer renderer) {
+    public static boolean main(LevelRenderer renderer) {
         return renderer == Minecraft.getInstance().levelRenderer;
     }
 
@@ -163,12 +169,12 @@ public final class TerrainRegions {
         }
     }
 
-    public static void newView(LevelRenderer renderer) {
+    public static void newView(LevelRenderer renderer, ViewArea area) {
         if (!main(renderer)) {
             return;
         }
         // Without a shader to go back to after the test (its pack was just closed), the next frame asks for a new view.
-        wanted = Minecraft.getInstance().level != null && allowed() && (tried || GlState.canDraw());
+        wanted = area != null && Minecraft.getInstance().level != null && allowed() && (tried || GlState.canDraw());
         if (wanted) {
             try {
                 if (!tried) {
@@ -178,7 +184,7 @@ public final class TerrainRegions {
                     possible = wrong == null;
                 }
                 if (possible) {
-                    current = new TerrainRegions();
+                    current = new TerrainRegions(area);
                 } else {
                     wanted = false;
                 }
@@ -289,6 +295,9 @@ public final class TerrainRegions {
             if (slot < 0) {
                 return false;
             }
+            if (!build.section.tessera$isEmpty(RenderType.translucent())) {
+                build.replacing(build.section.tessera$compiledMesh());
+            }
             Slice slice = new Slice(build, region, TRANSLUCENT, VertexRegion.vertexFirst(slot), mesh.vertices(),
                     VertexRegion.indexFirst(slot), indexBytes, mesh.indexType());
             Slice old = meshes.put(buffer, slice);
@@ -314,11 +323,11 @@ public final class TerrainRegions {
             // Reset or empty rebuild cancelled the build; otherwise bound() moved this section back to its own buffer.
             return expected.cancelled() ? 1 : 0;
         }
-        if (slice.build != expected) {
+        if (slice.build != expected || !slice.sorted() || slice.indexBytes != data.remaining()
+                || (indexType != 0 && slice.indexType != indexType)) {
             return 1;
         }
-        if (Health.failed(Module.WORLD) || !slice.sorted() || slice.indexBytes != data.remaining()
-                || (indexType != 0 && slice.indexType != indexType)) {
+        if (Health.failed(Module.WORLD)) {
             return 0;
         }
         try {
@@ -360,7 +369,7 @@ public final class TerrainRegions {
 
     public static void reset(RegionSection section) {
         TerrainRegions view = current;
-        if (view != null) {
+        if (view != null && section.tessera$indexIn(view.sections) >= 0) {
             view.changed(section);
             for (RenderType layer : LAYERS) {
                 discard(section.tessera$buffer(layer));
@@ -371,7 +380,7 @@ public final class TerrainRegions {
     /** Empty builds can publish on a worker. Only the render thread may release a range or change a draw list. */
     public static void published(RegionSection section) {
         TerrainRegions view = current;
-        if (view != null) {
+        if (view != null && section.tessera$indexIn(view.sections) >= 0) {
             view.published.add(section);
         }
     }
@@ -459,7 +468,7 @@ public final class TerrainRegions {
     /** Called in vanilla's reverse visible order (far to near) for each non-empty translucent section. */
     void addTranslucent(int sectionIndex, RegionSection place, Object section) {
         int at = sectionIndex * LAYER_COUNT + TRANSLUCENT;
-        Slice slice = at < bySection.length ? bySection[at] : null;
+        Slice slice = at >= 0 && at < bySection.length ? bySection[at] : null;
         if (slice != null && slice.sorted()) {
             VertexRegion region = slice.region;
             translucent.addRegional(region.x, region.y, region.z, region, region.slot, slice.first,

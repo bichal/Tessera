@@ -180,8 +180,10 @@ public final class SectionLayers {
             /*CompiledChunk compiled = ((SectionContent) section).tessera$compiled();
             RegionSection place = ((SectionContent) section).tessera$section();
             *///?}
-            int sectionIndex = place.tessera$index();
-            view.include(sectionIndex);
+            int sectionIndex = place.tessera$indexIn(view.sections);
+            if (sectionIndex >= 0) {
+                view.include(sectionIndex);
+            }
             if (skipEmpty && compiled.hasNoRenderableLayers()) {
                 continue;
             }
@@ -192,7 +194,7 @@ public final class SectionLayers {
                         continue;
                     }
                     int slot = slots[at];
-                    if (slot >= 0 && view.add(sectionIndex, slot)) {
+                    if (slot >= 0 && sectionIndex >= 0 && view.add(sectionIndex, slot)) {
                         continue;
                     }
                     SECTIONS[at].add(section);
@@ -207,7 +209,7 @@ public final class SectionLayers {
                 RegionSection place = (RegionSection) section;
                 //?} else
                 /*RegionSection place = ((SectionContent) section).tessera$section();*/
-                view.addTranslucent(place.tessera$index(), place, section);
+                view.addTranslucent(place.tessera$indexIn(view.sections), place, section);
             }
             if (!view.hasRegionalTranslucent() && TRANSLUCENT_INDEX >= 0) {
                 SECTIONS[TRANSLUCENT_INDEX].addAll(translucentScratch);
