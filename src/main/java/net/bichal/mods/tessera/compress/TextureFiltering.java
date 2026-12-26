@@ -132,7 +132,7 @@ public final class TextureFiltering {
             return;
         }
         if (!AtlasShaders.tellsApart(width, height)) {
-            LOGGER.info("{} is not filtered: its size ({}x{}) could be another texture's.", name, width, height);
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{} is not filtered: its size ({}x{}) could be another texture's.", name, width, height);
             return;
         }
         int cell = AtlasShaders.gcd(width, height), largest = 0;
@@ -145,7 +145,7 @@ public final class TextureFiltering {
         int columns = width / cell, rows = height / cell;
         if ((long) columns * rows > MAX_CELLS || largest > MAX_SPRITE) {
             tooFine = true;
-            LOGGER.info("{} is not filtered: its map would have {}x{} cells (largest sprite: {}).", name, columns, rows, largest);
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{} is not filtered: its map would have {}x{} cells (largest sprite: {}).", name, columns, rows, largest);
             return;
         }
         tooFine = false;
@@ -203,7 +203,7 @@ public final class TextureFiltering {
             GroundMap.start(surface.blended() ? known.ground() : Map.of(), cellOf::get);
         }
         bind();
-        LOGGER.info("The shaders filter {} ({}): a map of {}x{} cells for {} sprites.", name, mode(), columns, rows, sprites.size());
+        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "The shaders filter {} ({}): a map of {}x{} cells for {} sprites.", name, mode(), columns, rows, sprites.size());
     }
 
     /** Which sprites have no partly transparent texel in any of their frames. */

@@ -89,7 +89,7 @@ final class AnimationPrecode {
         int memory = Config.get(Config.ANIMATION_MEMORY_MB);
         int steps = maxSteps = AnimationPrecoder.maxSteps(sprites, target, (long) memory << 20);
         if (steps < Integer.MAX_VALUE) {
-            LOGGER.info("Blended animation frames would take more than {} MB (animationMemoryMb): at most {} steps"
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Blended animation frames would take more than {} MB (animationMemoryMb): at most {} steps"
                     + " between two frames.", memory, steps);
         }
         running = true;
@@ -103,7 +103,7 @@ final class AnimationPrecode {
                 AnimationPrecoder.Result stored = load(key, sprites, target, quality, steps);
                 AnimationPrecoder.Result result = stored != null ? stored
                         : AnimationPrecoder.encode(sprites, target, quality, steps, () -> dropped);
-                LOGGER.info("Precoded {} animation frames and {} blended frames ({} mip level(s)): {} ms copying"
+                net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Precoded {} animation frames and {} blended frames ({} mip level(s)): {} ms copying"
                                 + " sprite images on the render thread, {} ms {} in the background.",
                         result.stills(), result.blends(), levels + 1, readMillis, (System.nanoTime() - start) / 1_000_000,
                         stored != null ? "reading them from the disk cache" : "building and encoding");

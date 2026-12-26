@@ -88,7 +88,7 @@ public abstract class TextureAtlasUploadMixin {
     @Inject(method = "upload", at = @At("RETURN"))
     private void tessera$compressInPlace(SpriteLoader.Preparations preparations, CallbackInfo ci) {
         TextureAtlas atlas = (TextureAtlas) (Object) this;
-        LOGGER.info("Atlas {} stitched with {} sprites.", atlas.location(), preparations.regions().size());
+        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {} stitched with {} sprites.", atlas.location(), preparations.regions().size());
         Health.guard(Module.MEMORY, () -> SpriteImages.uploaded(atlas));
         Health.guard(Module.SHADERS, () -> TextureFiltering.register(atlas, preparations.regions().values(), preparations.width(),
                 preparations.height(), preparations.mipLevel()));

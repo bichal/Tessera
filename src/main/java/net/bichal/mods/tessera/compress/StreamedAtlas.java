@@ -163,7 +163,7 @@ final class StreamedAtlas {
         // The game's own textures and buffers count less than without Tessera; the pool is what it costs.
         DebugOverlay.recordCompression(STATS_KEY, -poolBytes, poolBytes);
         VramBudgetEngine.recordResident(STATS_KEY, poolBytes);
-        LOGGER.info("Streaming the detail of {} textures into a pool of {}x{} ({} MB); the atlas starts at mip level {}.", tiles.size(),
+        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Streaming the detail of {} textures into a pool of {}x{} ({} MB); the atlas starts at mip level {}.", tiles.size(),
                 width, height, poolBytes >> 20, first);
     }
 

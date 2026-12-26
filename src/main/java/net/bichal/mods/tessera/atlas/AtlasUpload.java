@@ -67,7 +67,7 @@ public final class AtlasUpload {
         VramBudgetEngine.recordResident(name, footprint == null ? 0 : footprint.resident());
         if (footprint != null) {
             DebugOverlay.recordCompression(name, footprint.saved(), footprint.resident());
-            LOGGER.info("Atlas {} compressed to {}: {} MB of VRAM instead of {}.", name, compressed.target(),
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {} compressed to {}: {} MB of VRAM instead of {}.", name, compressed.target(),
                     String.format("%.1f", footprint.resident() / 1048576.0), String.format("%.1f", footprint.uncompressed() / 1048576.0));
         }
         return footprint;
@@ -100,7 +100,7 @@ public final class AtlasUpload {
         GLCapabilities caps = GL.getCapabilities();
         if ((caps.OpenGL42 || caps.GL_ARB_texture_storage)
                 && GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL42.GL_TEXTURE_IMMUTABLE_FORMAT) != GL11.GL_FALSE) {
-            LOGGER.info("Atlas {} has immutable texture storage; keeping it uncompressed.", name);
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {} has immutable texture storage; keeping it uncompressed.", name);
             return false;
         }
 

@@ -75,12 +75,12 @@ record SplitAtlas(CompressedAtlas whole, CompressedAtlas rest, int first, Detail
                 atlas.requestedMaxLevel()), still.stream().mapToInt(SplitAtlas::place).toArray());
         if (first == 0 || target.blockWidth() != 4 || atlas.levels().size() != atlas.requestedMaxLevel() + 1
                 || atlas.levels().stream().anyMatch(level -> level.compressedBlocks() == null || !level.compressedBlocks().isDirect())) {
-            LOGGER.info("{} is not streamed: its textures are not large enough, or it has no mipmaps.", atlas.atlasLocation());
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{} is not streamed: its textures are not large enough, or it has no mipmaps.", atlas.atlasLocation());
             return null;
         }
         long left = atlas.levels().stream().filter(level -> level.level() < first).mapToLong(CompressedLevel::bytes).sum();
         if (left <= AtlasStreaming.poolBytes()) {
-            LOGGER.info("{} is not streamed: all of its detail ({} MB) takes no more than the pool would ({} MB).", atlas.atlasLocation(),
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{} is not streamed: all of its detail ({} MB) takes no more than the pool would ({} MB).", atlas.atlasLocation(),
                     left >> 20, AtlasStreaming.poolBytes() >> 20);
             return null;
         }
@@ -101,14 +101,14 @@ record SplitAtlas(CompressedAtlas whole, CompressedAtlas rest, int first, Detail
             offset += bytes;
         }
         if (tiles.isEmpty()) {
-            LOGGER.info("{} is not streamed: none of its textures is made of whole blocks.", atlas.atlasLocation());
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{} is not streamed: none of its textures is made of whole blocks.", atlas.atlasLocation());
             return null;
         }
         DetailFile detail;
         try {
             long start = System.nanoTime();
             detail = DetailFile.write(tiles, atlas, first);
-            LOGGER.info("{}: the first {} mip levels of {} textures wait in a file ({} MB, written in {} ms).", atlas.atlasLocation(), first,
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{}: the first {} mip levels of {} textures wait in a file ({} MB, written in {} ms).", atlas.atlasLocation(), first,
                     tiles.size(), offset >> 20, (System.nanoTime() - start) / 1_000_000);
         } catch (IOException e) {
             LOGGER.warn("{} is not streamed: its detail could not be written to a file", atlas.atlasLocation(), e);

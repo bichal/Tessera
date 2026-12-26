@@ -89,7 +89,7 @@ public final class AtlasChains {
                 levels.add(new CompressedLevel(level, one.width(), one.height(), one.blocks()));
             }
             VramBudgetEngine.warnIfOver(atlasLocation, levels.stream().mapToLong(CompressedLevel::bytes).sum());
-            LOGGER.info("Atlas {}: all {} mip level(s) served from one disk cache entry.", atlasLocation, levels.size());
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: all {} mip level(s) served from one disk cache entry.", atlasLocation, levels.size());
             return new CompressedAtlas(atlasLocation, target, levels, requestedMaxLevel, Map.of(), encoding);
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("Ignoring unreadable chain entry for atlas {}", atlasLocation, e);

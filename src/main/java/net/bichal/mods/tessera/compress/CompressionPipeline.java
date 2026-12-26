@@ -216,7 +216,7 @@ public final class CompressionPipeline {
         if (exactTransparency && target == Target.BC7) {
             compressed = writableCopy(compressed);
             int fixed = ExactTransparency.fixBc7(compressed, input, width, height);
-            LOGGER.info("Atlas '{}' ({}x{}): {} block(s) re-encoded so transparent texels decode as exactly 0.",
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas '{}' ({}x{}): {} block(s) re-encoded so transparent texels decode as exactly 0.",
                     atlasKey, width, height, fixed);
         }
         return new Encoded(toDirect(compressed), encoder);
@@ -264,7 +264,7 @@ public final class CompressionPipeline {
             return null;
         }
         if (result.visiblePsnr() < MIN_PUNCH_THROUGH_PSNR) {
-            LOGGER.info("Atlas '{}': BC1 with 1-bit alpha reaches {} dB (floor {}); encoding BC7 instead.",
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas '{}': BC1 with 1-bit alpha reaches {} dB (floor {}); encoding BC7 instead.",
                     atlasKey, String.format("%.1f", result.visiblePsnr()), MIN_PUNCH_THROUGH_PSNR);
             return null;
         }

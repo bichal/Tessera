@@ -72,7 +72,7 @@ public final class SpriteImages {
         }
         WAITING.clear();
         if (freed > 0) {
-            LOGGER.info("Freed {} MB of sprite images the game had already uploaded.",
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Freed {} MB of sprite images the game had already uploaded.",
                     String.format(Locale.ROOT, "%.1f", freed / (1024.0 * 1024.0)));
         }
     }

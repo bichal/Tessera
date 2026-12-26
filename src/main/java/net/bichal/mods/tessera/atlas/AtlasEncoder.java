@@ -51,7 +51,7 @@ public final class AtlasEncoder {
     public static CompressedAtlas encode(String atlasLocation, Target target, AtlasPixels atlas, int baseWidth, int baseHeight,
                                          int requestedMaxLevel, int retainRgbaFromLevel, ReusedBlocks reuse) {
         if (!target.gpuSupported()) {
-            LOGGER.info("Atlas {} stays as it is: {} is not supported by this GPU.", atlasLocation, target);
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {} stays as it is: {} is not supported by this GPU.", atlasLocation, target);
             return new CompressedAtlas(atlasLocation, target, List.of(), requestedMaxLevel, Map.of(), null);
         }
         VramBudgetEngine.warnIfOver(atlasLocation, chainBytes(baseWidth, baseHeight, target, requestedMaxLevel));

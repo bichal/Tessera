@@ -160,7 +160,7 @@ public final class VulkanTextures {
         // The game's code sends rows as long as the image, which have to be whole blocks.
         if (wanted == 0 || levels != compressed.requestedMaxLevel() + 1 || compressed.levels().stream().anyMatch(level ->
                 level.compressedBlocks() == null || !level.compressedBlocks().isDirect() || ((level.width() | level.height()) & 3) != 0)) {
-            LOGGER.info("Atlas {} stays as it is: its smallest levels are not made of whole blocks of {}.", atlas.location(), compressed.target());
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {} stays as it is: its smallest levels are not made of whole blocks of {}.", atlas.location(), compressed.target());
             return 0;
         }
         Object texture = null, view = null;

@@ -189,11 +189,11 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
                 if (verdict == GpuEncodeJob.Verdict.POOR) {
                     GpuPipeline.countRefused();
                     if (plan.fallback() == null || target == plan.fallback()) {
-                        LOGGER.info("Atlas {}: {} is too far from the original ({}); kept as RGBA8888.", name, target, job.detail());
+                        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: {} is too far from the original ({}); kept as RGBA8888.", name, target, job.detail());
                         step = -1;
                         return true;
                     }
-                    LOGGER.info("Atlas {}: {} is too far from the original ({}); {} instead.", name, target, job.detail(), plan.fallback());
+                    net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: {} is too far from the original ({}); {} instead.", name, target, job.detail(), plan.fallback());
                     job.release();
                     if (animations != null) {
                         animations.release(); // its frames are in the other format
@@ -367,12 +367,12 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
             free();
         }
         if (job == null) {
-            LOGGER.info("Atlas {}: its blocks came from the disk cache, {} ms from upload to use.", name,
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: its blocks came from the disk cache, {} ms from upload to use.", name,
                     (System.nanoTime() - started) / 1_000_000);
             return;
         }
         GpuPipeline.countEncoded();
-        LOGGER.info("Atlas {} compressed on the GPU to {}: {}, {} ms from upload to use.", name, target, job.detail(),
+        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {} compressed on the GPU to {}: {}, {} ms from upload to use.", name, target, job.detail(),
                 (System.nanoTime() - started) / 1_000_000);
     }
 

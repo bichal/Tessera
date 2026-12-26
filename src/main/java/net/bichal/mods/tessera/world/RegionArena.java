@@ -71,7 +71,7 @@ final class RegionArena<F> {
     }
 
     static void disableShaders() {
-        LOGGER.info("Another mod draws the terrain with a shader of its own: its sections are drawn one by one");
+        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Another mod draws the terrain with a shader of its own: its sections are drawn one by one");
         shaders = false;
     }
 
@@ -115,7 +115,7 @@ final class RegionArena<F> {
                 String wrong = !GL.getCapabilities().OpenGL32 ? "the graphics driver has no OpenGL 3.2"
                         : Health.trusts(Module.WORLD) ? null : RegionCheck.run();
                 tried = true;
-                LOGGER.info(wrong == null ? "Drawing terrain in regions of 8x8x8 sections" : "Drawing terrain section by section: {}", wrong);
+                net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, wrong == null ? "Drawing terrain in regions of 8x8x8 sections" : "Drawing terrain section by section: {}", wrong);
                 possible = wrong == null;
             }
             if (!possible) {

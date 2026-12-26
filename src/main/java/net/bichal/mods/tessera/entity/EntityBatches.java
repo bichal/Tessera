@@ -163,7 +163,7 @@ public final class EntityBatches {
         }
         if (!told) {
             told = true;
-            LOGGER.info("Drawing the entities of each render type together");
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Drawing the entities of each render type together");
         }
         drawing = true;
         int count = open;
@@ -192,7 +192,7 @@ public final class EntityBatches {
     /** Something is being drawn at once. If it is a renderer that goes round the game's buffers, it is not batched any more. */
     public static void drawnAtOnce() {
         if (inside && open > 0 && !drawing && renderer != null) {
-            LOGGER.info("{} draws by itself: what comes before it is drawn first from now on", renderer.getName());
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{} draws by itself: what comes before it is drawn first from now on", renderer.getName());
             BY_THEMSELVES.add(renderer);
         }
     }

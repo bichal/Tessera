@@ -101,7 +101,7 @@ public final class ShaderAnimations {
         }
         Layout layout = layout(sprites, width, mipLevel);
         if (layout != null && layout.height() > maxHeight) {
-            LOGGER.info("animationsInShader is off with these resource packs: the atlas would be {} texels high, over the {} allowed.",
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "animationsInShader is off with these resource packs: the atlas would be {} texels high, over the {} allowed.",
                     layout.height(), maxHeight);
             return 0;
         }
@@ -121,7 +121,7 @@ public final class ShaderAnimations {
         Layout layout = layout(placed, width, mipLevel);
         // It may be higher: up to 1.21.10 an atlas never gets smaller than it was before a reload.
         if (layout == null || layout.height() > height || !AtlasShaders.tellsApart(width, height)) {
-            LOGGER.info("The shaders do not play {}: it was not laid out for its frames ({} texels high, {} with them).", atlas, height,
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "The shaders do not play {}: it was not laid out for its frames ({} texels high, {} with them).", atlas, height,
                     layout == null ? "none" : layout.height());
             return null;
         }
@@ -390,7 +390,7 @@ public final class ShaderAnimations {
         AtlasPlayer.start(now); // which frees the one before
         playing = now;
         now.flush();
-        LOGGER.info("The shaders play {} animations of {}: {} frames in {} rows of texels below its sprites.",
+        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "The shaders play {} animations of {}: {} frames in {} rows of texels below its sprites.",
                 layout.strips().size(), atlas.location(),
                 layout.strips().stream().mapToInt(strip -> strip.frames().length + 1).sum(),
                 layout.height() - layout.strips().stream().filter(strip -> strip.at().length > 0)

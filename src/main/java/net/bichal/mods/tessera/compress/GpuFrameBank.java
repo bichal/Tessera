@@ -150,12 +150,12 @@ final class GpuFrameBank {
             pages.add(id);
             totalBytes += pageBytes;
         } else if (pages.isEmpty()) {
-            LOGGER.info("Frame bank for {} turned off: the {} MB VRAM budget has no room for it", atlasName,
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Frame bank for {} turned off: the {} MB VRAM budget has no room for it", atlasName,
                     VramBudgetEngine.getEffectiveBudgetMb());
             disabled = true;
             return null;
         } else if (++restarts > MAX_RESTARTS) {
-            LOGGER.info("Frame bank for {} turned off: its frames do not fit in {} MB", atlasName,
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Frame bank for {} turned off: its frames do not fit in {} MB", atlasName,
                     maxBytes >> 20);
             release();
             disabled = true;

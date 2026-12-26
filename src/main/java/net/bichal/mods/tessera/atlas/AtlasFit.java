@@ -171,7 +171,7 @@ public final class AtlasFit {
         });
         int[] done = apply(contents, plan.change());
         if (done[0] > 0) {
-            LOGGER.info("{}: enlarged {} textures of odd sizes, that would have cost the atlas mip levels; it has {} of {} now.",
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{}: enlarged {} textures of odd sizes, that would have cost the atlas mip levels; it has {} of {} now.",
                     atlas, done[0], plan.mipLevel(), mipLevel);
         }
         long millis = (System.nanoTime() - start) / 1_000_000;
@@ -180,7 +180,7 @@ public final class AtlasFit {
                     budgeted ? "the VRAM budget or this GPU" : "this GPU (" + maxSize + "x" + maxSize + " at most)", done[1],
                     plan.limit(), millis, plan.fits() ? "" : " It still does not.");
         } else if (done[1] > 0) {
-            LOGGER.info("{}: made {} textures smaller, to {} texels where they can be, in {} ms.", atlas, done[1], wanted, millis);
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{}: made {} textures smaller, to {} texels where they can be, in {} ms.", atlas, done[1], wanted, millis);
         }
     }
 

@@ -269,7 +269,7 @@ public final class ReusedBlocks {
     /** What came of it, once every level is done. */
     void report(String atlas) {
         if (reused > 0) {
-            LOGGER.info("Atlas {}: {}% of its blocks taken from atlases encoded before, {} encoded.", atlas,
+            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: {}% of its blocks taken from atlases encoded before, {} encoded.", atlas,
                     Math.round(100.0 * reused / (reused + encoded)), encoded);
         }
         reused = encoded = 0;

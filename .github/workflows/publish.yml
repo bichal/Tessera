@@ -29,7 +29,7 @@ jobs:
   publish:
     permissions:
       contents: read
-    uses: bichal/BichalBuildLogic/.github/workflows/mod-release.yml@a0662b314ef29004252c96d039ff11307da579a0 # bichal-build-logic main, 2026-12-26 (no release tags yet)
+    uses: bichal/BichalBuildLogic/.github/workflows/mod-release.yml@7c2dd09514acb86d1f9fc21bdd60da9b583a5991 # bichal-build-logic main, 2026-12-26 (no release tags yet)
     with:
       release-tag: ${{ inputs.tag }}
       targets: ${{ inputs.targets }}

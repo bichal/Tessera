@@ -41,7 +41,7 @@ final class LayerShader {
             /*var id = new ResourceLocation("shaders/" + file);*/
             String pack = resources.getResource(id).map(resource -> resource.sourcePackId()).orElse("");
             if (!pack.equals("vanilla") && !pack.equals("tessera")) {
-                LOGGER.info("Keeping section positions for {} from {}", file, pack);
+                net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Keeping section positions for {} from {}", file, pack);
                 return false;
             }
         }
