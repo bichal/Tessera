@@ -301,7 +301,19 @@ What is translucent has to be drawn from the farthest to the nearest. The game s
 comparing two distances at a time; Tessera sorts the distances themselves, digit by digit. The order is the same, and a test holds
 it against the game's. This is always on, except on 1.21.5 to 1.21.8 and with Sodium. For what is drawn in batches, such as dropped
 items and texts, `fasterEntities` also reads the middle of each quad and writes its indices straight from and to memory, up to 26.1.
-The game makes an object for each quad first, and writes six indices one by one.
+The game makes an object for each quad first, and writes six indices one by one. Batches that are in order already, as most of the
+interface is, need no indices of their own.
+
+## What the game does again in every frame
+
+`fasterFrames` leaves out work of the game whose result is known, up to 1.21.4:
+
+- Each time a shader is used, the game puts together the names of twelve textures (`Sampler0` to `Sampler11`) and looks them up in a map,
+  though most shaders have two or three. Tessera keeps those the shader has in a list. The driver gets the same calls.
+- The F3 screen measures and lays out each line letter by letter in every frame, and most lines have not changed. On 1.21 and 1.21.1
+  their vertices are kept and copied. Animated text (`§k`) is drawn anew. What F3 says of the noise and the biome of a place is worked
+  out when the camera gets to another one, and the driver is asked for its name once. The processor's time per frame with F3 open went
+  from 867 to 558 microseconds.
 
 ## What the game looks up too often
 

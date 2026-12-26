@@ -64,6 +64,7 @@ src/main/java/net/bichal/mods/tessera/
   compress/software/    # the pure-Java encoders
   config/               # the settings, declared once for both loaders
   entity/               # fasterEntities
+  frame/                # fasterFrames
   gui/                  # F3
   keybinds/             # F3+4 (NeoForge up to 1.21.4)
   health/               # turns off what fails, and blames crashes

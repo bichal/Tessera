@@ -27,6 +27,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   with 256 mobs in sight, and with Sodium from 2668 to 1410. On 1.21.1 the vertices of mobs, chests, signs, dropped items and letters are written in one step as well. They look
   the same: what depends on the order, such as slimes, name tags and enchantments, is drawn as before. The first part works with Sodium
   too, and steps aside with Iris, Oculus and ImmediatelyFast.
+- `fasterFrames` (on by default), on 1.20 to 1.21.4: what the game prepares again in every frame, though it has not changed, is kept: the
+  textures each shader uses, and on 1.21 and 1.21.1 the lines of the F3 screen. With F3 open, the processor's time per frame goes from
+  867 to 558 microseconds.
 - Up to 1.21.1 the game asks the graphics driver about 30 times per frame where the textures of a shader go, which it knows. NVIDIA's
   driver has to catch up with everything before it can answer. It is not asked any more, as the game itself does from 1.21.2 on.
 - The colours of the sky and the fog are mixed from the 216 biome cells around the camera, which the game looks up for each of the two
@@ -37,7 +40,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   processor's time per frame goes from 808 to 633 microseconds (1473 without Tessera), and with Sodium from 677 to 448.
 - Translucent quads, such as water, glass, dropped items and texts, are sorted by distance in a quarter of the time, into the same
   order. On every version but 1.21.5 to 1.21.8. Sodium has its own way. Up to 26.1, batches of items and texts are sorted without
-  making an object for each quad.
+  making an object for each quad, and not at all if they are in order.
 - Atlases with animations, the blocks among them, are compressed on graphics cards that have ASTC and not BC7 as well,
   those for ARM. Every frame is encoded once, as with BC7.
 - `surfaceRelief` (off, experimental): the textures of blocks have depth, up to the outline of the block (silhouette
