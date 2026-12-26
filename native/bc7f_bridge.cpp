@@ -28,9 +28,37 @@ void ToPixels(basist::color_rgba* pixels, const uint8_t* rgba_block) {
 
 }  // namespace
 
+namespace {
+
+/// The endpoints that come closest to each value in a block of one colour, as uastc_init() of Basis Universal finds them.
+void InitSolidColours() {
+    const int weight = static_cast<int>(basist::g_bc7_weights2[basist::BC7ENC_MODE_5_OPTIMAL_INDEX]);
+    for (int c = 0; c < 256; c++) {
+        basist::endpoint_err best = {UINT16_MAX, 0, 0};
+        for (int l = 0; l < 128 && best.m_error != 0; l++) {
+            const int low = (l << 1) | (l >> 6);
+            for (int h = 0; h < 128 && best.m_error != 0; h++) {
+                const int high = (h << 1) | (h >> 6);
+                const int error = ((low * (64 - weight) + high * weight + 32) >> 6) - c;
+                if (error * error < best.m_error) {
+                    best = {static_cast<uint16_t>(error * error), static_cast<uint8_t>(l), static_cast<uint8_t>(h)};
+                }
+            }
+        }
+        basist::g_bc7_mode_5_optimal_endpoints[c] = best;
+    }
+}
+
+}  // namespace
+
 void EnsureTables() {
     static std::once_flag once;
-    std::call_once(once, [] { basist::basisu_transcoder_init(); });
+    // Not basisu_transcoder_init(): it also fills, and so keeps in the library, the tables of every other format.
+    std::call_once(once, [] {
+        init();
+        basist::bc7u::init_weight_quant();
+        InitSolidColours();
+    });
 }
 
 uint32_t FlagsForPreset(int quality_preset) {

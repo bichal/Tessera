@@ -69,6 +69,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Changed
 
+- The files are about a third smaller. The native library has only the encoders Tessera uses (650 KB instead of 1090 on Linux), with
+  the same output and speed, the icon is the size it is shown at, and what only a developer needs is left out.
 - Tessera needs Celeris 0.4.5 or newer. Without it the game starts anyway, with Tessera off, and a window on the title
   screen has a button that downloads it from GitHub to the `mods` folder and one that opens its releases. It gets the file
   for the player's system, or the complete one if it does not know it, and only takes the one of that release, by its SHA-256.

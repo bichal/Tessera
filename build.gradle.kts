@@ -41,6 +41,9 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
+// What writes the language files (the `data` run) has no use in the game, which reads the files.
+tasks.named<Jar>("jar") { exclude("net/bichal/mods/tessera/datagen/lang/**") }
+
 // ---- Self-test: a headless game client that checks what Tessera did to its textures (TesseraSelfTest) ----
 //
 //   selftest       the client of the development environment, on either loader
@@ -79,7 +82,7 @@ fun registerSelftest(task: String, run: String, directory: File, about: String) 
         // From 26.3 on the window is SDL's, which finds no visual of GLX on a virtual display.
         if (this is JavaExec && System.getProperty("os.name") == "Linux") environment.putIfAbsent("SDL_VIDEO_FORCE_EGL", "1")
         // One game client at a time: they are heavy under software OpenGL.
-        mustRunAfter(rootProject.childProjects.keys.filter { it < project.name }.map { ":$it:$run" })
+        mustRunAfter(rootProject.childProjects.values.filter { it.name < project.name }.map { it.tasks.matching { other -> other.name == run } })
     }
     tasks.register<CheckSelftest>(task) {
         description = about

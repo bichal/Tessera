@@ -58,10 +58,11 @@ else()
         ASTCENC_F16C=0 ASTCENC_SVE=0)
 endif()
 if(MSVC)
-    target_compile_options(astcenc PRIVATE $<$<CONFIG:Release>:/O2> /fp:precise)
+    target_compile_options(astcenc PRIVATE $<$<CONFIG:Release>:/O2> /fp:precise /Gy /Gw)
 else()
     # Not -ffast-math, and no FMA contraction: results must match astcenc's own builds.
-    target_compile_options(astcenc PRIVATE -O3 -ffp-contract=off -fno-exceptions -fno-rtti)
+    target_compile_options(astcenc PRIVATE -O3 -ffp-contract=off -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections
+        -fno-asynchronous-unwind-tables -fno-unwind-tables)
 endif()
 
 # Basis Universal's transcoder module, for its bc7f BC7 encoder only. Everything the transcoder
@@ -81,11 +82,11 @@ target_compile_definitions(basisu_bc7f PRIVATE
     BASISD_SUPPORT_ETC2_EAC_A8=0 BASISD_SUPPORT_ETC2_EAC_RG11=0 BASISD_SUPPORT_ATC=0 BASISD_SUPPORT_FXT1=0
     $<$<CONFIG:Release>:NDEBUG>)
 if(MSVC)
-    target_compile_options(basisu_bc7f PRIVATE $<$<CONFIG:Release>:/O2> /fp:fast /bigobj /GR- /W0 /Gy)
+    target_compile_options(basisu_bc7f PRIVATE $<$<CONFIG:Release>:/O2> /fp:fast /bigobj /GR- /W0 /Gy /Gw)
 else()
     # Its authors ask for -fno-strict-aliasing: it reads blocks through pointers of other types.
     target_compile_options(basisu_bc7f PRIVATE -O3 -ffast-math -fno-strict-aliasing -fno-exceptions -fno-rtti -w
-        -ffunction-sections -fdata-sections)
+        -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables)
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
         target_compile_options(basisu_bc7f PRIVATE -msse4.1)
     endif()
@@ -104,7 +105,7 @@ add_library(tessera_bridge SHARED
 )
 # Catches what std::thread throws; everything else is built without exceptions (below).
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/parallel.cpp PROPERTIES COMPILE_OPTIONS
-    "$<IF:$<BOOL:${MSVC}>,/EHsc,-fexceptions>")
+    "$<IF:$<BOOL:${MSVC}>,/EHsc,-fexceptions;-funwind-tables>")
 # These must round exactly as the Java code they stand in for. A source's options come after its target's,
 # so they win over the fast floating point the encoders use.
 foreach(exact frame_kernel.cpp mip_kernel.cpp bc1_punch_through.cpp)
@@ -157,8 +158,9 @@ if(MSVC)
     target_compile_options(tessera_bridge PRIVATE
             $<$<CONFIG:Release>:/O2 /Oi /Ot>
             /GR-
-            /fp:fast
+            /fp:fast /Gy /Gw
     )
+    target_link_options(tessera_bridge PRIVATE $<$<CONFIG:Release>:/OPT:REF /OPT:ICF>)
     # No /arch:AVX2: an AVX2-only binary loads fine on pre-AVX2 CPUs and then
     # dies with an illegal-instruction fault the JVM cannot catch. MSVC itself keeps
     # to SSE2 on x64; what is written with intrinsics (astcenc, bc1_encoder.cpp, the
@@ -169,7 +171,8 @@ if(MSVC)
     target_compile_options(tessera_bridge PRIVATE /EHs-c-)
 else()
     target_compile_options(tessera_bridge PRIVATE
-        -O3 -ffast-math -fno-exceptions -fno-rtti -fomit-frame-pointer
+        -O3 -ffast-math -fno-exceptions -fno-rtti -fomit-frame-pointer -ffunction-sections -fdata-sections
+        -fno-asynchronous-unwind-tables -fno-unwind-tables
     )
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
         # Baseline SSE4.1 only (see the MSVC note above). An AVX2 build of the same
@@ -182,11 +185,14 @@ else()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # Static C++ runtime: the .so must not depend on the player's
         # libstdc++ version (older distros ship older GLIBCXX symbols).
-        target_link_options(tessera_bridge PRIVATE -static-libstdc++ -static-libgcc)
+        # What it brings is not exported: that would keep all of it, used or not. Nor are symbols kept for a debugger.
+        target_sources(tessera_bridge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/terminate.cpp)
+        target_link_options(tessera_bridge PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,-O1
+            $<$<CONFIG:Release>:-s>)
     endif()
-    # Drops the parts of the basis_universal transcoder the bc7f encoder never reaches.
+    # Drops what no entry point reaches: most of the basis_universal transcoder, the parts of astcenc for HDR and 3D blocks.
     if(APPLE)
-        target_link_options(tessera_bridge PRIVATE -Wl,-dead_strip)
+        target_link_options(tessera_bridge PRIVATE -Wl,-dead_strip $<$<CONFIG:Release>:-Wl,-x>)
     else()
         target_link_options(tessera_bridge PRIVATE -Wl,--gc-sections)
     endif()

@@ -19,8 +19,8 @@ side = "CLIENT"
 issues = "https://github.com/bichal/Tessera/issues"
 # Packed into the jar by bichal-build-logic: icon (square) for the mod list of
 # Fabric and NeoForge, banner (wide) over the description in NeoForge's. The
-# README and the sites use the same files.
-icon = "docs/media/logo.png"
+# README uses the banner too; the sites have logo.png, the icon in its full size.
+icon = "docs/media/icon.png"
 banner = "docs/media/banner.png"
 # Fabric: the settings open from Mod Menu (TesseraModMenu).
 mod_menu = true
