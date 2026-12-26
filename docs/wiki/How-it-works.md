@@ -296,6 +296,9 @@ until all of them are there, and draws it with one call.
 - An entity whose renderer draws by itself, past the game's buffers, is noticed, and what comes before it is drawn first.
 - On 1.21 and 1.21.1, the vertices of boxes, quads, letters and particles are written into the buffer in one step instead of attribute by attribute.
   A test compares them with the game's byte by byte. With Sodium, which has its own way of writing them, this part is left out.
+- From 1.21.5 on the game draws them together by itself, and what is left is writing the vertices: of quads, which dropped items are made
+  of, on 1.21.5 to 26.1 and 26.4, and of boxes, which mobs and chests are made of, on 1.21.9 to 26.1 and 26.4. 26.2 and 26.3 have other
+  buffers.
 
 With 256 mobs in sight, the processor's time for a frame went from 3245 to 1648 microseconds, and with Sodium from 2668
 to 1410.

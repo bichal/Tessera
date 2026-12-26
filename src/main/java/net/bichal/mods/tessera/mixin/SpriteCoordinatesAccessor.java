@@ -1,4 +1,4 @@
-//? >=1.21 && <1.21.10 {
+//? >=1.21 && <26.4 {
 package net.bichal.mods.tessera.mixin;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;

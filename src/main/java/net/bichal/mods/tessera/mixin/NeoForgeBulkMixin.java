@@ -1,4 +1,4 @@
-//? if neoforge && >=1.21 && <1.21.10 {
+//? if neoforge && >=1.21 && <1.21.11 {
 package net.bichal.mods.tessera.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;

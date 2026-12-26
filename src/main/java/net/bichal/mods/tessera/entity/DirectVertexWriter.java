@@ -1,4 +1,4 @@
-//? >=1.21 && <1.21.10 {
+//? >=1.21 {
 package net.bichal.mods.tessera.entity;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -6,31 +6,39 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+//? >=26.4
+/*import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;*/
 
 import java.nio.ByteOrder;
 
 /** The size of a vertex is also the tag of its layout, below zero where another has the same. Only the game's own buffers of quads have one. */
 public interface DirectVertexWriter {
 
-    int BLOCK = 32;
+    /** From 26.1 on without a normal. */
+    int BLOCK = /*? if >=26.1 {*//*28*//*?} else {*/ 32 /*?}*/;
     int ENTITY = 36;
+    //? <1.21.10 {
     int TEXT = 28;
     int PARTICLE = -28;
+    //?}
 
-    static int stride(ByteBufferBuilder buffer, VertexFormat.Mode mode, VertexFormat format) {
-        if (mode != VertexFormat.Mode.QUADS || buffer.getClass() != ByteBufferBuilder.class
-                || ByteOrder.nativeOrder() != ByteOrder.LITTLE_ENDIAN) {
+    static int stride(ByteBufferBuilder buffer, /*? if >=26.4 {*//*PrimitiveTopology*//*?} else {*/ VertexFormat.Mode /*?}*/ mode,
+                      VertexFormat format) {
+        if (mode != /*? if >=26.4 {*//*PrimitiveTopology*//*?} else {*/ VertexFormat.Mode /*?}*/.QUADS
+                || buffer.getClass() != ByteBufferBuilder.class || ByteOrder.nativeOrder() != ByteOrder.LITTLE_ENDIAN) {
             return 0;
         }
-        if (format == DefaultVertexFormat.NEW_ENTITY && format.getVertexSize() == ENTITY) {
+        if (format == DefaultVertexFormat./*? if >=26.1 {*//*ENTITY*//*?} else {*/ NEW_ENTITY /*?}*/ && format.getVertexSize() == ENTITY) {
             return ENTITY;
         }
+        //? <1.21.10 {
         if (format == DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP && format.getVertexSize() == TEXT) {
             return TEXT;
         }
         if (format == DefaultVertexFormat.PARTICLE && format.getVertexSize() == -PARTICLE) {
             return PARTICLE;
         }
+        //?}
         return format == DefaultVertexFormat.BLOCK && format.getVertexSize() == BLOCK ? BLOCK : 0;
     }
 
@@ -46,6 +54,7 @@ public interface DirectVertexWriter {
         return null;
     }
 
+    //? <1.21.10 {
     /** The same for letters. */
     static DirectVertexWriter text(VertexConsumer consumer) {
         return consumer.getClass() == BufferBuilder.class && consumer instanceof DirectVertexWriter writer && writer.tessera$stride() == TEXT
@@ -57,6 +66,7 @@ public interface DirectVertexWriter {
         return consumer.getClass() == BufferBuilder.class && consumer instanceof DirectVertexWriter writer && writer.tessera$stride() == PARTICLE
                 ? writer : null;
     }
+    //?}
 
     int tessera$stride();
 

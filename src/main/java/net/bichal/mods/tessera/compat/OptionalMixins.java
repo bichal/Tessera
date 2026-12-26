@@ -80,6 +80,21 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             mixins.add("NeoForgeBulkMixin");
         }
         //?}
+        //? >=1.21.10 {
+        /*// The same for quads and cubes. The file for 26.1 also loads on 26.2 and 26.3, which have other buffers, and the one for
+        // 1.21.10 on 1.21.5 to 1.21.8, where only the corners of a cube come in another form.
+        boolean buffers = !sodium && !replaced /^? if =26.1 {^//^&& game.startsWith("26.1")^//^?}^/;
+        if (buffers) {
+            mixins.addAll(List.of("DirectBufferBuilderMixin", "VertexConsumerBulkMixin"));
+            //? if neoforge && <1.21.11
+            mixins.add("NeoForgeBulkMixin");
+        }
+        if (buffers /^? if =1.21.10 {^//^&& (game.equals("1.21.10") || game.equals("1.21.9"))^//^?}^/) {
+            mixins.add("ModelPartCubeMixin");
+            //? <26.4
+            mixins.add("SpriteCoordinatesAccessor");
+        }
+        *///?}
         return mixins;
     }
 
