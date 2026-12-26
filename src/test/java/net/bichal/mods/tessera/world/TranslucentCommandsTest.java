@@ -274,4 +274,29 @@ class TranslucentCommandsTest {
         assertSame(fallback1, commands.bucket(0).step(1).fallback);
         assertEquals(120L, commands.bucket(0).step(2).offsets.get(0));
     }
+
+    @Test
+    void splitsAndMergesTaggedStepsInOrder() {
+        TranslucentCommands<String, String> commands = new TranslucentCommands<>();
+        commands.addRegional(0, 0, 0, "R0", 0, 0, 0L, 6, GL11C.GL_UNSIGNED_SHORT, -1);
+        commands.addRegional(0, 0, 0, "R0", 0, 4, 12L, 6, GL11C.GL_UNSIGNED_SHORT, -1);
+        commands.addRegional(0, 0, 0, "R0", 0, 8, 24L, 6, GL11C.GL_UNSIGNED_SHORT, 0);
+        commands.addRegional(0, 0, 0, "R0", 0, 12, 36L, 6, GL11C.GL_UNSIGNED_SHORT, 0);
+        commands.addRegional(0, 0, 0, "R0", 0, 16, 48L, 6, GL11C.GL_UNSIGNED_SHORT, 1);
+        commands.addFallback(0, 0, 0, "fb");
+        commands.addRegional(0, 0, 0, "R0", 0, 20, 60L, 6, GL11C.GL_UNSIGNED_SHORT, 1);
+
+        var b = commands.bucket(0);
+        assertEquals(5, b.stepCount());
+        assertEquals(-1, b.step(0).tag);
+        assertEquals(2, b.step(0).counts.remaining());
+        assertEquals(0, b.step(1).tag);
+        assertEquals(2, b.step(1).counts.remaining());
+        assertEquals(1, b.step(2).tag);
+        assertEquals(1, b.step(2).counts.remaining());
+        assertEquals("fb", b.step(3).fallback);
+        assertEquals(-1, b.step(3).tag);
+        assertEquals(1, b.step(4).tag);
+        assertEquals(60L, b.step(4).offsets.get(0));
+    }
 }

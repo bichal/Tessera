@@ -23,6 +23,12 @@ public final class RepeatedBinds {
         drawing = false;
     }
 
+    /** After drawing through another vertex array, the game's own array and index buffer must be bound again. */
+    public static void invalidate() {
+        array = -1;
+        indices = -1;
+    }
+
     /** Whether the vertex array has to be bound. */
     public static boolean array(int id) {
         if (drawing && id == array) {

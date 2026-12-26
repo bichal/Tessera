@@ -206,8 +206,10 @@ public abstract class LevelRendererMixin {
     private void tessera$begin(CallbackInfoReturnable<?> cir) {
         WorldDrawing.begin();
     }
+    *///?}
 
-    @WrapOperation(method = {"prepareChunkRenders", "extractSectionDrawGroups"}, require = 0, at = @At(value = "INVOKE",
+    //? >=1.21.10 {
+    /*@WrapOperation(method = {"prepareChunkRenders", "extractSectionDrawGroups"}, require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection;getSectionMesh()Lnet/minecraft/client/renderer/chunk/SectionMesh;"))
     private SectionMesh tessera$mesh(RenderSection section, Operation<SectionMesh> original) {
         return WorldDrawing.on() && ((SectionContent) section).tessera$empty() ? SectionMeshes.none() : original.call(section);

@@ -22,6 +22,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   410 flying (1.21.1, render distance 12). A test draws three meshes this way first, and a graphics driver that gets them wrong keeps the sections
   apart, as do resource packs with terrain shaders of their own and mods that draw sections themselves. A vertex is rounded at
   another point of the sum this way: 160 of the 409,920 pixels of a test picture change, most of them by one step of 255.
+- `fasterWorld` on 1.21.6 to 1.21.11 and 26.1: the sections are kept together in regions there too, with the game's own shader and
+  in its own render pass. The processor's time per frame goes from 732 to 387 microseconds standing still, 910 to 424 turning and
+  834 to 439 flying (1.21.11, render distance 12, with all of Tessera). Up to 550 of the 409,920 pixels of a test picture change, nearly all
+  of them by less than 4 steps of 255.
+- `fasterWorld` on 26.4: the lists of what to draw are only made again when something in them has changed.
 - `fasterWorld`: the colours that grass, leaves and water take from the biomes around are worked out for 16x16 blocks at once, and not
   for each block from the start. They are the same, bit for bit.
 - `fasterWorld` on 1.21 and 1.21.1: turning the blocks of a section into vertices takes 1.3 milliseconds of a worker and 0.2 MB

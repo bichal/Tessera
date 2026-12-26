@@ -1,22 +1,45 @@
 package net.bichal.mods.tessera.world;
 
-//? <1.21.10 {
-import com.mojang.blaze3d.vertex.BufferBuilder;
+//? <26.4 {
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
-//? >=1.21 {
+import java.nio.ByteBuffer;
+//?}
+//? <1.21.10 {
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import java.util.function.Consumer;
+//?}
+//? >=1.21 && <26.4 {
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
 //?}
 
-import java.nio.ByteBuffer;
-import java.util.function.Consumer;
-//?}
-
-/** Up to 1.21.4: what a worker made of one layer of a section, whichever class of the game it is in. */
+/** What a worker made of one layer of a section, whichever class of the game it is in. */
 public final class LayerMesh {
+
+    //? >=1.21 && <26.4 {
+    /** Whether a {@code MeshData} is made of standard block quads, either sequential or with aligned sorted indices. */
+    static boolean plain(MeshData data, boolean sorted) {
+        var state = data.drawState();
+        int count = state.vertexCount();
+        int stride = state.format().getVertexSize();
+        if (state.format() != DefaultVertexFormat.BLOCK || stride < 12 || (stride & 3) != 0
+                || state.mode() != VertexFormat.Mode.QUADS || count <= 0 || count % 4 != 0
+                || state.indexCount() != count / 4 * 6
+                || state.format().getOffset(VertexFormatElement.POSITION) != 0
+                || data.vertexBuffer().remaining() != count * stride) {
+            return false;
+        }
+        if (!sorted) {
+            return data.indexBuffer() == null;
+        }
+        ByteBuffer indices = data.indexBuffer();
+        return indices != null && indices.remaining() == state.indexCount() * state.indexType().bytes
+                && indices.remaining() % Integer.BYTES == 0;
+    }
+    //?}
 
     //? <1.21.10 {
     //? >=1.21 {
@@ -45,28 +68,21 @@ public final class LayerMesh {
 
     /** Whether it is made of quads of the game's own format, either sequential or with sorted quad indices. */
     boolean plain(boolean sorted) {
-        var state = data.drawState();
+        //? >=1.21 {
+        return plain(data, sorted);
+        //?} else {
+        /*var state = data.drawState();
         int count = state.vertexCount();
         if (state.format() != DefaultVertexFormat.BLOCK || state.format().getVertexSize() != 32 || state.mode() != VertexFormat.Mode.QUADS
                 || count <= 0 || count % 4 != 0 || state.indexCount() != count / 4 * 6
-                //? >=1.21 {
-                || state.format().getOffset(VertexFormatElement.POSITION) != 0
-                //?} else
-                /*|| state.format().getElements().get(0) != DefaultVertexFormat.ELEMENT_POSITION || state.indexOnly()*/
+                || state.format().getElements().get(0) != DefaultVertexFormat.ELEMENT_POSITION || state.indexOnly()
                 || data.vertexBuffer().remaining() != count * 32) {
             return false;
         }
         if (!sorted) {
-            //? >=1.21 {
-            return data.indexBuffer() == null;
-            //?} else
-            /*return state.sequentialIndex();*/
+            return state.sequentialIndex();
         }
-        //? >=1.21 {
-        ByteBuffer indices = data.indexBuffer();
-        return indices != null && indices.remaining() == state.indexCount() * state.indexType().bytes && indices.remaining() % 4 == 0;
-        //?} else {
-        /*return !state.sequentialIndex() && data.indexBuffer().remaining() == state.indexCount() * state.indexType().bytes
+        return !state.sequentialIndex() && data.indexBuffer().remaining() == state.indexCount() * state.indexType().bytes
                 && data.indexBuffer().remaining() % 4 == 0;
         *///?}
     }

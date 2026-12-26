@@ -44,6 +44,20 @@ class ModuleTest {
     }
 
     @Test
+    void everythingThatBuildsOrDrawsSectionsBelongsToThatModule() throws IOException {
+        Path sources = Path.of(System.getProperty("user.dir"));
+        while (!Files.isDirectory(sources.resolve("src/main/java"))) {
+            sources = sources.getParent();
+        }
+        try (var files = Files.walk(sources.resolve("src/main/java/net/bichal/mods/tessera"))) {
+            files.filter(file -> file.toString().endsWith(".java")).filter(file -> file.getParent().endsWith("mesh")
+                    || file.getFileName().toString().matches("(Region|Terrain|Section(Mesh|Compiler|Upload|Re)).*"))
+                    .map(file -> file.getFileName().toString().replace(".java", ""))
+                    .forEach(name -> assertEquals(Module.WORLD, Module.owner(name), name));
+        }
+    }
+
+    @Test
     void everyModuleHasANameInTheSettings() throws IOException {
         Path sources = Path.of(System.getProperty("user.dir"));
         while (!Files.isDirectory(sources.resolve("src/generated"))) {

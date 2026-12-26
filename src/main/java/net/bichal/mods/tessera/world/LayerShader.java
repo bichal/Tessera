@@ -1,5 +1,15 @@
 package net.bichal.mods.tessera.world;
 
+//? <26.4 {
+import net.minecraft.client.Minecraft;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.util.List;
+//?}
+//? <1.21.11
+import net.minecraft.resources.ResourceLocation;
+//? >=1.21.11 && <26.4
+/*import net.minecraft.resources.Identifier;*/
 //? <1.21.10 {
 import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -8,14 +18,49 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 
 import java.lang.reflect.Field;
-import java.util.List;
 //?}
 
-/** Up to 1.21.4: the shaders the game draws the chunk layers with: solid, cutout with mipmaps, cutout, translucent and tripwire. */
+/** Up to 1.21.11: the terrain shaders whose vertex positions regions rely on. */
 final class LayerShader {
 
     private LayerShader() {
     }
+
+    //? <26.4 {
+    private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/TerrainRegions");
+
+    /** A pack may depend on Position being relative to the section, even when it declares the offset uniform. */
+    static boolean stock(List<String> files) {
+        var resources = Minecraft.getInstance().getResourceManager();
+        for (String file : files) {
+            //? >=1.21.11 {
+            /*var id = Identifier.withDefaultNamespace("shaders/" + file);
+            *///?} elif >=1.21 {
+            var id = ResourceLocation.withDefaultNamespace("shaders/" + file);
+            //?} else
+            /*var id = new ResourceLocation("shaders/" + file);*/
+            String pack = resources.getResource(id).map(resource -> resource.sourcePackId()).orElse("");
+            if (!pack.equals("vanilla") && !pack.equals("tessera")) {
+                LOGGER.info("Keeping section positions for {} from {}", file, pack);
+                return false;
+            }
+        }
+        return true;
+    }
+    //?}
+
+    //? >=26.1 && <26.4 {
+    /*static final List<String> FILES = List.of(
+            "core/terrain.vsh", "include/chunksection.glsl", "include/fog.glsl", "include/projection.glsl", "include/globals.glsl", "include/sample_lightmap.glsl");
+    *///?}
+    //? =1.21.11 {
+    /*static final List<String> FILES = List.of(
+            "core/terrain.vsh", "include/chunksection.glsl", "include/fog.glsl", "include/projection.glsl", "include/globals.glsl");
+    *///?}
+    //? =1.21.10 {
+    /*static final List<String> FILES = List.of(
+            "core/terrain.vsh", "include/dynamictransforms.glsl", "include/fog.glsl", "include/projection.glsl");
+    *///?}
 
     //? <1.21.10 {
     /** 1.21.2 to 1.21.4 run what is built for 1.21.1, where some of what has to do with this has another name. */

@@ -335,7 +335,7 @@ final class VertexRegion implements AutoCloseable {
         return indexCapacity;
     }
 
-    void draw(RegionCommands.Group<VertexRegion> group, int indexType) {
+    void draw(RegionCommands.Group<?> group, int indexType) {
         GL32C.glBindVertexArray(array);
         GL32C.glMultiDrawElementsBaseVertex(GL32C.GL_TRIANGLES, group.counts, indexType, offsets(group.counts.remaining()), group.bases);
     }

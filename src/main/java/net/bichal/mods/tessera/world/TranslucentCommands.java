@@ -87,13 +87,18 @@ final class TranslucentCommands<R, S> {
     void addRegional(int rx, int ry, int rz, R region, int first, long indexByteOffset, int indexCount, int indexType) {
         Bucket<R, S> b = bucket(rx, ry, rz);
         b.region = region;
-        b.addRegional(first, indexByteOffset, indexCount, indexType);
+        b.addRegional(first, indexByteOffset, indexCount, indexType, -1);
         regionalCount++;
         ordered = false;
     }
 
     /** Fast path when regions have dense integer slots: avoids map lookup after the first section of each region. */
     void addRegional(int rx, int ry, int rz, R region, int slot, int first, long indexByteOffset, int indexCount, int indexType) {
+        addRegional(rx, ry, rz, region, slot, first, indexByteOffset, indexCount, indexType, -1);
+    }
+
+    /** Fast path with an optional step tag (such as a fading visibility uniform index); adjacent steps with different tags do not merge. */
+    void addRegional(int rx, int ry, int rz, R region, int slot, int first, long indexByteOffset, int indexCount, int indexType, int tag) {
         Bucket<R, S> b;
         if (slot < seen.length && seen[slot] == epoch) {
             b = bySlot[slot];
@@ -108,7 +113,7 @@ final class TranslucentCommands<R, S> {
             bySlot[slot] = b;
             seen[slot] = epoch;
         }
-        b.addRegional(first, indexByteOffset, indexCount, indexType);
+        b.addRegional(first, indexByteOffset, indexCount, indexType, tag);
         regionalCount++;
         ordered = false;
     }
@@ -200,12 +205,13 @@ final class TranslucentCommands<R, S> {
             return steps.get(stepCount++);
         }
 
-        private void addRegional(int first, long indexByteOffset, int indexCount, int indexType) {
+        private void addRegional(int first, long indexByteOffset, int indexCount, int indexType, int tag) {
             Step<S> step = stepCount > 0 ? steps.get(stepCount - 1) : null;
-            if (step == null || step.fallback != null || step.indexType != indexType) {
+            if (step == null || step.fallback != null || step.indexType != indexType || step.tag != tag) {
                 step = nextStep();
                 step.fallback = null;
                 step.indexType = indexType;
+                step.tag = tag;
             }
             step.add(first, indexByteOffset, indexCount);
         }
@@ -214,6 +220,7 @@ final class TranslucentCommands<R, S> {
             Step<S> step = nextStep();
             step.fallback = section;
             step.indexType = 0;
+            step.tag = -1;
         }
 
         private void clear() {
@@ -228,6 +235,7 @@ final class TranslucentCommands<R, S> {
     static final class Step<S> {
         S fallback;
         int indexType;
+        int tag = -1;
         IntBuffer counts = ints(16);
         PointerBuffer offsets = pointers(16);
         IntBuffer bases = ints(16);
@@ -289,6 +297,7 @@ final class TranslucentCommands<R, S> {
         private void clear() {
             fallback = null;
             indexType = 0;
+            tag = -1;
             size = 0;
             counts.limit(0);
             offsets.limit(0);

@@ -57,8 +57,26 @@ class RegionCheckTest {
             assertEquals(GL_TEXTURE3, glGetInteger(GL_ACTIVE_TEXTURE));
             glGetIntegerv(GL_VIEWPORT, values);
             assertArrayEquals(new int[]{1, 2, 3, 4}, values);
+            for (int previous : new int[]{0, array}) {
+                glBindVertexArray(previous);
+                int[] scratch = new int[1];
+                assertThrows(IllegalStateException.class, () -> RegionArena.withUploadArray(() -> {
+                    scratch[0] = glGetInteger(GL_VERTEX_ARRAY_BINDING);
+                    assertNotEquals(0, scratch[0]);
+                    assertNotEquals(previous, scratch[0]);
+                    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+                    glBindBuffer(GL_ARRAY_BUFFER, 0);
+                    throw new IllegalStateException("simulated failure creating an index buffer");
+                }));
+                assertFalse(glIsVertexArray(scratch[0]));
+                assertEquals(previous, glGetInteger(GL_VERTEX_ARRAY_BINDING));
+                assertEquals(buffer, glGetInteger(GL_ARRAY_BUFFER_BINDING));
+            }
+            assertEquals(buffer, glGetInteger(GL_ELEMENT_ARRAY_BUFFER_BINDING));
+            sequentialIndicesAcrossGrowth();
             failedGrowthKeepsOldStore(buffer);
             sortedRoundTripAndUpdate(buffer);
+            uboRangeMultiDraw(buffer);
             glDeleteVertexArrays(array);
             glDeleteBuffers(buffer);
             assertEquals(GL_NO_ERROR, glGetError());
@@ -67,6 +85,33 @@ class RegionCheckTest {
             glfwDestroyWindow(window);
             glfwTerminate();
         }
+    }
+
+    private static void sequentialIndicesAcrossGrowth() {
+        int vao = glGenVertexArrays();
+        glBindVertexArray(vao);
+        int id;
+        try (RegionArena.QuadIndices indices = new RegionArena.QuadIndices()) {
+            int lastShort = 65536 / 4 * 6;
+            indices.bind(lastShort);
+            id = glGetInteger(GL_ELEMENT_ARRAY_BUFFER_BINDING);
+            assertEquals(GL_UNSIGNED_SHORT, indices.type());
+            assertEquals(lastShort * 2, glGetBufferParameteri(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE));
+            glEnable(-1);
+            assertThrows(IllegalStateException.class, () -> indices.bind(lastShort + 6));
+            assertFalse(indices.hasStorage(lastShort + 6));
+            assertEquals(GL_UNSIGNED_SHORT, indices.type());
+            indices.bind(lastShort + 6);
+            assertEquals(id, glGetInteger(GL_ELEMENT_ARRAY_BUFFER_BINDING));
+            assertEquals(GL_UNSIGNED_INT, indices.type());
+            int[] quad = new int[6];
+            glGetBufferSubData(GL_ELEMENT_ARRAY_BUFFER, (long) lastShort * 4, quad);
+            assertArrayEquals(new int[]{65536, 65537, 65538, 65538, 65539, 65536}, quad);
+            assertThrows(IllegalArgumentException.class, () -> indices.bind(Integer.MAX_VALUE));
+        } finally {
+            glDeleteVertexArrays(vao);
+        }
+        assertFalse(glIsBuffer(id));
     }
 
     private static void failedGrowthKeepsOldStore(int staging) {
@@ -155,6 +200,105 @@ class RegionCheckTest {
             assertEquals(65537, head.getInt(0));
             assertFalse(region.release(VertexRegion.vertexFirst(second), count, VertexRegion.indexFirst(second), words));
             assertTrue(region.release(VertexRegion.vertexFirst(slot), 4, VertexRegion.indexFirst(slot), 3));
+        }
+    }
+
+    /** Verifies per-region UBO range binding (as in 1.21.6–1.21.11 ChunkSection/DynamicTransforms) with VertexRegion multi-draw. */
+    private static void uboRangeMultiDraw(int staging) {
+        String vs = """
+                #version 150
+                in vec3 Position;
+                layout(std140) uniform RegionBlock {
+                    vec2 Offset;
+                    float Vis;
+                };
+                out float vVis;
+                void main() {
+                    gl_Position = vec4(Position.xy + Offset, 0.0, 1.0);
+                    vVis = Vis;
+                }
+                """;
+        String fs = """
+                #version 150
+                in float vVis;
+                out vec4 color;
+                void main() {
+                    color = vec4(vVis, 0.0, 0.0, 1.0);
+                }
+                """;
+        int align = Math.max(16, glGetInteger(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT));
+        int blockSize = ((16 + align - 1) / align) * align;
+        int ubo = glGenBuffers();
+        int indices = glGenBuffers();
+        int tex = glGenTextures();
+        int fbo = glGenFramebuffers();
+        var program = new net.bichal.mods.tessera.compress.gpu.GpuProgram("ubo check", vs, fs, "color", "Position");
+        VertexRegion.Quads quads = new VertexRegion.Quads() {
+            public int stride() { return 12; }
+            public boolean hasIndices(int count) { return true; }
+            public void attributes() {
+                glEnableVertexAttribArray(0);
+                glVertexAttribPointer(0, 3, GL_FLOAT, false, 12, 0L);
+            }
+            public void bindIndices(int count) {
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices);
+            }
+        };
+        try (var state = new net.bichal.mods.tessera.compress.gpu.GlState(false);
+             var region = new VertexRegion(0, 0, 0, quads);
+             var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+            glBindBuffer(GL_COPY_WRITE_BUFFER, indices);
+            glBufferData(GL_COPY_WRITE_BUFFER, stack.shorts((short) 0, (short) 1, (short) 2, (short) 2, (short) 3, (short) 0), GL_STATIC_DRAW);
+            var uboData = org.lwjgl.BufferUtils.createByteBuffer(blockSize * 2);
+            // Slice 0: lower-left quadrant, vis = 1.0
+            uboData.putFloat(0, -1f).putFloat(4, -1f).putFloat(8, 1.0f);
+            // Slice 1: upper-right quadrant, vis = 0.5
+            uboData.putFloat(blockSize, 0f).putFloat(blockSize + 4, 0f).putFloat(blockSize + 8, 0.5f);
+            glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+            glBufferData(GL_UNIFORM_BUFFER, uboData, GL_STATIC_DRAW);
+
+            var quad = stack.floats(0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0);
+            var quadBytes = org.lwjgl.BufferUtils.createByteBuffer(48);
+            quadBytes.asFloatBuffer().put(quad);
+            int first = region.upload(staging, quadBytes);
+            var cmds = new RegionCommands<VertexRegion>();
+            cmds.add(region, first, 6);
+
+            glBindTexture(GL_TEXTURE_2D, tex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 8, 8, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0L);
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+            assertEquals(GL_FRAMEBUFFER_COMPLETE, glCheckFramebufferStatus(GL_FRAMEBUFFER));
+            glViewport(0, 0, 8, 8);
+            glClearBufferfv(GL_COLOR, 0, stack.floats(0, 0, 0, 0));
+
+            program.use();
+            int progId = glGetInteger(GL_CURRENT_PROGRAM);
+            int blockIdx = glGetUniformBlockIndex(progId, "RegionBlock");
+            assertNotEquals(GL_INVALID_INDEX, blockIdx);
+            glUniformBlockBinding(progId, blockIdx, 0);
+
+            glBindBufferRange(GL_UNIFORM_BUFFER, 0, ubo, 0, blockSize);
+            region.draw(cmds.get(0), GL_UNSIGNED_SHORT);
+            glBindBufferRange(GL_UNIFORM_BUFFER, 0, ubo, blockSize, blockSize);
+            region.draw(cmds.get(0), GL_UNSIGNED_SHORT);
+            glBindVertexArray(0);
+            RepeatedBinds.invalidate();
+
+            var pixels = stack.malloc(8 * 8 * 4);
+            glReadPixels(0, 0, 8, 8, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+            assertEquals(GL_NO_ERROR, glGetError());
+            // Lower-left (x=1,y=1) should be ~255; upper-right (x=6,y=6) should be ~128; upper-left (x=1,y=6) should be 0.
+            assertEquals(255, pixels.get((1 + 1 * 8) * 4) & 0xFF);
+            int mid = pixels.get((6 + 6 * 8) * 4) & 0xFF;
+            assertTrue(mid >= 126 && mid <= 129, "expected ~128 for vis=0.5, got " + mid);
+            assertEquals(0, pixels.get((1 + 6 * 8) * 4) & 0xFF);
+        } finally {
+            program.delete();
+            glDeleteBuffers(new int[]{ubo, indices});
+            glDeleteFramebuffers(fbo);
+            glDeleteTextures(tex);
         }
     }
 }

@@ -7,12 +7,8 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import it.unimi.dsi.fastutil.ints.IntArrayList;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectListIterator;
-import net.bichal.mods.tessera.compat.ModCompat;
-import net.bichal.mods.tessera.compress.gpu.GlState;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
 import net.minecraft.client.Minecraft;
@@ -20,60 +16,32 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
-import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL15C;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
-import java.util.BitSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 //?}
 
-/** The game's side of region drawing. One instance per view area, owned by the render thread. */
+/** Up to 1.21.4: the game's side of region drawing, backed by {@link RegionArena}. One instance per view area, render thread. */
 public final class TerrainRegions {
 
     //? <1.21.10 {
-    private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/TerrainRegions");
     static final int LAYER_COUNT = 5;
     static final int TRANSLUCENT = 3;
     private static final List<RenderType> LAYERS = List.of(
             RenderType.solid(), RenderType.cutoutMipped(), RenderType.cutout(), RenderType.translucent(), RenderType.tripwire());
     private static volatile TerrainRegions current;
-    /** Those that keep more than one world, or draw the sections of this one from elsewhere. */
-    private static final List<String> OTHER_WORLDS = List.of("immersive_portals", "immersive_portals_core", "imm_ptl_core");
-    /** How long a region has to stay as it is before it gives back what it does not use. */
-    private static final long IDLE = 5_000_000_000L;
-    private static Boolean possible, shaders;
-    private static boolean wanted, tried;
 
     final Object[] sections;
-    private final Long2ObjectOpenHashMap<VertexRegion> regions = new Long2ObjectOpenHashMap<>();
-    private final IntArrayList freeRegionSlots = new IntArrayList();
-    private int nextRegionSlot;
+    private final RegionArena<Object> arena;
     private final IdentityHashMap<VertexBuffer, Slice> meshes = new IdentityHashMap<>();
-    /** Flat lookup by {@code sectionIndex * LAYER_COUNT + layer}, avoiding HashMap/IdentityHashMap on frustum rebuilds. */
+    /** Flat lookup by {@code sectionIndex * LAYER_COUNT + layer}, avoiding IdentityHashMap on frustum rebuilds. */
     private Slice[] bySection = new Slice[0];
-    @SuppressWarnings("unchecked")
-    private final RegionCommands<VertexRegion>[] commands = new RegionCommands[]{
-            new RegionCommands<>(), new RegionCommands<>(), new RegionCommands<>(), null, new RegionCommands<>()
-    };
-    private final TranslucentCommands<VertexRegion, Object> translucent = new TranslucentCommands<>();
-    private final BitSet visible = new BitSet();
     private final ConcurrentLinkedQueue<RegionSection> published = new ConcurrentLinkedQueue<>();
     private final RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
-    private final VertexRegion.Quads quads = new VertexRegion.Quads() {
-        @Override public int stride() { return DefaultVertexFormat.BLOCK.getVertexSize(); }
-        @Override public void attributes() { DefaultVertexFormat.BLOCK.setupBufferState(); }
-        @Override public boolean hasIndices(int count) { return indices.hasStorage(count); }
-        @Override public void bindIndices(int count) { indices.bind(count); }
-    };
-    private final int staging;
-    private int draws, frames;
 
     private record Slice(RegionUpload build, VertexRegion region, int layer, int first, int vertices,
                          int indexFirst, int indexBytes, int indexType) {
@@ -91,10 +59,13 @@ public final class TerrainRegions {
         sections = area.sections;
         //?} else
         /*sections = area.chunks;*/
-        staging = GL15C.glGenBuffers();
-        if (staging == 0) {
-            throw new IllegalStateException("No terrain staging buffer available");
-        }
+        VertexRegion.Quads quads = new VertexRegion.Quads() {
+            @Override public int stride() { return DefaultVertexFormat.BLOCK.getVertexSize(); }
+            @Override public void attributes() { DefaultVertexFormat.BLOCK.setupBufferState(); }
+            @Override public boolean hasIndices(int count) { return indices.hasStorage(count); }
+            @Override public void bindIndices(int count) { indices.bind(count); }
+        };
+        arena = new RegionArena<>(sections, LAYER_COUNT, TRANSLUCENT, quads);
     }
 
     static TerrainRegions current() {
@@ -106,34 +77,11 @@ public final class TerrainRegions {
     }
 
     public static void reloaded() {
-        shaders = null;
+        RegionArena.reloaded();
     }
 
     private static boolean allowed() {
-        if (possible == null) {
-            possible = OTHER_WORLDS.stream().noneMatch(ModCompat::isLoaded);
-        }
-        if (!possible || !WorldDrawing.wanted()) {
-            return false;
-        }
-        if (shaders == null) {
-            shaders = stockShaders();
-        }
-        return shaders;
-    }
-
-    /** A pack may depend on Position being relative to the section, even when it declares ChunkOffset. */
-    private static boolean stockShaders() {
-        var resources = Minecraft.getInstance().getResourceManager();
-        for (String file : LayerShader.FILES) {
-            String pack = resources.getResource(/*? if >=1.21 {*/ ResourceLocation.withDefaultNamespace /*?} else {*/ /*new ResourceLocation *//*?}*/ ("shaders/" + file))
-                    .map(resource -> resource.sourcePackId()).orElse("");
-            if (!pack.equals("vanilla") && !pack.equals("tessera")) {
-                LOGGER.info("Keeping section positions for {} from {}", file, pack);
-                return false;
-            }
-        }
-        return true;
+        return RegionArena.allowed(() -> true, () -> LayerShader.stock(LayerShader.FILES));
     }
 
     /** An explicit allChanged (including a change of distance) already takes care of the transition. */
@@ -141,10 +89,10 @@ public final class TerrainRegions {
         if (!main(renderer)) {
             return;
         }
-        if (allowed() != wanted) {
+        if (allowed() != RegionArena.wanted()) {
             renderer.allChanged();
-        } else if (current != null && ++current.frames % 32 == 0) {
-            current.trim();
+        } else if (current != null) {
+            current.arena.tickTrim(BufferUploader::invalidate);
         }
     }
 
@@ -153,44 +101,17 @@ public final class TerrainRegions {
         return renderer == Minecraft.getInstance().levelRenderer;
     }
 
-    /** One region at a time gives back what it grew too much. */
-    private void trim() {
-        long now = System.nanoTime();
-        try {
-            for (VertexRegion region : regions.values()) {
-                if (region.trim(now, IDLE)) {
-                    return;
-                }
-            }
-        } catch (RuntimeException | LinkageError failure) {
-            failed(failure);
-        } finally {
-            BufferUploader.invalidate();
-        }
-    }
-
     public static void newView(LevelRenderer renderer, ViewArea area) {
         if (!main(renderer)) {
             return;
         }
-        // Without a shader to go back to after the test (its pack was just closed), the next frame asks for a new view.
-        wanted = area != null && Minecraft.getInstance().level != null && allowed() && (tried || GlState.canDraw());
-        if (wanted) {
+        if (RegionArena.checkAndWant(area != null && Minecraft.getInstance().level != null,
+                () -> true, () -> LayerShader.stock(LayerShader.FILES))) {
             try {
-                if (!tried) {
-                    String wrong = !GL.getCapabilities().OpenGL32 ? "the graphics driver has no OpenGL 3.2" : Health.trusts(Module.WORLD) ? null : RegionCheck.run();
-                    tried = true;
-                    LOGGER.info(wrong == null ? "Drawing terrain in regions of 8x8x8 sections" : "Drawing terrain section by section: {}", wrong);
-                    possible = wrong == null;
-                }
-                if (possible) {
-                    current = new TerrainRegions(area);
-                } else {
-                    wanted = false;
-                }
+                current = new TerrainRegions(area);
             } catch (RuntimeException | LinkageError failure) {
-                failed(failure);
-                wanted = false;
+                RegionArena.failed(failure);
+                RegionArena.clearWanted();
             }
         }
     }
@@ -201,40 +122,17 @@ public final class TerrainRegions {
         }
         TerrainRegions view = current;
         current = null;
-        wanted = false;
+        RegionArena.clearWanted();
         SectionLayers.clear();
         if (view != null) {
-            view.regions.values().forEach(VertexRegion::close);
-            view.regions.clear();
             for (VertexBuffer buffer : view.meshes.keySet()) {
                 ((SectionBuffer) buffer).tessera$regional(false);
             }
             view.meshes.clear();
             view.bySection = new Slice[0];
-            view.freeRegionSlots.clear();
             view.published.clear();
-            view.clearCommands();
-            GL15C.glDeleteBuffers(view.staging);
+            view.arena.close();
         }
-    }
-
-    private static void failed(Throwable cause) {
-        Health.report(Module.WORLD, "Could not draw terrain in regions", cause);
-    }
-
-    private static long key(int x, int y, int z) {
-        return BlockPos.asLong(x & ~VertexRegion.MASK, y & ~VertexRegion.MASK, z & ~VertexRegion.MASK);
-    }
-
-    private VertexRegion region(int x, int y, int z) {
-        long key = key(x, y, z);
-        VertexRegion region = regions.get(key);
-        if (region == null) {
-            int slot = freeRegionSlots.isEmpty() ? nextRegionSlot++ : freeRegionSlots.popInt();
-            region = new VertexRegion(x, y, z, slot, quads);
-            regions.put(key, region);
-        }
-        return region;
     }
 
     private void putSlot(int sectionIndex, int layer, Slice slice) {
@@ -263,21 +161,15 @@ public final class TerrainRegions {
             return false;
         }
         try {
-            VertexRegion region = region(build.x, build.y, build.z);
+            VertexRegion region = arena.region(build.x, build.y, build.z);
             BufferUploader.invalidate(); // resize can unbind even when it fails
-            int first = region.upload(staging, mesh.bytes());
+            int first = arena.upload(region, mesh.bytes());
             if (first < 0) {
                 return false;
             }
-            Slice slice = new Slice(build, region, layer, first, mesh.vertices(), 0, 0, 0);
-            Slice old = meshes.put(buffer, slice);
-            putSlot(build.section.tessera$index(), layer, slice);
-            ((SectionBuffer) buffer).tessera$regional(true);
-            release(old);
-            changed(build.section);
-            return true;
+            return install(build, buffer, new Slice(build, region, layer, first, mesh.vertices(), 0, 0, 0));
         } catch (RuntimeException | LinkageError failure) {
-            failed(failure);
+            RegionArena.failed(failure);
             return false;
         }
     }
@@ -287,29 +179,32 @@ public final class TerrainRegions {
             return false;
         }
         try {
-            VertexRegion region = region(build.x, build.y, build.z);
+            VertexRegion region = arena.region(build.x, build.y, build.z);
             BufferUploader.invalidate(); // resize can unbind even when it fails
             ByteBuffer sorted = mesh.indices();
             int indexBytes = sorted.remaining();
-            long slot = region.uploadSorted(staging, mesh.bytes(), sorted);
+            long slot = arena.uploadSorted(region, mesh.bytes(), sorted);
             if (slot < 0) {
                 return false;
             }
             if (!build.section.tessera$isEmpty(RenderType.translucent())) {
                 build.replacing(build.section.tessera$compiledMesh());
             }
-            Slice slice = new Slice(build, region, TRANSLUCENT, VertexRegion.vertexFirst(slot), mesh.vertices(),
-                    VertexRegion.indexFirst(slot), indexBytes, mesh.indexType());
-            Slice old = meshes.put(buffer, slice);
-            putSlot(build.section.tessera$index(), TRANSLUCENT, slice);
-            ((SectionBuffer) buffer).tessera$regional(true);
-            release(old);
-            changed(build.section);
-            return true;
+            return install(build, buffer, new Slice(build, region, TRANSLUCENT, VertexRegion.vertexFirst(slot), mesh.vertices(),
+                    VertexRegion.indexFirst(slot), indexBytes, mesh.indexType()));
         } catch (RuntimeException | LinkageError failure) {
-            failed(failure);
+            RegionArena.failed(failure);
             return false;
         }
+    }
+
+    private boolean install(RegionUpload build, VertexBuffer buffer, Slice slice) {
+        Slice old = meshes.put(buffer, slice);
+        putSlot(build.section.tessera$index(), slice.layer, slice);
+        ((SectionBuffer) buffer).tessera$regional(true);
+        release(old);
+        changed(build.section);
+        return true;
     }
 
     /**
@@ -331,10 +226,10 @@ public final class TerrainRegions {
             return 0;
         }
         try {
-            slice.region.updateIndices(staging, slice.indexFirst, data);
+            arena.updateIndices(slice.region, slice.indexFirst, data);
             return 1;
         } catch (RuntimeException | LinkageError failure) {
-            failed(failure);
+            RegionArena.failed(failure);
             return 0;
         }
     }
@@ -343,18 +238,13 @@ public final class TerrainRegions {
     private void release(Slice slice) {
         if (slice != null) {
             clearSlot(slice);
-            VertexRegion region = slice.region;
-            if (region.release(slice.first, slice.vertices, slice.indexFirst, slice.indexWords())) {
-                regions.remove(key(region.x, region.y, region.z));
-                freeRegionSlots.push(region.slot);
-                region.close();
-            }
+            arena.release(slice.region, slice.first, slice.vertices, slice.indexFirst, slice.indexWords());
             changed(slice.build.section);
         }
     }
 
     private void changed(RegionSection section) {
-        if (visible.get(section.tessera$index())) {
+        if (arena.visible.get(section.tessera$index())) {
             SectionLayers.changed();
         }
     }
@@ -417,30 +307,18 @@ public final class TerrainRegions {
         }
         int previous = GL15C.glGetInteger(GL15C.GL_ARRAY_BUFFER_BINDING);
         try {
-            if (slice.sorted()) {
-                LayerMesh.upload(buffer, slice.vertices, data -> { // which also retires the slice
-                    slice.region.read(slice.first, data);
-                    slice.build.translate(data, -1);
-                }, slice.indexBytes, sorted -> slice.region.readIndices(slice.indexFirst, sorted));
-            } else {
-                LayerMesh.upload(buffer, slice.vertices, data -> {
-                    slice.region.read(slice.first, data);
-                    slice.build.translate(data, -1);
-                }, 0, null);
-            }
+            LayerMesh.upload(buffer, slice.vertices, data -> { // which also retires the slice
+                slice.region.read(slice.first, data);
+                slice.build.translate(data, -1);
+            }, slice.sorted() ? slice.indexBytes : 0,
+                    slice.sorted() ? sorted -> slice.region.readIndices(slice.indexFirst, sorted) : null);
         } finally {
             GL15C.glBindBuffer(GL15C.GL_ARRAY_BUFFER, previous);
         }
     }
 
     void clearCommands() {
-        visible.clear();
-        for (RegionCommands<VertexRegion> command : commands) {
-            if (command != null) {
-                command.clear();
-            }
-        }
-        translucent.clear();
+        arena.clearCommands();
     }
 
     static int layerIndex(RenderType layer) {
@@ -448,7 +326,7 @@ public final class TerrainRegions {
     }
 
     void include(int sectionIndex) {
-        visible.set(sectionIndex);
+        arena.visible.set(sectionIndex);
     }
 
     boolean add(int sectionIndex, int layer) {
@@ -461,7 +339,7 @@ public final class TerrainRegions {
             return false;
         }
         VertexRegion region = slice.region;
-        commands[layer].add(region, region.slot, slice.first, slice.vertices / 4 * 6);
+        arena.commands[layer].add(region, region.slot, slice.first, slice.vertices / 4 * 6);
         return true;
     }
 
@@ -471,17 +349,17 @@ public final class TerrainRegions {
         Slice slice = at >= 0 && at < bySection.length ? bySection[at] : null;
         if (slice != null && slice.sorted()) {
             VertexRegion region = slice.region;
-            translucent.addRegional(region.x, region.y, region.z, region, region.slot, slice.first,
+            arena.translucent.addRegional(region.x, region.y, region.z, region, region.slot, slice.first,
                     (long) slice.indexFirst * Integer.BYTES, slice.vertices / 4 * 6, slice.indexType);
         } else {
             BlockPos origin = place.tessera$origin();
-            translucent.addFallback(origin.getX() & ~VertexRegion.MASK, origin.getY() & ~VertexRegion.MASK,
+            arena.translucent.addFallback(origin.getX() & ~VertexRegion.MASK, origin.getY() & ~VertexRegion.MASK,
                     origin.getZ() & ~VertexRegion.MASK, section);
         }
     }
 
     boolean hasRegionalTranslucent() {
-        return translucent.hasRegional();
+        return arena.translucent.hasRegional();
     }
 
     /** The game asks for the iterator before applying the shader. Draw on its first test, after apply.
@@ -494,10 +372,10 @@ public final class TerrainRegions {
             return rest;
         }
         if (index == TRANSLUCENT) {
-            if (!view.translucent.hasRegional()) {
+            if (!view.arena.translucent.hasRegional()) {
                 return rest;
             }
-            if (!view.translucent.hasFallbacks()) {
+            if (!view.arena.translucent.hasFallbacks()) {
                 return new ObjectListIterator<>() {
                     private ObjectListIterator<S> remaining = rest;
                     private boolean begun;
@@ -522,7 +400,7 @@ public final class TerrainRegions {
             }
             return view.mixedTranslucent(visible, x, y, z);
         }
-        if (view.commands[index].size() == 0) {
+        if (view.arena.commands[index].size() == 0) {
             return rest;
         }
         return new ObjectListIterator<>() {
@@ -570,22 +448,14 @@ public final class TerrainRegions {
                 try {
                     if (!begun) {
                         begun = true;
-                        if (Health.breaks("WORLD") && draws == 20) {
-                            throw new IllegalStateException("Told to break world drawing");
-                        }
                         offset = LayerShader.offset(TRANSLUCENT);
                         if (offset == null) {
-                            LOGGER.info("Another mod draws the terrain with a shader of its own: its sections are drawn one by one");
-                            shaders = false;
+                            RegionArena.disableShaders();
                             fallbackAll = visible.listIterator(visible.size());
                             return fallbackAll.hasPrevious();
                         }
-                        checked = draws < 64 || draws % 4096 == 0;
-                        draws++;
-                        if (checked) {
-                            GlState.clearErrors();
-                        }
-                        translucent.order(x, y, z);
+                        checked = arena.beginDraw();
+                        arena.translucent.order(x, y, z);
                         BufferUploader.invalidate();
                     } else if (afterFallback) {
                         SectionLayers.end();
@@ -593,8 +463,8 @@ public final class TerrainRegions {
                         afterFallback = false;
                         offsetRegion = null;
                     }
-                    while (bucketIdx < translucent.bucketCount()) {
-                        TranslucentCommands.Bucket<VertexRegion, Object> bucket = translucent.bucket(bucketIdx);
+                    while (bucketIdx < arena.translucent.bucketCount()) {
+                        TranslucentCommands.Bucket<VertexRegion, Object> bucket = arena.translucent.bucket(bucketIdx);
                         while (stepIdx < bucket.stepCount()) {
                             TranslucentCommands.Step<Object> step = bucket.step(stepIdx++);
                             if (step.fallback != null) {
@@ -614,13 +484,11 @@ public final class TerrainRegions {
                         bucketIdx++;
                         stepIdx = 0;
                     }
-                    if (checked) {
-                        VertexRegion.check();
-                    }
+                    arena.endDraw(checked);
                     return false;
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     VertexBuffer.unbind();
-                    failed(failure);
+                    RegionArena.failed(failure);
                     if (!drewAny) {
                         fallbackAll = visible.listIterator(visible.size());
                         return fallbackAll.hasPrevious();
@@ -648,80 +516,45 @@ public final class TerrainRegions {
 
     private boolean draw(int index, double x, double y, double z) {
         try {
-            if (Health.breaks("WORLD") && draws == 20) {
-                throw new IllegalStateException("Told to break world drawing");
-            }
             Uniform offset = LayerShader.offset(index);
             if (offset == null) {
-                LOGGER.info("Another mod draws the terrain with a shader of its own: its sections are drawn one by one");
-                shaders = false;
+                RegionArena.disableShaders();
                 return false;
             }
-            RegionCommands<VertexRegion> layer = commands[index];
-            // Asking makes the driver wait for what it has been told, so not in every frame once it has worked.
-            boolean checked = draws < 64 || draws % 4096 == 0;
-            draws++;
-            if (checked) {
-                GlState.clearErrors();
-            }
-            // A larger mesh, even outside this view, can change the type of the shared quad indices.
-            int type = indices.type().asGLType;
+            boolean checked = arena.beginDraw();
             BufferUploader.invalidate();
-            for (int i = 0; i < layer.size(); i++) {
-                RegionCommands.Group<VertexRegion> group = layer.get(i);
-                VertexRegion region = group.region;
-                offset.set((float) (region.x - x), (float) (region.y - y), (float) (region.z - z));
-                offset.upload();
-                region.draw(group, type);
-            }
-            if (checked) {
-                VertexRegion.check();
-            }
+            arena.drawOpaque(index, indices.type().asGLType, region -> uploadOffset(offset, region, x, y, z));
+            arena.endDraw(checked);
             return true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             VertexBuffer.unbind();
-            failed(failure);
+            RegionArena.failed(failure);
             return false;
         }
     }
 
     private boolean drawTranslucent(double x, double y, double z) {
         try {
-            if (Health.breaks("WORLD") && draws == 20) {
-                throw new IllegalStateException("Told to break world drawing");
-            }
             Uniform offset = LayerShader.offset(TRANSLUCENT);
             if (offset == null) {
-                LOGGER.info("Another mod draws the terrain with a shader of its own: its sections are drawn one by one");
-                shaders = false;
+                RegionArena.disableShaders();
                 return false;
             }
-            boolean checked = draws < 64 || draws % 4096 == 0;
-            draws++;
-            if (checked) {
-                GlState.clearErrors();
-            }
-            translucent.order(x, y, z);
+            boolean checked = arena.beginDraw();
             BufferUploader.invalidate();
-            for (int i = 0; i < translucent.bucketCount(); i++) {
-                TranslucentCommands.Bucket<VertexRegion, Object> bucket = translucent.bucket(i);
-                VertexRegion region = bucket.region;
-                offset.set((float) (region.x - x), (float) (region.y - y), (float) (region.z - z));
-                offset.upload();
-                for (int j = 0; j < bucket.stepCount(); j++) {
-                    TranslucentCommands.Step<Object> step = bucket.step(j);
-                    region.drawSorted(step.counts, step.offsets, step.bases, step.indexType);
-                }
-            }
-            if (checked) {
-                VertexRegion.check();
-            }
+            arena.drawTranslucent(x, y, z, (region, tag) -> uploadOffset(offset, region, x, y, z), () -> {}, unused -> {});
+            arena.endDraw(checked);
             return true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             VertexBuffer.unbind();
-            failed(failure);
+            RegionArena.failed(failure);
             return false;
         }
+    }
+
+    private static void uploadOffset(Uniform offset, VertexRegion region, double x, double y, double z) {
+        offset.set((float) (region.x - x), (float) (region.y - y), (float) (region.z - z));
+        offset.upload();
     }
     //?}
 }

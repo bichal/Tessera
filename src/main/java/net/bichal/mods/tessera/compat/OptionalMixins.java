@@ -16,9 +16,40 @@ import java.util.Set;
  */
 public final class OptionalMixins implements IMixinConfigPlugin {
 
+    //? >=1.21.10 && <26.4 {
+    /*private static final List<String> REGION_MIXIN_NAMES = List.of(
+            //? >=26.1
+            /^"RegionDispatcherMixin",^/
+            "RegionLevelRendererMixin", "RegionRenderSectionMixin", "RegionDrawCallsMixin",
+            "CompiledSectionMeshMixin", "ChunkSectionsToRenderMixin", "GlBufferAccessor", "GlRenderPassAccessor");
+    private static volatile boolean regionUnavailable;
+
+    public static boolean regionUnavailable() {
+        return regionUnavailable;
+    }
+
+    private static boolean hasTarget(String target) {
+        try {
+            org.spongepowered.asm.service.MixinService.getService().getBytecodeProvider().getClassNode(target, false);
+            return true;
+        } catch (ClassNotFoundException | java.io.IOException e) {
+            return false;
+        }
+    }
+    *///?}
+
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
-        return !RequiredMods.missing();
+        if (RequiredMods.missing()) {
+            return false;
+        }
+        //? >=1.21.10 && <26.4 {
+        /*if (REGION_MIXIN_NAMES.contains(mixin.substring(mixin.lastIndexOf('.') + 1)) && !hasTarget(target)) {
+            regionUnavailable = true;
+            return false;
+        }
+        *///?}
+        return true;
     }
 
     @Override
@@ -84,6 +115,20 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         // One draw call for each type of the entities (EntityBatches). Sodium and its forks draw them as the game does.
         mixins.addAll(List.of("BatchedTypeMixin", "CompositeStateAccessor", "DrawnAtOnceMixin", "EntityBatchesMixin", "EntityLoopMixin"));
         //?}
+        //? >=1.21.10 && <26.4 {
+        /*// Regional terrain drawing for 1.21.6–26.1. The 1.21.10 jar also loads on 1.21.5 and 1.21.6; the 26.1 jar also
+        // loads on 26.2–26.3 where Vulkan/RenderPearl replaces the OpenGL backend. Missing targets turn regions off cleanly.
+        boolean regionSupported = !sodium && !replaced;
+        //? =1.21.10
+        /^regionSupported &= !game.equals("1.21.5");^/
+        //? >=26.1
+        /^regionSupported &= game.startsWith("26.1");^/
+        if (regionSupported) {
+            mixins.addAll(REGION_MIXIN_NAMES);
+        } else {
+            regionUnavailable = true;
+        }
+        *///?}
         //? >=1.21 && <1.21.10 {
         // Their vertices written at once (DirectVertexWriter), which Sodium does as well. The file for 1.21.1 also loads on
         // 1.21.2 to 1.21.4, which have other quads.
@@ -104,6 +149,8 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             mixins.add("QuadParticleStateMixin");
             //? if neoforge && <1.21.11
             mixins.add("NeoForgeBulkMixin");
+            //? >=26.4
+            mixins.addAll(List.of("TerrainDrawsMixin", "TerrainAllocationMixin"));
         }
         if (buffers /^? if =1.21.10 {^//^&& (game.equals("1.21.10") || game.equals("1.21.9"))^//^?}^/) {
             mixins.add("ModelPartCubeMixin");

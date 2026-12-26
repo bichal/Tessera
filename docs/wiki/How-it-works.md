@@ -268,6 +268,12 @@ looks the same.
 - **All versions**: in every frame the game asks each section in view whether it has to be built again, and whether it has chests,
   signs or other blocks that are drawn like entities. `KnownSections` keeps both lists and only makes them again when a section was
   marked or built, or when other sections are in view. On 1.21.5 the second is left to the game.
+- **1.21.6 to 1.21.11, and 26.1**: regions here too, drawn inside the game's own render pass with its own shader. Each region has
+  one entry in the buffer of uniforms, where each section had its own. Sections that are still fading in are drawn apart, as
+  they need their own time, and tripwire is left to the game. A mod that asks a section for its buffers gets them: the vertices
+  are read back from the region first. From 26.2 on the game can draw with Vulkan, and its own way stays.
+- **26.4**: the game writes the list of draws of each layer again in every frame. `TerrainDraws` keeps it for as long as the same
+  sections are in view with the same meshes, none is fading in, and nothing has moved in the shared buffers.
 - **1.21.5 to 26.2**: the same vertex array and index buffer are not bound again for each section.
 - **From 1.21.6**: most sections in view are air or solid rock, with nothing to draw. Each remembers it, so that the game
   need not load their meshes from memory to find out.
