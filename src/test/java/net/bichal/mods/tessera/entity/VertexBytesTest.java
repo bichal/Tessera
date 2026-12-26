@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.SpriteCoordinateExpander;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -169,6 +170,24 @@ class VertexBytesTest {
                     }
                 });
             }
+        }
+    }
+
+    @Test
+    void letters() {
+        for (int i = 0; i < 2048; i++) {
+            float u0 = random.nextFloat(), u1 = random.nextFloat(), v0 = random.nextFloat(), v1 = random.nextFloat();
+            float left = value(), right = value(), up = value(), down = value(), x = value(), y = value();
+            float r = random.nextFloat(), g = random.nextFloat(), b = random.nextFloat(), a = random.nextFloat();
+            BakedGlyph glyph = new BakedGlyph(null, u0, u1, v0, v1, left, right, up, down);
+            var shape = new GlyphCompiler.Shape(u0, u1, v0, v1, left, right, up, down);
+            PoseStack.Pose pose = pose(i);
+            boolean italic = (i & 1) == 0;
+            int light = random.nextInt();
+            compare(DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, (vanilla, direct) -> {
+                glyph.render(italic, x, y, pose.pose(), vanilla, r, g, b, a, light);
+                assertTrue(GlyphCompiler.write(direct, shape, italic, x, y, pose.pose(), r, g, b, a, light));
+            });
         }
     }
 

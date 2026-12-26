@@ -94,4 +94,19 @@ public final class ModCompat {
             return false;
         }
     }
+
+    /** The game's version, or an empty one if the loader does not say. Works while the hooks into the game are chosen, before the mods are there. */
+    static String gameVersion() {
+        try {
+            //? if fabric {
+            /*return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getMetadata()
+                    .getVersion().getFriendlyString();
+            *///?} else {
+            return net.neoforged.fml.loading.LoadingModList.get().getModFileById("minecraft").getMods().get(0).getVersion().toString();
+            //?}
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.warn("The game's version is not known: what only fits some versions is left out", e);
+            return "";
+        }
+    }
 }

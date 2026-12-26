@@ -24,9 +24,18 @@ public final class OptionalMixins implements IMixinConfigPlugin {
     @Override
     public List<String> getMixins() {
         List<String> mixins = new ArrayList<>();
+        if (MixinEnvironment.getCurrentEnvironment().getSide() != MixinEnvironment.Side.CLIENT || RequiredMods.missing()) {
+            return mixins;
+        }
+        String game = ModCompat.gameVersion();
+        // Sodium and its forks sort quads in a way of their own. The file for 1.21.10 also loads on 1.21.5 to 1.21.8, where the
+        // points to sort come in another form.
+        boolean sodium = any("sodium", "embeddium", "rubidium", "nvidium");
+        if (!sodium /*? if =1.21.10 {*//*&& (game.equals("1.21.10") || game.equals("1.21.9"))*//*?}*/) {
+            mixins.add("VertexSortingMixin");
+        }
         //? <1.21.10 {
-        if (MixinEnvironment.getCurrentEnvironment().getSide() != MixinEnvironment.Side.CLIENT || RequiredMods.missing()
-                || any("immediatelyfast", "iris", "oculus", "vulkanmod", "optifine", "optifabric") || optifine()) {
+        if (any("immediatelyfast", "iris", "oculus", "vulkanmod", "optifine", "optifabric") || optifine()) {
             return mixins;
         }
         // One draw call for each type of the entities (EntityBatches). Sodium and its forks draw them as the game does.
@@ -35,9 +44,9 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         //? >=1.21 && <1.21.10 {
         // Their vertices written at once (DirectVertexWriter), which Sodium does as well. The file for 1.21.1 also loads on
         // 1.21.2 to 1.21.4, which have other quads.
-        String game = game();
-        if ((game.equals("1.21.1") || game.equals("1.21")) && !any("sodium", "embeddium", "rubidium", "nvidium")) {
-            mixins.addAll(List.of("DirectBufferBuilderMixin", "SpriteCoordinatesAccessor", "VertexConsumerBulkMixin", "ModelPartCubeMixin"));
+        if ((game.equals("1.21.1") || game.equals("1.21")) && !sodium) {
+            mixins.addAll(List.of("DirectBufferBuilderMixin", "SpriteCoordinatesAccessor", "VertexConsumerBulkMixin", "ModelPartCubeMixin",
+                    "BakedGlyphMixin", "FontManagerMixin", "StringRenderOutputMixin"));
             //? if neoforge
             mixins.add("NeoForgeBulkMixin");
         }
@@ -58,16 +67,6 @@ public final class OptionalMixins implements IMixinConfigPlugin {
     private static boolean optifine() {
         return OptionalMixins.class.getResource("/optifine/OptiFineTransformationService.class") != null;
     }
-
-    //? >=1.21 && <1.21.10 {
-    private static String game() {
-        //? if fabric {
-        /*return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
-                .orElseThrow().getMetadata().getVersion().getFriendlyString();
-        *///?} else
-        return net.neoforged.fml.loading.FMLLoader.versionInfo().mcVersion();
-    }
-    //?}
 
     @Override
     public void onLoad(String mixinPackage) {

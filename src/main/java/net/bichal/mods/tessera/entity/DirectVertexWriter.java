@@ -14,6 +14,7 @@ public interface DirectVertexWriter {
 
     int BLOCK = 32;
     int ENTITY = 36;
+    int TEXT = 28;
 
     static int stride(ByteBufferBuilder buffer, VertexFormat.Mode mode, VertexFormat format) {
         if (mode != VertexFormat.Mode.QUADS || buffer.getClass() != ByteBufferBuilder.class
@@ -22,6 +23,9 @@ public interface DirectVertexWriter {
         }
         if (format == DefaultVertexFormat.NEW_ENTITY && format.getVertexSize() == ENTITY) {
             return ENTITY;
+        }
+        if (format == DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP && format.getVertexSize() == TEXT) {
+            return TEXT;
         }
         return format == DefaultVertexFormat.BLOCK && format.getVertexSize() == BLOCK ? BLOCK : 0;
     }
@@ -36,6 +40,12 @@ public interface DirectVertexWriter {
             }
         }
         return null;
+    }
+
+    /** The same for letters. */
+    static DirectVertexWriter text(VertexConsumer consumer) {
+        return consumer.getClass() == BufferBuilder.class && consumer instanceof DirectVertexWriter writer && writer.tessera$stride() == TEXT
+                ? writer : null;
     }
 
     int tessera$stride();

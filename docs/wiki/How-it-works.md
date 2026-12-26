@@ -281,11 +281,15 @@ until all of them are there, and draws it with one call.
   them without writing depth, such as shadows and glowing eyes. A mob whose layers lie on each other, as a villager's clothes do,
   has them drawn in its order. Translucent types, name tags and enchantments are drawn by the game in their place.
 - An entity whose renderer draws by itself, past the game's buffers, is noticed, and what comes before it is drawn first.
-- On 1.21 and 1.21.1, the vertices of boxes and quads are written into the buffer in one step instead of attribute by attribute.
+- On 1.21 and 1.21.1, the vertices of boxes, quads and letters are written into the buffer in one step instead of attribute by attribute.
   A test compares them with the game's byte by byte. With Sodium, which has its own way of writing them, this part is left out.
 
 With 256 mobs in sight, the processor's time for a frame went from 3245 to 1648 microseconds, and with Sodium from 2668
 to 1410.
+
+What is translucent has to be drawn from the farthest to the nearest. The game sorts the numbers of the quads by looking up and
+comparing two distances at a time; Tessera sorts the distances themselves, digit by digit. The order is the same, and a test holds
+it against the game's. This is always on, except on 1.21.5 to 1.21.8 and with Sodium.
 
 ## With Vulkan
 
