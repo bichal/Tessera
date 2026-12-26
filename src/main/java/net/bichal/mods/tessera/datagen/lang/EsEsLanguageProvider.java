@@ -41,6 +41,9 @@ public class EsEsLanguageProvider extends LanguageProvider {
         // Opciones de Compresión
         // Groups of options in Sodium's video settings
         add("tessera.configuration.ownScreen", "Perfiles y más");
+        add("tessera.configuration.ownScreen.tooltip", "Perfiles, carpeta de caché, problemas y créditos.");
+        add("tessera.configuration.section", "Sección");
+        add("tessera.configuration.open", "Abrir...");
         add("tessera.configuration.group.general", "General");
         add("tessera.configuration.group.atlases", "Atlas");
         add("tessera.configuration.group.otherTextures", "Entidades y otras texturas");

@@ -67,6 +67,11 @@ public final class Tessera {
 
         //? if neoforge && <1.21.10
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.bichal.mods.tessera.keybinds.TesseraKeyBinds::onKeyInput);
+        //? if neoforge && =1.21.1 {
+        if (net.bichal.mods.tessera.compat.TesseraCompat.hasClass("org.embeddedt.embeddium.api.OptionGUIConstructionEvent")) {
+            net.bichal.mods.tessera.client.EmbeddiumPages.register();
+        }
+        //?}
 
         Platform.eachTick(game -> onClientTick());
 

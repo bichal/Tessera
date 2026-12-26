@@ -30,7 +30,7 @@ abstract class Option<T> {
     final int order = created++;
     final String key;
     final Setting<T> setting;
-    final T original;
+    T original;
     private final Supplier<Lock> lock;
     boolean restarts;
     T value;
@@ -101,6 +101,17 @@ abstract class Option<T> {
             setting.set(value);
         }
         return changed();
+    }
+
+    /** Marks the current value as saved (for screens that stay open after Apply). */
+    void markApplied() {
+        original = value;
+    }
+
+    /** Reads the saved value again (after another screen saved changes). */
+    void reload() {
+        original = Config.stored(setting);
+        value = original;
     }
 
     MutableComponent name() {

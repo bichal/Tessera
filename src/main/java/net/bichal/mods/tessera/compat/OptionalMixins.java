@@ -32,7 +32,7 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         try {
             org.spongepowered.asm.service.MixinService.getService().getBytecodeProvider().getClassNode(target, false);
             return true;
-        } catch (ClassNotFoundException | java.io.IOException e) {
+        } catch (ClassNotFoundException | java.io.IOException | IllegalArgumentException e) {
             return false;
         }
     }
@@ -58,6 +58,11 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         if (MixinEnvironment.getCurrentEnvironment().getSide() != MixinEnvironment.Side.CLIENT || RequiredMods.missing()) {
             return mixins;
         }
+        //? <=1.21.10 {
+        if (any("sodium", "embeddium")) {
+            mixins.add("LegacySodiumOptionsMixin");
+        }
+        //?}
         String game = ModCompat.gameVersion();
         // Sodium and its forks sort quads in a way of their own. The file for 1.21.10 also loads on 1.21.5 to 1.21.8, where the
         // points to sort come in another form.

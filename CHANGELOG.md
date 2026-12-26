@@ -9,8 +9,10 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 - Minecraft 1.20 to 1.20.6, on NeoForge and Fabric. The file for 1.20 and 1.20.1 is for Forge as well.
 - Minecraft 26.4 and 26.4.1, on NeoForge and Fabric, with a file of their own.
-- Tessera's settings within Sodium's video settings, with Sodium 0.8 and later (Minecraft 1.21.1, 1.21.11 and 26.1 on): a page for each
-  section, its options in groups, and the reason next to those that are locked. "Presets and More" there opens Tessera's own screen.
+- Tessera's settings within Sodium's and Embeddium's video settings across every supported Minecraft version: on Sodium 0.8 and later
+  (1.21.1, 1.21.11 and 26.1 on) through its config API, on Embeddium 0.3 and 1.0 (1.20 to 1.21.4) grouped under Tessera in its sidebar,
+  and on Sodium 0.5 to 0.7 (1.20 to 1.21.10, with or without Reese's Sodium Options) under a Tessera tab. Locked options show why,
+  and "Presets and More" opens Tessera's own screen.
 - With `animationFramesInVram` atlases with animations, the blocks among them, are compressed on Intel's integrated GPUs too.
   Their OpenGL driver stalls when a frame is uploaded into a compressed texture (12 frames per second on an Iris Xe), but not
   when it is copied from another one: 1100, as with nothing compressed.

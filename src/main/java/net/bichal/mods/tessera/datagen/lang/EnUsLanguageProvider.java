@@ -40,6 +40,9 @@ public class EnUsLanguageProvider extends LanguageProvider {
 
         // Groups of options in Sodium's video settings
         add("tessera.configuration.ownScreen", "Presets and More");
+        add("tessera.configuration.ownScreen.tooltip", "Presets, cache folder, reported problems and credits.");
+        add("tessera.configuration.section", "Section");
+        add("tessera.configuration.open", "Open...");
         add("tessera.configuration.group.general", "General");
         add("tessera.configuration.group.atlases", "Atlases");
         add("tessera.configuration.group.otherTextures", "Entities and Other Textures");

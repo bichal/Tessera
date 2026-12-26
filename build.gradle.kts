@@ -74,6 +74,42 @@ if (sodiumApi != null) {
     }
 }
 
+// Tessera's pages in older Sodium (0.5 - 0.7) and Embeddium (0.3, 1.0), which have no 0.8 config API:
+// 1.20.x uses me.jellysquid.mods.sodium (Sodium 0.5 on Fabric, Embeddium 0.3 on Forge/NeoForge),
+// 1.21.1 and 1.21.10 use net.caffeinemc.mods.sodium (Sodium 0.6 / 0.7), and 1.21.1 NeoForge also Embeddium 1.0.
+// Neither bundled nor required.
+val legacySodium = if (modProps.isFabric) {
+    mapOf(
+        "1.20.1" to "maven.modrinth:sodium:mc1.20.1-0.5.13-fabric",
+        "1.20.4" to "maven.modrinth:sodium:mc1.20.4-0.5.8",
+        "1.20.6" to "maven.modrinth:sodium:mc1.20.6-0.5.11",
+        "1.21.1" to "maven.modrinth:sodium:mc1.21.1-0.6.13-fabric",
+        "1.21.10" to "maven.modrinth:sodium:mc1.21.10-0.7.3-fabric",
+    )[modProps.mcVersion]
+} else {
+    mapOf(
+        "1.20.1" to "maven.modrinth:embeddium:UTbfe5d1",   // 0.3.31+mc1.20.1 (Forge)
+        "1.20.4" to "maven.modrinth:embeddium:YcDuSsmz",   // 0.3.25+mc1.20.4 (NeoForge)
+        "1.20.6" to "maven.modrinth:embeddium:ktzp4Wfg",   // 0.3.20+mc1.20.6 (NeoForge)
+        "1.21.1" to "maven.modrinth:sodium:mc1.21.1-0.6.13-neoforge",
+        "1.21.10" to "maven.modrinth:sodium:mc1.21.5-0.6.13-neoforge", // 0.7 wraps its mod classes in META-INF/jarjar; 0.6.13 has the same GUI API at the root
+    )[modProps.mcVersion]
+}
+val embeddium1 = if (!modProps.isFabric && modProps.mcVersion == "1.21.1") "maven.modrinth:embeddium:J7b96IEd" else null // 1.0.15+mc1.21.1
+if (legacySodium != null || embeddium1 != null) {
+    repositories.maven("https://api.modrinth.com/maven") {
+        name = "Modrinth"
+        content { includeGroup("maven.modrinth") }
+    }
+    val compileMod = if (configurations.findByName("modCompileOnly") != null) "modCompileOnly" else "compileOnly"
+    if (legacySodium != null) {
+        dependencies.add(compileMod, legacySodium) { isTransitive = false }
+    }
+    if (embeddium1 != null) {
+        dependencies.add(compileMod, embeddium1) { isTransitive = false }
+    }
+}
+
 // What writes the language files (the `data` run) has no use in the game, which reads the files.
 tasks.named<Jar>("jar") { exclude("net/bichal/mods/tessera/datagen/lang/**") }
 

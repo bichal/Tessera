@@ -1,8 +1,8 @@
 # Settings
 
-In the game: Mods, then Tessera, then Config (on Fabric with [Mod Menu](https://modrinth.com/mod/modmenu)). With Sodium 0.8 or later, which
-there is for Minecraft 1.21.1, 1.21.11 and 26.1 on, also in its video settings: a page for each section, its options in groups,
-and "Presets and More" for what follows. Tessera's own screen has
+In the game: Mods, then Tessera, then Config (on Fabric with [Mod Menu](https://modrinth.com/mod/modmenu)). With Sodium (0.5 to 0.9,
+with or without Reese's Sodium Options) or Embeddium (0.3 and 1.0), also in its video settings on every supported version: a page for each
+section under Tessera in Sodium 0.8+ and Embeddium, or a Tessera tab in Sodium 0.5–0.7, with "Presets and More" for what follows. Tessera's own screen has
 presets, shows what the textures take now, and locks what does nothing as things are, saying why. What this version of
 Minecraft or Vulkan cannot have is red, and says where it works. So is what has failed: see [When something fails](#when-something-fails). Or in the file,
 `config/tessera-client.toml` on NeoForge and `config/tessera.properties` on Fabric (written on first start; restart
