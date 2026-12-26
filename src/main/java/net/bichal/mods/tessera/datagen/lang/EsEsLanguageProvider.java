@@ -134,6 +134,8 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "EXPERIMENTAL: la hierba, la tierra, la arena, la piedra y otros suelos se meten unos en otros por el borde del bloque, en vez de cortarse en línea recta. Hasta 54 bloques de distancia.");
         addConfigOption("fasterWorld", "Dibujar el Mundo Más Rápido",
                 "Dibuja el mundo con menos trabajo para el procesador, que es lo que limita los FPS cuando no lo hace la tarjeta gráfica: sus secciones comparten lo que el juego prepara otra vez para cada una, y las que no tienen nada se saltan. El mundo se ve igual. Con un mod que dibuja el mundo por su cuenta, como Sodium, no tiene nada que hacer.");
+        addConfigOption("fasterEntities", "Dibujar las Entidades Más Rápido",
+                "Dibuja mobs, cofres, carteles y objetos en el suelo con menos trabajo para el procesador: con una sola orden de dibujo para todos los que tienen la misma textura en vez de varias para cada uno, y con sus vértices escritos de una vez. Se ven igual.");
         addConfigOption("textureView", "Vista de Texturas (Experimental)",
                 "EXPERIMENTAL: qué hacen los shaders con las texturas de los bloques, como los modos de vista de los motores de juegos.");
         add("tessera.configuration.textureView.off", "Desactivada");
@@ -245,6 +247,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.module.cache", "Caché en disco");
         add("tessera.configuration.module.vram", "Presupuesto de VRAM");
         add("tessera.configuration.module.world", "Dibujo del mundo");
+        add("tessera.configuration.module.faster_entities", "Dibujo de las entidades");
         add("tessera.configuration.module.debug", "Información de depuración");
         add("tessera.configuration.note.needsCompression", "Necesita la Compresión activada.");
         add("tessera.configuration.note.notWithShader", "No se usa mientras el shader reproduce las animaciones.");

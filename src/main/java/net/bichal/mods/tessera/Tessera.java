@@ -13,6 +13,7 @@ import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.compress.gpu.GpuCompression;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.entity.EntityDrawing;
 import net.bichal.mods.tessera.gui.KnownEngineBugLogFilter;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
@@ -90,6 +91,7 @@ public final class Tessera {
     /** Once per client tick, on the render thread. */
     private static void onClientTick() {
         Health.tick();
+        EntityDrawing.refresh();
         // Whatever has been turned off finishes what it had begun.
         Health.always(Module.MEMORY, SpriteImages::tick);
         Health.always(Module.LOOSE_TEXTURES, LooseTextures::tick);

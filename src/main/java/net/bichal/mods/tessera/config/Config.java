@@ -219,6 +219,11 @@ public final class Config {
             nothing in them are skipped. The world looks the same. A mod that draws the world itself, such as
             Sodium, leaves it nothing to do.
             """).withoutReload();
+    public static final Setting<Boolean> FASTER_ENTITIES = FILE.bool("world.fasterEntities", true, """
+            Draws mobs, chests, signs and dropped items with less work for the processor: with one draw call for
+            all that have the same texture instead of several for each, and their vertices written in one step.
+            They look the same. Up to Minecraft 1.21.4: later versions of the game already do it.
+            """).withoutReload();
 
     // ---- vramBudget ----
     public static final Setting<Integer> VRAM_BUDGET_TARGET_MB = FILE.integer("vramBudget.vramBudgetTargetMb", 2048, 64, 16384, """

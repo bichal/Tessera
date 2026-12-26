@@ -33,6 +33,18 @@ val accessWidener = when {
     else -> "tessera-official.accesswidener"
 }
 
+// The same for NeoForge, where the game's own classes for the faces of a model are not public (CubeCompiler).
+val accessTransformer: File = rootProject.file("src/main/access/accesstransformer-${modProps.mcVersion}.cfg")
+if (!modProps.isFabric && accessTransformer.isFile) {
+    extensions.getByType<ModDevExtension>().accessTransformers.from(accessTransformer)
+    tasks.named<ProcessResources>("processResources") {
+        from(accessTransformer) {
+            into("META-INF")
+            rename { "accesstransformer.cfg" }
+        }
+    }
+}
+
 tasks.named<ProcessResources>("processResources") {
     // Locals only: the action is stored in the configuration cache and must not capture this script.
     val shipped = if (modProps.isFabric) accessWidener else ""

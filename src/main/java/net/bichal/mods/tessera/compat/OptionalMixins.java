@@ -1,0 +1,92 @@
+package net.bichal.mods.tessera.compat;
+
+import net.bichal.mods.tessera.requiredmods.RequiredMods;
+import org.objectweb.asm.tree.ClassNode;
+import org.spongepowered.asm.mixin.MixinEnvironment;
+import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
+import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The {@code plugin} of the mixin configuration. None of it is applied while a mod Tessera needs is missing, and what draws entities
+ * faster only without the mods that replace the same code: it is not in the list of the configuration, but here.
+ */
+public final class OptionalMixins implements IMixinConfigPlugin {
+
+    @Override
+    public boolean shouldApplyMixin(String target, String mixin) {
+        return !RequiredMods.missing();
+    }
+
+    @Override
+    public List<String> getMixins() {
+        List<String> mixins = new ArrayList<>();
+        //? <1.21.10 {
+        if (MixinEnvironment.getCurrentEnvironment().getSide() != MixinEnvironment.Side.CLIENT || RequiredMods.missing()
+                || any("immediatelyfast", "iris", "oculus", "vulkanmod", "optifine", "optifabric") || optifine()) {
+            return mixins;
+        }
+        // One draw call for each type of the entities (EntityBatches). Sodium and its forks draw them as the game does.
+        mixins.addAll(List.of("BatchedTypeMixin", "CompositeStateAccessor", "DrawnAtOnceMixin", "EntityBatchesMixin", "EntityLoopMixin"));
+        //?}
+        //? >=1.21 && <1.21.10 {
+        // Their vertices written at once (DirectVertexWriter), which Sodium does as well. The file for 1.21.1 also loads on
+        // 1.21.2 to 1.21.4, which have other quads.
+        String game = game();
+        if ((game.equals("1.21.1") || game.equals("1.21")) && !any("sodium", "embeddium", "rubidium", "nvidium")) {
+            mixins.addAll(List.of("DirectBufferBuilderMixin", "SpriteCoordinatesAccessor", "VertexConsumerBulkMixin", "ModelPartCubeMixin"));
+            //? if neoforge
+            mixins.add("NeoForgeBulkMixin");
+        }
+        //?}
+        return mixins;
+    }
+
+    private static boolean any(String... ids) {
+        for (String id : ids) {
+            if (ModCompat.isLoaded(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** It is no mod for the loaders. */
+    private static boolean optifine() {
+        return OptionalMixins.class.getResource("/optifine/OptiFineTransformationService.class") != null;
+    }
+
+    //? >=1.21 && <1.21.10 {
+    private static String game() {
+        //? if fabric {
+        /*return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
+                .orElseThrow().getMetadata().getVersion().getFriendlyString();
+        *///?} else
+        return net.neoforged.fml.loading.FMLLoader.versionInfo().mcVersion();
+    }
+    //?}
+
+    @Override
+    public void onLoad(String mixinPackage) {
+    }
+
+    @Override
+    public String getRefMapperConfig() {
+        return null;
+    }
+
+    @Override
+    public void acceptTargets(Set<String> mine, Set<String> others) {
+    }
+
+    @Override
+    public void preApply(String target, ClassNode node, String mixin, IMixinInfo info) {
+    }
+
+    @Override
+    public void postApply(String target, ClassNode node, String mixin, IMixinInfo info) {
+    }
+}

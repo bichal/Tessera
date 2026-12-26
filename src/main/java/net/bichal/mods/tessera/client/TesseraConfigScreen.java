@@ -145,7 +145,10 @@ public final class TesseraConfigScreen extends Screen {
             new Section("filtering", List.of(textureFiltering, anisotropy, mipmapBias, textureView)),
             new Section("surfaces", List.of(surfaceRelief, reliefOutlines, variedTextures, groundTransitions)),
             new Section("memory", List.of(maxResolution, mipStreaming, streamingPool, releaseMipmaps, releaseImages, trimAtlases)),
-            new Section("gpu", List.of(fasterWorld, everythingOnGpu, gpuCompression, asyncUpload, vramBudgetAuto, vramBudget, fitToBudget)),
+            new Section("gpu", List.of(fasterWorld,
+                    //? <1.21.10
+                    new Option.Bool(Config.FASTER_ENTITIES, null),
+                    everythingOnGpu, gpuCompression, asyncUpload, vramBudgetAuto, vramBudget, fitToBudget)),
             new Section("cacheAndDebug", List.of(cacheDirectory, extendedDebug)));
 
     /** What each preset changes; everything else goes to its default. */

@@ -134,6 +134,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "EXPERIMENTAL: Grass, dirt, sand, stone and other ground run into each other over the edge of the block, the higher texels first, as the layers of an engine's terrain, instead of stopping at a straight line. Within 54 blocks.");
         addConfigOption("fasterWorld", "Faster World Drawing",
                 "Draws the world with less work for the processor, which is what limits the frame rate wherever the graphics card is not: its sections share what the game sets up again for each one, and those with nothing in them are skipped. The world looks the same. A mod that draws the world itself, such as Sodium, leaves it nothing to do.");
+        addConfigOption("fasterEntities", "Faster Entities",
+                "Draws mobs, chests, signs and dropped items with less work for the processor: with one draw call for all that have the same texture instead of several for each, and their vertices written in one step. They look the same.");
         addConfigOption("textureView", "Texture View (Experimental)",
                 "EXPERIMENTAL: what the shaders do with the textures of blocks, as the view modes of game engines.");
         add("tessera.configuration.textureView.off", "Off");
@@ -244,6 +246,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.module.cache", "Disk cache");
         add("tessera.configuration.module.vram", "Video memory budget");
         add("tessera.configuration.module.world", "World drawing");
+        add("tessera.configuration.module.faster_entities", "Drawing of entities");
         add("tessera.configuration.module.debug", "Debug information");
         add("tessera.configuration.note.needsCompression", "Needs Compression on.");
         add("tessera.configuration.note.notWithShader", "Not used while the shader plays the animations.");

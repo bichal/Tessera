@@ -1,0 +1,160 @@
+//? >=1.21 && <1.21.10 {
+package net.bichal.mods.tessera.entity;
+
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.core.Direction;
+import net.minecraft.client.model.geom.ModelPart;
+import java.util.EnumSet;
+import org.joml.Quaternionf;
+import org.junit.jupiter.api.Test;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.ByteBuffer;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class VertexBytesTest {
+
+    private final Random random = new Random(1234567);
+    private static final VertexFormat[] FORMATS = {DefaultVertexFormat.BLOCK, DefaultVertexFormat.NEW_ENTITY};
+
+    private float value() {
+        return random.nextFloat(-24, 24);
+    }
+
+    private PoseStack.Pose pose(int index) {
+        PoseStack stack = new PoseStack();
+        if (index % 5 != 0) {
+            stack.translate(value(), value(), value());
+            stack.mulPose(new Quaternionf().rotationZYX(value(), value(), value()));
+            if (index % 2 == 0) {
+                stack.scale(value(), value(), value());
+            }
+        }
+        return stack.last();
+    }
+
+    /** JUnit has the untransformed game. Substitute just the reservation on the direct side. */
+    private record Output(ByteBufferBuilder buffer, int tessera$stride) implements DirectVertexWriter {
+        @Override
+        public long tessera$reserveVertices(int count) {
+            return buffer.reserve(count * tessera$stride);
+        }
+    }
+
+    private interface Draw {
+        void draw(BufferBuilder vanilla, DirectVertexWriter direct);
+    }
+
+    private static void compare(VertexFormat format, Draw draw) {
+        int capacity = 1024;
+        try (ByteBufferBuilder expected = new ByteBufferBuilder(capacity);
+             ByteBufferBuilder actual = new ByteBufferBuilder(capacity)) {
+            // Seed both stores identically, so the comparison also detects writes into padding.
+            for (ByteBufferBuilder buffer : new ByteBufferBuilder[]{expected, actual}) {
+                MemoryUtil.memSet(buffer.reserve(capacity), 0xA5, capacity);
+                buffer.build().close();
+            }
+            BufferBuilder builder = new BufferBuilder(expected, VertexFormat.Mode.QUADS, format);
+            int stride = DirectVertexWriter.stride(actual, VertexFormat.Mode.QUADS, format);
+            assertEquals(format.getVertexSize(), stride);
+            draw.draw(builder, new Output(actual, stride));
+            try (MeshData mesh = builder.buildOrThrow(); ByteBufferBuilder.Result result = actual.build()) {
+                ByteBuffer a = mesh.vertexBuffer();
+                ByteBuffer b = result.byteBuffer();
+                assertEquals(a.remaining(), b.remaining());
+                assertEquals(-1, a.mismatch(b), "first differing byte");
+            }
+        }
+    }
+
+    @Test
+    void cubesWithChangingFaces() {
+        for (VertexFormat format : FORMATS) {
+            for (int i = 0; i < 1024; i++) {
+                PoseStack.Pose pose = pose(i);
+                EnumSet<Direction> faces = EnumSet.allOf(Direction.class);
+                if ((i & 2) == 0) {
+                    faces.remove(Direction.values()[i % 6]);
+                }
+                ModelPart.Cube cube = new ModelPart.Cube(i, i / 2, value(), value(), value(), value(), value(), value(),
+                        value(), value(), value(), (i & 1) == 0, 64, 32, faces);
+                int light = random.nextInt(), overlay = random.nextInt(), color = random.nextInt();
+                Draw draw = (vanilla, direct) -> {
+                    cube.compile(pose, vanilla, light, overlay, color);
+                    assertTrue(CubeCompiler.write(direct, null, cube, pose, light, overlay, color));
+                };
+                compare(format, draw);
+                cube.polygons[0] = cube.polygons[1];
+                cube.polygons[0].normal.set(value(), value(), value());
+                cube.polygons[0].vertices[0].pos.set(-0f, value(), value());
+                cube.polygons[0].vertices[2] = cube.polygons[2].vertices[3];
+                compare(format, draw);
+            }
+        }
+    }
+
+    @Test
+    void bakedQuads() {
+        for (VertexFormat format : FORMATS) {
+            for (int i = 0; i < 4096; i++) {
+                PoseStack.Pose pose = pose(i);
+                int[] data = new int[32];
+                float[] brightness = new float[4];
+                int[] lights = new int[4];
+                for (int j = 0; j < 4; j++) {
+                    int v = j * 8;
+                    for (int k = 0; k < 6; k++) {
+                        data[v + k] = Float.floatToRawIntBits(value());
+                    }
+                    data[v + 3] = random.nextInt();
+                    data[v + 6] = random.nextInt();
+                    data[v + 7] = random.nextBoolean() ? 0 : random.nextInt();
+                    lights[j] = random.nextInt();
+                    brightness[j] = random.nextFloat();
+                }
+                BakedQuad quad = new BakedQuad(data, 0, Direction.values()[i % 6], null, true);
+                float r = random.nextFloat(), g = random.nextFloat(), b = random.nextFloat(), a = random.nextFloat();
+                int light = random.nextInt(), overlay = random.nextInt();
+                boolean uniform = (i & 2) == 0;
+                boolean tinted = (i & 4) == 0;
+                compare(format, (vanilla, direct) -> {
+                    if (!uniform) {
+                        vanilla.putBulkData(pose, quad, brightness, r, g, b, a, lights, overlay, tinted);
+                        assertTrue(QuadCompiler.write(direct, pose, quad, brightness, r, g, b, a, lights, 0, overlay, tinted));
+                    } else {
+                        //? if neoforge {
+                        vanilla.putBulkData(pose, quad, r, g, b, a, light, overlay, tinted);
+                        assertTrue(QuadCompiler.write(direct, pose, quad, null, r, g, b, a, null, light, overlay, tinted));
+                        //?} else {
+                        /*vanilla.putBulkData(pose, quad, r, g, b, a, light, overlay);
+                        assertTrue(QuadCompiler.write(direct, pose, quad, null, r, g, b, a, null, light, overlay, false));
+                        *///?}
+                    }
+                });
+            }
+        }
+    }
+
+    @Test
+    void onlyVanillaQuadBuilders() {
+        try (ByteBufferBuilder buffer = new ByteBufferBuilder(256)) {
+            class Custom extends BufferBuilder implements DirectVertexWriter {
+                Custom() { super(buffer, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK); }
+                public int tessera$stride() { return BLOCK; }
+                public long tessera$reserveVertices(int count) { throw new AssertionError(); }
+            }
+            assertNull(DirectVertexWriter.model(new Custom()));
+            assertEquals(0, DirectVertexWriter.stride(buffer, VertexFormat.Mode.LINES, DefaultVertexFormat.BLOCK));
+            assertEquals(0, DirectVertexWriter.stride(buffer, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION));
+        }
+    }
+}
+//?}

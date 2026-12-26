@@ -73,6 +73,9 @@ public enum Module {
             "DrawCallsMixin", "VertexArrayCacheMixin", "UberBufferMixin", "TerrainRegions", "RegionUpload", "RegionCommands", "RegionCheck",
             "RegionSection", "LayerMesh", "LayerShader", "VertexRanges", "VertexRegion", "RegionSectionMixin", "SectionUploadMixin", "SectionRebuildMixin",
             "VertexBufferMixin"),
+    FASTER_ENTITIES(off -> off.put(Config.FASTER_ENTITIES, false), "EntityBatches", "EntityBatchesMixin", "BatchedTypeMixin", "EntityLoopMixin",
+            "QuadCompiler", "ModelVertices", "CubeCompiler", "DirectVertexWriter", "DirectBufferBuilderMixin", "VertexConsumerBulkMixin",
+            "NeoForgeBulkMixin", "ModelPartCubeMixin"),
     DEBUG(off -> off.put(Config.SHOW_EXTENDED_DEBUG_BREAKDOWN, false), "DebugOverlay");
 
     private final Consumer<Map<Setting<?>, Object>> values;
