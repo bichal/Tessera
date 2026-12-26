@@ -11,7 +11,8 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 *///?}
 //? >=1.21.10 {
-/*import net.bichal.mods.tessera.world.SectionMeshes;
+/*import net.bichal.mods.tessera.world.KnownSections;
+import net.bichal.mods.tessera.world.SectionMeshes;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -50,6 +51,14 @@ public abstract class RenderSectionMixin implements SectionContent {
         tessera$empty = false;
     }
 
+    //? <26.4 {
+    // Required: without it, no section would be built again.
+    @Inject(method = {"reset", "setDirty"}, at = @At("RETURN"), require = 2)
+    private void tessera$marked(CallbackInfo ci) {
+        KnownSections.marked();
+    }
+    //?}
+
     // Any thread.
     @Inject(method = "setSectionMesh", at = @At("RETURN"), require = 0)
     //? <26.1 {
@@ -57,6 +66,7 @@ public abstract class RenderSectionMixin implements SectionContent {
     //?} else
     /^private void tessera$set(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<?> cir) {^/
         tessera$look();
+        KnownSections.built();
     }
 
     /^* At the mesh it has by now, one thread at a time, so that the last to look sees the last one set. ^/

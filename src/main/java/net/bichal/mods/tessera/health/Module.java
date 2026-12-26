@@ -69,7 +69,7 @@ public enum Module {
     CACHE(off -> {
     }, "AtlasCache", "AtlasChains", "CacheCodec"),
     VRAM(off -> off.put(Config.VRAM_BUDGET_AUTO, false), "VramBudgetEngine"),
-    WORLD(off -> off.put(Config.FASTER_WORLD, false), "WorldDrawing", "SectionLayers", "RepeatedBinds", "LevelRendererMixin", "RenderSectionMixin",
+    WORLD(off -> off.put(Config.FASTER_WORLD, false), "WorldDrawing", "KnownSections", "SectionLayers", "RepeatedBinds", "LevelRendererMixin", "RenderSectionMixin",
             "DrawCallsMixin", "VertexArrayCacheMixin", "UberBufferMixin", "TerrainRegions", "RegionUpload", "RegionCommands", "TranslucentCommands",
             "RegionCheck", "RegionSection", "LayerMesh", "LayerShader", "VertexRanges", "VertexRegion", "RegionSectionMixin", "SectionUploadMixin",
             "SectionRebuildMixin", "SectionResortMixin", "VertexBufferMixin"),

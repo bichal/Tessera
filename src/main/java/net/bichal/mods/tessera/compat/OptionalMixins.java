@@ -43,6 +43,8 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             mixins.add("SortedBatchesMixin");
         }
         //?}
+        //? >=26.4
+        /*mixins.addAll(List.of("LevelExtractorMixin", "SectionDirtyMixin"));*/
         // With Sodium as well: it mixes the colours in a way of its own, but from as many biomes.
         //? <1.21.11
         mixins.addAll(List.of("LevelBiomesMixin", "SkyColorMixin", "FogColorMixin"));

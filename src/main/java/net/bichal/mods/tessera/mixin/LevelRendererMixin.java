@@ -15,10 +15,13 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 /*import org.spongepowered.asm.mixin.injection.Redirect;*/
 //? <1.20.5
 /*import com.mojang.blaze3d.vertex.PoseStack;*/
-//? <1.21.10 {
-import com.mojang.blaze3d.vertex.VertexBuffer;
+//? <26.4 {
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectListIterator;
+//?}
+import net.bichal.mods.tessera.world.KnownSections;
+//? <1.21.10 {
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import net.bichal.mods.tessera.world.SectionLayers;
 import net.bichal.mods.tessera.world.RegionSection;
 import net.bichal.mods.tessera.world.TerrainRegions;
@@ -42,13 +45,52 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value = LevelRenderer.class, priority = 1500)
 public abstract class LevelRendererMixin {
 
+    //? <26.4 {
+    @Unique
+    private static final String COMPILE = /*? if >=1.20.2 {*/"compileSections"/*?} else {*//*"compileChunks"*//*?}*/;
+    /** The second is its name from 1.21.2 to 1.21.8. */
+    @Unique
+    private static final String BLOCK_ENTITIES = /*? if <1.21.10 {*/"renderLevel"/*?} else {*//*"extractVisibleBlockEntities"*//*?}*/, LATER = "renderBlockEntities";
+
+    //? >=1.20.2 {
+    @WrapOperation(method = COMPILE, require = 0, at = @At(value = "INVOKE",
+            target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;iterator()Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
+    private <S> ObjectListIterator<S> tessera$toBuild(ObjectArrayList<S> visible, Operation<ObjectListIterator<S>> original) {
+        return original.call(KnownSections.toBuild(visible));
+    }
+
+    @WrapOperation(method = {BLOCK_ENTITIES/*? if =1.21.1 || =1.21.10 {*/, LATER/*?}*/}, require = 0, at = @At(value = "INVOKE",
+            target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;iterator()Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
+    private <S> ObjectListIterator<S> tessera$blockEntities(ObjectArrayList<S> visible, Operation<ObjectListIterator<S>> original) {
+        return original.call(KnownSections.withBlockEntities(visible));
+    }
+    //?} else {
+    /*@Redirect(method = COMPILE, require = 0, at = @At(value = "INVOKE", remap = false,
+            target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;iterator()Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
+    private <S> ObjectListIterator<S> tessera$toBuild(ObjectArrayList<S> visible) {
+        return KnownSections.toBuild(visible).iterator();
+    }
+
+    @Redirect(method = BLOCK_ENTITIES, require = 0, at = @At(value = "INVOKE", remap = false,
+            target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;iterator()Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
+    private <S> ObjectListIterator<S> tessera$blockEntities(ObjectArrayList<S> visible) {
+        return KnownSections.withBlockEntities(visible).iterator();
+    }
+    *///?}
+    //?}
+
+    @Inject(method = {"allChanged", "setLevel"}, at = @At("HEAD"), require = 0)
+    private void tessera$forget(CallbackInfo ci) {
+        KnownSections.clear();
+    }
+
     //? <1.21.10 {
     //? >=1.20.2 {
     @Unique
-    private static final String COMPILE = "compileSections", DRAW = "renderSectionLayer", BUILT = "addRecentlyCompiledSection";
+    private static final String DRAW = "renderSectionLayer", BUILT = "addRecentlyCompiledSection";
     //?} else {
     /*@Unique
-    private static final String COMPILE = "compileChunks", DRAW = "renderChunkLayer", BUILT = "addRecentlyCompiledChunk";
+    private static final String DRAW = "renderChunkLayer", BUILT = "addRecentlyCompiledChunk";
     *///?}
 
     @Shadow
@@ -90,6 +132,7 @@ public abstract class LevelRendererMixin {
     // The last thing done with a section that has been built, with something in it or not. Any thread.
     @Inject(method = BUILT, at = @At("HEAD"), require = 0)
     private void tessera$built(@Coerce Object section, CallbackInfo ci) {
+        KnownSections.built();
         TerrainRegions.published((RegionSection) section);
     }
 

@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.mixin;
 import org.spongepowered.asm.mixin.Mixin;
 //? <1.21.10 {
 import com.mojang.blaze3d.vertex.VertexBuffer;
+import net.bichal.mods.tessera.world.KnownSections;
 import net.bichal.mods.tessera.world.RegionSection;
 import net.bichal.mods.tessera.world.RegionUpload;
 import net.bichal.mods.tessera.world.TerrainRegions;
@@ -87,6 +88,12 @@ public abstract class RegionSectionMixin /*? if <1.21.10 {*/ implements RegionSe
     @Inject(method = "reset", at = @At("HEAD"), require = 0)
     private void tessera$move(CallbackInfo ci) {
         TerrainRegions.reset(this);
+    }
+
+    // Required: without it, no section would be built again.
+    @Inject(method = {"reset", "setDirty"}, at = @At("RETURN"), require = 2)
+    private void tessera$marked(CallbackInfo ci) {
+        KnownSections.marked();
     }
     //?}
 }
