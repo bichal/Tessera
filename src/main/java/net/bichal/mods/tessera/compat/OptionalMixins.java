@@ -35,6 +35,10 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             mixins.add("VertexSortingMixin");
         }
         //? <1.21.10 {
+        // Its class has another name from 1.21.2 on, where the game does not need it any more. Sodium has the same.
+        if (!sodium && !optifine() && !List.of("1.21.2", "1.21.3", "1.21.4").contains(game)) {
+            mixins.add("ShaderInstanceMixin");
+        }
         if (any("immediatelyfast", "iris", "oculus", "vulkanmod", "optifine", "optifabric") || optifine()) {
             return mixins;
         }

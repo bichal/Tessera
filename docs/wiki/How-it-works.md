@@ -271,6 +271,10 @@ alone, and the slowest 1% from 221 to 305.
 Sodium and its relatives draw the world with code of their own, which is faster still. With one of them there is nothing left
 for this to do, and the setting is locked.
 
+Up to 1.21.1 the game also asks the driver, each time it draws, where the textures of the shader go. A driver with a thread of its own,
+such as NVIDIA's, has to finish all it was told before it can answer, about 30 times per frame. Tessera answers with what the game
+found out when it loaded the shader, as the game does by itself from 1.21.2 on.
+
 ## Drawing the entities
 
 Up to 1.21.4 the game draws each mob as soon as the next one needs another texture, and its shadow in between: with two hundred

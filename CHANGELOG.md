@@ -25,6 +25,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   with 256 mobs in sight, and with Sodium from 2668 to 1410. On 1.21.1 the vertices of mobs, chests, signs, dropped items and letters are written in one step as well. They look
   the same: what depends on the order, such as slimes, name tags and enchantments, is drawn as before. The first part works with Sodium
   too, and steps aside with Iris, Oculus and ImmediatelyFast.
+- Up to 1.21.1 the game asks the graphics driver about 30 times per frame where the textures of a shader go, which it knows. NVIDIA's
+  driver has to catch up with everything before it can answer. It is not asked any more, as the game itself does from 1.21.2 on.
 - Translucent quads, such as water, glass, dropped items and texts, are sorted by distance in a quarter of the time, into the same
   order. On every version but 1.21.5 to 1.21.8. Sodium has its own way.
 - Atlases with animations, the blocks among them, are compressed on graphics cards that have ASTC and not BC7 as well,
