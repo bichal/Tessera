@@ -19,8 +19,8 @@ public interface DirectVertexWriter {
     int ENTITY = 36;
     //? <1.21.10 {
     int TEXT = 28;
-    int PARTICLE = -28;
     //?}
+    int PARTICLE = -28;
 
     static int stride(ByteBufferBuilder buffer, /*? if >=26.4 {*//*PrimitiveTopology*//*?} else {*/ VertexFormat.Mode /*?}*/ mode,
                       VertexFormat format) {
@@ -35,10 +35,10 @@ public interface DirectVertexWriter {
         if (format == DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP && format.getVertexSize() == TEXT) {
             return TEXT;
         }
+        //?}
         if (format == DefaultVertexFormat.PARTICLE && format.getVertexSize() == -PARTICLE) {
             return PARTICLE;
         }
-        //?}
         return format == DefaultVertexFormat.BLOCK && format.getVertexSize() == BLOCK ? BLOCK : 0;
     }
 
@@ -61,12 +61,12 @@ public interface DirectVertexWriter {
                 ? writer : null;
     }
 
+    //?}
     /** The same for particles. */
     static DirectVertexWriter particle(VertexConsumer consumer) {
         return consumer.getClass() == BufferBuilder.class && consumer instanceof DirectVertexWriter writer && writer.tessera$stride() == PARTICLE
                 ? writer : null;
     }
-    //?}
 
     int tessera$stride();
 

@@ -34,7 +34,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - `fasterEntities` from 1.21.5 on: the game draws entities together by itself there, but still writes each corner attribute by attribute.
   The vertices of dropped items (1.21.5 to 26.1 and 26.4) and of mobs, chests and signs (1.21.9 to 26.1 and 26.4) are written in one
   step now. On 26.4, frames per second went from 528 to 723 with many chests in sight, from 295 to 360 with many dropped items and
-  from 546 to 606 with 256 mobs, measured without a graphics card.
+  from 546 to 606 with 256 mobs, measured without a graphics card. Particles on 1.21.11 and 26.4 too.
 - `fasterFrames` (on by default), on 1.20 to 1.21.4: what the game prepares again in every frame, though it has not changed, is kept: the
   textures each shader uses, and on 1.21 and 1.21.1 the lines of the F3 screen. With F3 open, the processor's time per frame goes from
   1545 to 564 microseconds with all of Tessera.

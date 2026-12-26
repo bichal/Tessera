@@ -76,7 +76,7 @@ public enum Module {
     FASTER_ENTITIES(off -> off.put(Config.FASTER_ENTITIES, false), "EntityBatches", "EntityBatchesMixin", "BatchedTypeMixin", "EntityLoopMixin",
             "QuadCompiler", "ModelVertices", "CubeCompiler", "DirectVertexWriter", "DirectBufferBuilderMixin", "VertexConsumerBulkMixin",
             "NeoForgeBulkMixin", "ModelPartCubeMixin", "BatchedType", "DrawnAtOnceMixin", "GlyphCompiler", "BakedGlyphMixin", "FontManagerMixin",
-            "StringRenderOutputMixin", "ParticleCompiler", "SingleQuadParticleMixin", "QuadIndices", "SortedBatchMixin", "SortedBatchesMixin"),
+            "StringRenderOutputMixin", "ParticleCompiler", "SingleQuadParticleMixin", "QuadParticleStateMixin", "QuadIndices", "SortedBatchMixin", "SortedBatchesMixin"),
     FRAMES(off -> off.put(Config.FASTER_FRAMES, false), "FrameSpeed", "FrameStartMixin", "ShaderSamplers", "ShaderSamplersMixin",
             "DebugCaches", "DebugLinesCache", "FrameBufferWriter",
             "DebugNoiseCacheMixin", "DebugBiomeCacheMixin", "GlUtilCacheMixin", "FontReloadMixin",

@@ -86,6 +86,8 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         boolean buffers = !sodium && !replaced /^? if =26.1 {^//^&& game.startsWith("26.1")^//^?}^/;
         if (buffers) {
             mixins.addAll(List.of("DirectBufferBuilderMixin", "VertexConsumerBulkMixin"));
+            //? =1.21.11 || >=26.4
+            mixins.add("QuadParticleStateMixin");
             //? if neoforge && <1.21.11
             mixins.add("NeoForgeBulkMixin");
         }

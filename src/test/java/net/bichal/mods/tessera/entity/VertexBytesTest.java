@@ -17,6 +17,11 @@ import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.SingleQuadParticle;
 //?}
+//? if >=26.4 {
+/*import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
+*///?} elif =1.21.11 {
+/*import net.minecraft.client.renderer.state.QuadParticleRenderState;
+*///?}
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.SpriteCoordinateExpander;
 //? if >=26.1 {
@@ -298,7 +303,30 @@ class VertexBytesTest {
     }
 
     //?}
-    //? if <1.21.10 {
+    //? if =1.21.11 || >=26.4 {
+    /*private static class Square extends QuadParticleRenderState {
+        void draw(BufferBuilder vanilla, DirectVertexWriter direct, float x, float y, float z, Quaternionf q,
+                  float size, float u0, float u1, float v0, float v1, int color, int light) {
+            renderRotatedQuad(vanilla, x, y, z, q.x, q.y, q.z, q.w, size, u0, u1, v0, v1, color, light);
+            ParticleCompiler.write(direct, x, y, z, q.x, q.y, q.z, q.w, size, u0, u1, v0, v1, color, light);
+        }
+    }
+
+    @Test
+    void particles() {
+        Square square = new Square();
+        for (int i = 0; i < 4096; i++) {
+            Quaternionf q = switch (i % 3) {
+                case 0 -> new Quaternionf();
+                case 1 -> new Quaternionf().rotationXYZ(value(), value(), value());
+                default -> new Quaternionf(value(), value(), value(), value());
+            };
+            float x = i % 7 == 0 ? -0f : value(), y = value(), z = value();
+            compare(DefaultVertexFormat.PARTICLE, (vanilla, direct) ->
+                    square.draw(vanilla, direct, x, y, z, q, value(), value(), value(), value(), value(), random.nextInt(), random.nextInt()));
+        }
+    }
+    *///?} elif <1.21.10 {
 
     /** Its light, size and place in the texture come from its subclasses. */
     private final class Square extends SingleQuadParticle {
