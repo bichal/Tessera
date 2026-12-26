@@ -35,17 +35,54 @@ public final class LayerMesh {
     }
     *///?}
 
-    /** Whether it is made of quads of the game's own format, in the order of their vertices: all that a region can take. */
-    boolean plain() {
+    /** Whether this upload only replaces sorted indices, without touching the section's vertices (up to 1.20.6). */
+    boolean indexOnly() {
+        //? >=1.21 {
+        return false;
+        //?} else
+        /*return data.drawState().indexOnly();*/
+    }
+
+    /** Whether it is made of quads of the game's own format, either sequential or with sorted quad indices. */
+    boolean plain(boolean sorted) {
         var state = data.drawState();
         int count = state.vertexCount();
-        return state.format() == DefaultVertexFormat.BLOCK && state.format().getVertexSize() == 32 && state.mode() == VertexFormat.Mode.QUADS
-                && count > 0 && count % 4 == 0 && state.indexCount() == count / 4 * 6
+        if (state.format() != DefaultVertexFormat.BLOCK || state.format().getVertexSize() != 32 || state.mode() != VertexFormat.Mode.QUADS
+                || count <= 0 || count % 4 != 0 || state.indexCount() != count / 4 * 6
                 //? >=1.21 {
-                && state.format().getOffset(VertexFormatElement.POSITION) == 0 && data.indexBuffer() == null
+                || state.format().getOffset(VertexFormatElement.POSITION) != 0
                 //?} else
-                /*&& state.format().getElements().get(0) == DefaultVertexFormat.ELEMENT_POSITION && state.sequentialIndex() && !state.indexOnly()*/
-                && data.vertexBuffer().remaining() == count * 32;
+                /*|| state.format().getElements().get(0) != DefaultVertexFormat.ELEMENT_POSITION || state.indexOnly()*/
+                || data.vertexBuffer().remaining() != count * 32) {
+            return false;
+        }
+        if (!sorted) {
+            //? >=1.21 {
+            return data.indexBuffer() == null;
+            //?} else
+            /*return state.sequentialIndex();*/
+        }
+        //? >=1.21 {
+        ByteBuffer indices = data.indexBuffer();
+        return indices != null && indices.remaining() == state.indexCount() * state.indexType().bytes && indices.remaining() % 4 == 0;
+        //?} else {
+        /*return !state.sequentialIndex() && data.indexBuffer().remaining() == state.indexCount() * state.indexType().bytes
+                && data.indexBuffer().remaining() % 4 == 0;
+        *///?}
+    }
+
+    /** Whether an index-only upload carries sorted quad indices of the expected size (up to 1.20.6). */
+    boolean plainIndices() {
+        //? >=1.21 {
+        return false;
+        //?} else {
+        /*var state = data.drawState();
+        int count = state.vertexCount();
+        return state.indexOnly() && !state.sequentialIndex() && state.mode() == VertexFormat.Mode.QUADS
+                && count > 0 && count % 4 == 0 && state.indexCount() == count / 4 * 6
+                && data.indexBuffer().remaining() == state.indexCount() * state.indexType().bytes
+                && data.indexBuffer().remaining() % 4 == 0;
+        *///?}
     }
 
     int vertices() {
@@ -56,6 +93,14 @@ public final class LayerMesh {
         return data.vertexBuffer();
     }
 
+    ByteBuffer indices() {
+        return data.indexBuffer();
+    }
+
+    int indexType() {
+        return data.drawState().indexType().asGLType;
+    }
+
     void close() {
         //? >=1.21 {
         data.close();
@@ -63,16 +108,28 @@ public final class LayerMesh {
         /*data.release();*/
     }
 
-    /** Gives a section's own buffer, which is bound, the vertices that the consumer writes. Render thread. */
-    static void upload(VertexBuffer buffer, int vertices, Consumer<ByteBuffer> writer) {
+    /** Gives a section's own buffer, which is bound, the vertices (and sorted indices, if any) that the consumers write. Render thread. */
+    static void upload(VertexBuffer buffer, int vertices, Consumer<ByteBuffer> writer, int indexBytes, Consumer<ByteBuffer> indexWriter) {
         VertexFormat format = DefaultVertexFormat.BLOCK;
         int bytes = vertices * format.getVertexSize();
         //? >=1.21 {
-        try (ByteBufferBuilder memory = new ByteBufferBuilder(bytes)) {
+        try (ByteBufferBuilder memory = new ByteBufferBuilder(bytes + indexBytes)) {
             memory.reserve(bytes);
-            MeshData data = new MeshData(memory.build(), new MeshData.DrawState(format, vertices, vertices / 4 * 6, VertexFormat.Mode.QUADS, VertexFormat.IndexType.least(vertices)));
+            VertexFormat.IndexType type = indexWriter != null
+                    ? (indexBytes == vertices / 4 * 6 * VertexFormat.IndexType.SHORT.bytes ? VertexFormat.IndexType.SHORT : VertexFormat.IndexType.INT)
+                    : VertexFormat.IndexType.least(vertices);
+            MeshData data = new MeshData(memory.build(), new MeshData.DrawState(format, vertices, vertices / 4 * 6, VertexFormat.Mode.QUADS, type));
             writer.accept(data.vertexBuffer());
+            ByteBufferBuilder.Result sorted = null;
+            if (indexWriter != null) {
+                memory.reserve(indexBytes);
+                sorted = memory.build();
+                indexWriter.accept(sorted.byteBuffer());
+            }
             buffer.upload(data);
+            if (sorted != null) {
+                buffer.uploadIndexBuffer(sorted);
+            }
         }
         //?} else {
         /*if (builder == null) {
@@ -87,8 +144,19 @@ public final class LayerMesh {
             }
             builder.endVertex();
         }
+        if (indexWriter != null) {
+            builder.setQuadSorting(points -> new int[points.length]);
+        }
         BufferBuilder.RenderedBuffer data = builder.end();
-        writer.accept(data.vertexBuffer());
+        try {
+            writer.accept(data.vertexBuffer());
+            if (indexWriter != null) {
+                indexWriter.accept(data.indexBuffer());
+            }
+        } catch (RuntimeException | Error e) {
+            data.release();
+            throw e;
+        }
         buffer.upload(data);
         *///?}
     }

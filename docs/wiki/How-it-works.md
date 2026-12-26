@@ -250,15 +250,21 @@ With `everythingOnGpu` textures are compressed where they already are:
 
 Where the graphics card is not the limit, the frame rate is what the processor needs to tell it what to draw, and most of
 that is the world: thousands of sections of 16 blocks, each frame. `fasterWorld` has the game do less of it. What is drawn
-does not change, not by a pixel.
+looks the same.
 
 - **1.20 to 1.21.4**: each layer of each section has a vertex array of its own, which is among the slowest things to change in
   a driver, and only the buffer in it differs. They share one, and only the buffer is changed. The game also goes through all
   the sections in view once per layer; they are sorted into layers in one go. Needs OpenGL 4.3 or
-  `ARB_vertex_attrib_binding`, so not on macOS. The opaque layers go further: 8x8x8 sections keep their vertices in one buffer, and
-  those in view are drawn with one call per layer. Before it is used, three small meshes are drawn that way where nobody sees them
-  and read back; if they come out wrong, the sections stay apart. They also do with terrain shaders of a resource pack and with
-  mods that draw sections themselves.
+  `ARB_vertex_attrib_binding`, so not on macOS. Where the driver has OpenGL 3.2 it goes further: 8x8x8 sections keep their vertices
+  in one buffer, a region, and those in view are drawn with one call per layer. Before it is used, a few small meshes are drawn that
+  way where nobody sees them and read back; if they come out wrong, the sections stay apart. They also do with terrain shaders of a
+  resource pack and with mods that draw sections themselves.
+  - Water, glass and the like have to be drawn from the farthest to the nearest. No line of sight enters a region again once it has
+    left it, and each region it goes into is more regions away from the camera's, counted along the three axes. So the regions are
+    drawn by that count, the largest first, and within each one its sections in the game's order. When the game sorts the quads of a
+    section again, their new order is copied over the old one.
+  - A vertex is stored relative to its region and not to its section, so the sum that places it on the screen is rounded at another
+    point. Of the 409,920 pixels of a test picture about 180 change, most of them by one step of 255, at the edges of blocks.
 - **1.21.5 to 26.2**: the same vertex array and index buffer are not bound again for each section.
 - **From 1.21.6**: most sections in view are air or solid rock, with nothing to draw. Each remembers it, so that the game
   need not load their meshes from memory to find out.

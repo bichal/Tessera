@@ -16,7 +16,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   wherever the graphics card is not. On 1.20 to 1.21.4 its sections share one vertex array instead of having one each: 487 to
   717 frames per second on an RTX 4080 with 1.21.1. Later versions skip repeated binds, sections with nothing in them and
   lookups of what is not there. It looks the same. Sodium does this its own way, and the setting is locked with it.
-- `fasterWorld` on 1.20 to 1.21.4: the opaque sections are kept together in regions of 8x8x8, each drawn with one call per layer.
+- `fasterWorld` on 1.20 to 1.21.4: the sections are kept together in regions of 8x8x8, each drawn with one call per layer. Water and
+  glass as well, from the farthest region to the nearest. The world takes about a tenth of the game's own calls to the graphics driver.
   The processor's time per frame goes from 1089 to 583 microseconds standing still, 1018 to 556 turning and 1198 to 627 flying
   (render distance 12). A test draws three meshes this way first, and a graphics driver that gets them wrong keeps the sections
   apart, as do resource packs with terrain shaders of their own and mods that draw sections themselves. A vertex is rounded at

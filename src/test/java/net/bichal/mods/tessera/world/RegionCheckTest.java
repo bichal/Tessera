@@ -58,6 +58,7 @@ class RegionCheckTest {
             glGetIntegerv(GL_VIEWPORT, values);
             assertArrayEquals(new int[]{1, 2, 3, 4}, values);
             failedGrowthKeepsOldStore(buffer);
+            sortedRoundTripAndUpdate(buffer);
             glDeleteVertexArrays(array);
             glDeleteBuffers(buffer);
             assertEquals(GL_NO_ERROR, glGetError());
@@ -97,6 +98,38 @@ class RegionCheckTest {
             region.read(0, mesh);
             assertEquals(17f, mesh.getFloat(0));
             assertTrue(region.release(0, 4));
+        }
+    }
+
+    private static void sortedRoundTripAndUpdate(int staging) {
+        VertexRegion.Quads quads = new VertexRegion.Quads() {
+            public int stride() { return 12; }
+            public void attributes() {}
+            public boolean hasIndices(int count) { return true; }
+            public void bindIndices(int count) {}
+        };
+        try (VertexRegion region = new VertexRegion(0, 0, 0, quads)) {
+            var vertices = org.lwjgl.BufferUtils.createByteBuffer(48).putFloat(0, 23f);
+            var indices = org.lwjgl.BufferUtils.createByteBuffer(12);
+            indices.putShort(0, (short) 0).putShort(2, (short) 1).putShort(4, (short) 2)
+                    .putShort(6, (short) 2).putShort(8, (short) 3).putShort(10, (short) 0);
+            long slot = region.uploadSorted(staging, vertices, indices);
+            assertTrue(slot >= 0);
+            assertEquals(4096, region.capacity());
+            assertEquals(4096, region.indexCapacity());
+            var updated = org.lwjgl.BufferUtils.createByteBuffer(12);
+            updated.putShort(0, (short) 3).putShort(2, (short) 2).putShort(4, (short) 1)
+                    .putShort(6, (short) 1).putShort(8, (short) 0).putShort(10, (short) 3);
+            region.updateIndices(staging, VertexRegion.indexFirst(slot), updated);
+            var readVerts = org.lwjgl.BufferUtils.createByteBuffer(48);
+            var readIdx = org.lwjgl.BufferUtils.createByteBuffer(12);
+            region.read(VertexRegion.vertexFirst(slot), readVerts);
+            region.readIndices(VertexRegion.indexFirst(slot), readIdx);
+            assertEquals(23f, readVerts.getFloat(0));
+            for (int i = 0; i < 6; i++) {
+                assertEquals(updated.getShort(i * 2), readIdx.getShort(i * 2));
+            }
+            assertTrue(region.release(VertexRegion.vertexFirst(slot), 4, VertexRegion.indexFirst(slot), 3));
         }
     }
 }

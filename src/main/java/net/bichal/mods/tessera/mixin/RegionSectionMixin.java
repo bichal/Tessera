@@ -76,6 +76,16 @@ public abstract class RegionSectionMixin /*? if <1.21.10 {*/ implements RegionSe
         RegionUpload.created(this, cir.getReturnValue());
     }
 
+    @Inject(method = "resortTransparency", at = @At("HEAD"), require = 0)
+    private void tessera$resortBegin(CallbackInfoReturnable<Boolean> cir) {
+        RegionUpload.beginResort(this);
+    }
+
+    @Inject(method = "resortTransparency", at = @At("RETURN"), require = 0)
+    private void tessera$resortEnd(CallbackInfoReturnable<Boolean> cir) {
+        RegionUpload.endResort();
+    }
+
     @Inject(method = "reset", at = @At("HEAD"), require = 0)
     private void tessera$move(CallbackInfo ci) {
         TerrainRegions.reset(this);

@@ -39,4 +39,34 @@ class RegionCommandsTest {
         assertEquals(1, reused.remaining());
         assertEquals(80, reused.get(0));
     }
+
+    @Test
+    void slottedRegionsGrowAndReuseAcrossClears() {
+        Object a = new Object(), b = new Object();
+        RegionCommands<Object> commands = new RegionCommands<>();
+        for (int i = 0; i < 64; i++) {
+            commands.add(a, 40, i * 4, i * 6 + 6);
+            commands.add(b, 2, i * 8, 12);
+        }
+        assertEquals(2, commands.size());
+        assertSame(a, commands.get(0).region);
+        assertSame(b, commands.get(1).region);
+        assertEquals(64, commands.get(0).counts.remaining());
+        assertEquals(64, commands.get(1).bases.remaining());
+        for (int i = 0; i < 64; i++) {
+            assertEquals(i * 4, commands.get(0).bases.get(i));
+            assertEquals(i * 6 + 6, commands.get(0).counts.get(i));
+            assertEquals(i * 8, commands.get(1).bases.get(i));
+            assertEquals(12, commands.get(1).counts.get(i));
+        }
+        commands.clear();
+        assertEquals(0, commands.size());
+        // Reuse slot 40 for a different region after clear.
+        commands.add(b, 40, 100, 18);
+        assertEquals(1, commands.size());
+        assertSame(b, commands.get(0).region);
+        assertEquals(1, commands.get(0).counts.remaining());
+        assertEquals(18, commands.get(0).counts.get(0));
+        assertEquals(100, commands.get(0).bases.get(0));
+    }
 }

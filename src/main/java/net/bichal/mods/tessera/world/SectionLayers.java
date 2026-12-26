@@ -37,9 +37,19 @@ public final class SectionLayers {
 
     //? <1.21.10 {
     private static final List<RenderType> LAYERS = RenderType.chunkBufferLayers();
+    private static final RenderType[] LAYER_TYPES = LAYERS.toArray(RenderType[]::new);
+    private static final int[] LAYER_SLOTS = new int[LAYER_TYPES.length];
+    private static final int TRANSLUCENT_INDEX = LAYERS.indexOf(RenderType.translucent());
+
+    static {
+        for (int i = 0; i < LAYER_TYPES.length; i++) {
+            LAYER_SLOTS[i] = TerrainRegions.layerIndex(LAYER_TYPES[i]);
+        }
+    }
     /** Of the game's sections, whichever class it has them in. */
     @SuppressWarnings("unchecked")
-    private static final ObjectArrayList<Object>[] SECTIONS = new ObjectArrayList[LAYERS.size()];
+    private static final ObjectArrayList<Object>[] SECTIONS = new ObjectArrayList[LAYER_TYPES.length];
+    private static final ObjectArrayList<Object> translucentScratch = new ObjectArrayList<>();
     /** What the lists were made of: null when they have to be made again. */
     private static ObjectArrayList<?> source;
     private static int sourceSize;
@@ -78,6 +88,7 @@ public final class SectionLayers {
 
     public static void clear() {
         snapshot.clear();
+        translucentScratch.clear();
         changed();
         for (ObjectArrayList<Object> list : SECTIONS) {
             if (list != null) {
@@ -128,11 +139,39 @@ public final class SectionLayers {
         }
         TerrainRegions view = TerrainRegions.current();
         if (view != null) {
-            view.clearCommands();
-            snapshot.clear();
-            snapshot.addAll(visible);
+            listRegional(visible, view);
+        } else {
+            listPlain(visible);
         }
-        for (int i = 0; i < visible.size(); i++) {
+        source = visible;
+        sourceSize = visible.size();
+    }
+
+    private static void listPlain(ObjectArrayList<?> visible) {
+        RenderType[] types = LAYER_TYPES;
+        for (int i = 0, n = visible.size(); i < n; i++) {
+            Object section = visible.get(i);
+            //? >=1.20.2 {
+            CompiledSection compiled = ((RenderSection) section).getCompiled();
+            //?} else
+            /*CompiledChunk compiled = ((SectionContent) section).tessera$compiled();*/
+            for (int at = 0; at < types.length; at++) {
+                if (!compiled.isEmpty(types[at])) {
+                    SECTIONS[at].add(section);
+                }
+            }
+        }
+    }
+
+    private static void listRegional(ObjectArrayList<?> visible, TerrainRegions view) {
+        view.clearCommands();
+        snapshot.clear();
+        snapshot.addAll(visible);
+        translucentScratch.clear();
+        RenderType[] types = LAYER_TYPES;
+        int[] slots = LAYER_SLOTS;
+        boolean skipEmpty = !LayerShader.RENAMED;
+        for (int i = 0, n = visible.size(); i < n; i++) {
             Object section = visible.get(i);
             //? >=1.20.2 {
             CompiledSection compiled = ((RenderSection) section).getCompiled();
@@ -141,23 +180,40 @@ public final class SectionLayers {
             /*CompiledChunk compiled = ((SectionContent) section).tessera$compiled();
             RegionSection place = ((SectionContent) section).tessera$section();
             *///?}
-            if (view != null) {
-                view.include(place);
-                if (!LayerShader.RENAMED && compiled.hasNoRenderableLayers()) {
-                    continue;
-                }
+            int sectionIndex = place.tessera$index();
+            view.include(sectionIndex);
+            if (skipEmpty && compiled.hasNoRenderableLayers()) {
+                continue;
             }
-            for (int at = 0; at < SECTIONS.length; at++) {
-                if (!compiled.isEmpty(LAYERS.get(at))) {
-                    if (view != null && view.add(place, LAYERS.get(at))) {
+            for (int at = 0; at < types.length; at++) {
+                if (!compiled.isEmpty(types[at])) {
+                    if (at == TRANSLUCENT_INDEX) {
+                        translucentScratch.add(section);
+                        continue;
+                    }
+                    int slot = slots[at];
+                    if (slot >= 0 && view.add(sectionIndex, slot)) {
                         continue;
                     }
                     SECTIONS[at].add(section);
                 }
             }
         }
-        source = visible;
-        sourceSize = visible.size();
+        if (!translucentScratch.isEmpty()) {
+            // Vanilla draws translucent sections from the last entry back; add in that same order inside each region.
+            for (int i = translucentScratch.size() - 1; i >= 0; i--) {
+                Object section = translucentScratch.get(i);
+                //? >=1.20.2 {
+                RegionSection place = (RegionSection) section;
+                //?} else
+                /*RegionSection place = ((SectionContent) section).tessera$section();*/
+                view.addTranslucent(place.tessera$index(), place, section);
+            }
+            if (!view.hasRegionalTranslucent() && TRANSLUCENT_INDEX >= 0) {
+                SECTIONS[TRANSLUCENT_INDEX].addAll(translucentScratch);
+            }
+            translucentScratch.clear();
+        }
     }
 
     /** Has the next draw take this buffer. False if the game has to bind it its own way. */

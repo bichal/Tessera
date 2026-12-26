@@ -11,7 +11,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 //?}
 
-/** Up to 1.21.4: the shaders the game draws the opaque layers with, solid, cutout with mipmaps and cutout. */
+/** Up to 1.21.4: the shaders the game draws the chunk layers with: solid, cutout with mipmaps, cutout, translucent and tripwire. */
 final class LayerShader {
 
     private LayerShader() {
@@ -24,13 +24,15 @@ final class LayerShader {
     /** What decides where a vertex goes. */
     static final List<String> FILES = RENAMED
             ? List.of("core/terrain.vsh", "core/rendertype_solid.json", "core/rendertype_cutout.json", "core/rendertype_cutout_mipped.json",
-                    "include/fog.glsl", "include/light.glsl")
+                    "core/rendertype_translucent.json", "core/rendertype_tripwire.json", "include/fog.glsl", "include/light.glsl")
             : List.of("core/rendertype_solid.vsh", "core/rendertype_cutout.vsh", "core/rendertype_cutout_mipped.vsh",
+                    "core/rendertype_translucent.vsh", "core/rendertype_tripwire.vsh",
                     "core/rendertype_solid.json", "core/rendertype_cutout.json", "core/rendertype_cutout_mipped.json",
+                    "core/rendertype_translucent.json", "core/rendertype_tripwire.json",
                     "include/fog.glsl", "include/light.glsl");
 
-    private static final Object[] SEEN = new Object[3];
-    private static final Uniform[] OFFSETS = new Uniform[3];
+    private static final Object[] SEEN = new Object[5];
+    private static final Uniform[] OFFSETS = new Uniform[5];
 
     /** Where the shader in use takes the place of what it draws from. Null if it is not the game's for this layer. */
     static Uniform offset(int layer) throws ReflectiveOperationException {
@@ -40,7 +42,9 @@ final class LayerShader {
         ShaderInstance expected = switch (layer) {
             case 0 -> GameRenderer.getRendertypeSolidShader();
             case 1 -> GameRenderer.getRendertypeCutoutMippedShader();
-            default -> GameRenderer.getRendertypeCutoutShader();
+            case 2 -> GameRenderer.getRendertypeCutoutShader();
+            case 3 -> GameRenderer.getRendertypeTranslucentShader();
+            default -> GameRenderer.getRendertypeTripwireShader();
         };
         return expected == null || expected != RenderSystem.getShader() ? null : expected.CHUNK_OFFSET;
     }

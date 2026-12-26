@@ -94,6 +94,35 @@ public final class RegionCheck {
                     return "the graphics driver does not draw several sections at once well";
                 }
             }
+            // Second pass: sorted indices with non-zero byte offsets, index buffer growth, and in-place resort updates.
+            long first = addSorted(region, staging, 0, 0, 1, 1, 1, false);
+            addSorted(region, staging, 0, 1, 0, 1, 750, false); // 1500 quads = 4500 index words -> forces sortedIndices growth
+            long updated = addSorted(region, staging, 0, 1, 1, 0, 1, false);
+            if (first < 0 || updated < 0) {
+                return "could not store sorted terrain test indices";
+            }
+            ByteBuffer resorted = stack.malloc(24);
+            for (int q = 0; q < 2; q++) {
+                resorted.putShort((short) 4).putShort((short) 5).putShort((short) 6)
+                        .putShort((short) 6).putShort((short) 7).putShort((short) 4);
+            }
+            region.updateIndices(staging, VertexRegion.indexFirst(updated), resorted.flip());
+            TranslucentCommands<VertexRegion, Object> sorted = new TranslucentCommands<>();
+            sorted.addRegional(0, 0, 0, region, VertexRegion.vertexFirst(first),
+                    (long) VertexRegion.indexFirst(first) * Integer.BYTES, 6, GL32C.GL_UNSIGNED_SHORT);
+            sorted.addRegional(0, 0, 0, region, VertexRegion.vertexFirst(updated),
+                    (long) VertexRegion.indexFirst(updated) * Integer.BYTES, 6, GL32C.GL_UNSIGNED_SHORT);
+            GL32C.glClearBufferfv(GL32C.GL_COLOR, 0, stack.floats(0, 0, 0, 0));
+            TranslucentCommands.Step<Object> step = sorted.bucket(0).step(0);
+            region.drawSorted(step.counts, step.offsets, step.bases, step.indexType);
+            GL32C.glReadPixels(0, 0, SIZE, SIZE, GL32C.GL_RGBA, GL32C.GL_UNSIGNED_BYTE, pixels.clear());
+            VertexRegion.check();
+            for (int i = 0; i < SIZE * SIZE; i++) {
+                boolean drawn = pixels.get(i * 4) != 0, expected = i / SIZE < SIZE / 2;
+                if (drawn != expected) {
+                    return "the graphics driver does not draw sorted translucent sections well";
+                }
+            }
             return null;
         } finally {
             GL32C.glBindBuffer(GL32C.GL_ARRAY_BUFFER, array);
@@ -140,6 +169,30 @@ public final class RegionCheck {
             return region.upload(staging, data.flip());
         } finally {
             MemoryUtil.memFree(data);
+        }
+    }
+
+    private static long addSorted(VertexRegion region, int staging, int x0, int y0, int x1, int y1, int pairs, boolean secondQuadFirst) {
+        int quads = pairs * 2;
+        ByteBuffer vertices = MemoryUtil.memAlloc(quads * 4 * 12);
+        ByteBuffer indices = MemoryUtil.memAlloc(quads * 6 * Short.BYTES);
+        try {
+            for (int i = 0; i < pairs; i++) {
+                vertices.putFloat(x0).putFloat(y0).putFloat(0).putFloat(x0 + 1).putFloat(y0).putFloat(0)
+                        .putFloat(x0 + 1).putFloat(y0 + 1).putFloat(0).putFloat(x0).putFloat(y0 + 1).putFloat(0);
+                vertices.putFloat(x1).putFloat(y1).putFloat(0).putFloat(x1 + 1).putFloat(y1).putFloat(0)
+                        .putFloat(x1 + 1).putFloat(y1 + 1).putFloat(0).putFloat(x1).putFloat(y1 + 1).putFloat(0);
+                int a = (i * 2 + (secondQuadFirst ? 1 : 0)) * 4;
+                int b = (i * 2 + (secondQuadFirst ? 0 : 1)) * 4;
+                indices.putShort((short) a).putShort((short) (a + 1)).putShort((short) (a + 2))
+                        .putShort((short) (a + 2)).putShort((short) (a + 3)).putShort((short) a);
+                indices.putShort((short) b).putShort((short) (b + 1)).putShort((short) (b + 2))
+                        .putShort((short) (b + 2)).putShort((short) (b + 3)).putShort((short) b);
+            }
+            return region.uploadSorted(staging, vertices.flip(), indices.flip());
+        } finally {
+            MemoryUtil.memFree(indices);
+            MemoryUtil.memFree(vertices);
         }
     }
 }

@@ -16,8 +16,10 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 //?}
 //? <1.20.2
 /*import org.spongepowered.asm.mixin.injection.Redirect;*/
-//? >=1.21 && <1.21.10
+//? >=1.21 && <1.21.10 {
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
+//?}
 //? <1.21
 /*import com.mojang.blaze3d.vertex.BufferBuilder.RenderedBuffer;*/
 
@@ -36,6 +38,14 @@ public abstract class SectionUploadMixin {
     private CompletableFuture<Void> tessera$upload(Runnable upload, Executor queue, Operation<CompletableFuture<Void>> original,
                                                    /*? if >=1.21 {*/ MeshData /*?} else {*/ /*RenderedBuffer *//*?}*/ mesh, VertexBuffer buffer) {
         return original.call(RegionUpload.prepare(upload, new LayerMesh(mesh), buffer), queue);
+    }
+    //?}
+    //? >=1.21 && <1.21.10 {
+    @WrapOperation(method = "uploadSectionIndexBuffer", require = 0, at = @At(value = "INVOKE",
+            target = "Ljava/util/concurrent/CompletableFuture;runAsync(Ljava/lang/Runnable;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;"))
+    private CompletableFuture<Void> tessera$uploadIndices(Runnable upload, Executor queue, Operation<CompletableFuture<Void>> original,
+                                                          ByteBufferBuilder.Result indices, VertexBuffer buffer) {
+        return original.call(RegionUpload.prepareIndices(upload, indices, buffer), queue);
     }
     //?}
     //? <1.20.2 {
