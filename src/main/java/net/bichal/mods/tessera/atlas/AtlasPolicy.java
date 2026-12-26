@@ -75,10 +75,8 @@ public final class AtlasPolicy {
      * @param onGpu whether the GPU encodes the atlas, which it can do with frames in any format
      */
     public static boolean mayCompressAnimated(CompressionPipeline.Target target, boolean onGpu) {
-        boolean forced = Boolean.getBoolean("tessera.compressAnimated");
-        boolean wanted = forced
-                || (Config.get(Config.COMPRESS_ANIMATED_ATLASES)
-                && (!integratedIntel() || CompressedAnimationUploader.keepsFramesInVram(target)));
+        boolean wanted = Config.get(Config.COMPRESS_ANIMATED_ATLASES)
+                && (!integratedIntel() || CompressedAnimationUploader.keepsFramesInVram(target));
         return wanted && !ModCompat.isKerriaLoaded() && (onGpu || target.takesFrames());
     }
 
@@ -88,11 +86,12 @@ public final class AtlasPolicy {
      * Whether the GPU is an Intel one. Their drivers are slow at the small compressed sub-image uploads
      * animated atlases need every frame change (the render thread stalls in the driver while the GPU sits
      * idle: 12 frames per second on an Iris Xe, where copies from a texture run at the 1100 of the game alone),
-     * so animated atlases stay RGBA8888 there unless their frames are in VRAM already ({@code animationFramesInVram})
-     * or with {@code -Dtessera.compressAnimated=true}.
+     * so animated atlases stay RGBA8888 there unless their frames are in VRAM already ({@code animationFramesInVram}).
+     * Nothing overrides it: after such an upload the driver converts the whole texture on the CPU before it draws, and
+     * that has crashed.
      * Not cached until a GL context answers.
      */
-    private static boolean integratedIntel() {
+    public static boolean integratedIntel() {
         if (Vulkan.active()) {
             return false; // it was OpenGL that waited for each upload
         }
@@ -111,8 +110,7 @@ public final class AtlasPolicy {
             if (result) {
                 LoggerFactory.getLogger("Tessera").info(
                         "Intel integrated GPU ({}): animated atlases are compressed only with animationFramesInVram, "
-                                + "animationsInShader or everythingOnGpu, as its driver stalls at each upload of a frame; "
-                                + "-Dtessera.compressAnimated=true overrides", renderer);
+                                + "animationsInShader or everythingOnGpu, as its driver stalls at each upload of a frame", renderer);
             }
             return result;
         } catch (Throwable noContext) {

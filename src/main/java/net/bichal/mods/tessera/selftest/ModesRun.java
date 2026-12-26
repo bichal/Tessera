@@ -35,19 +35,17 @@ public final class ModesRun implements TesseraSelfTest.Run {
 
     static final boolean WANTED = Boolean.getBoolean("tessera.selftest.modes");
 
-    /** @param forced compress animated atlases even where Tessera does not by itself ({@code tessera.compressAnimated}) */
-    private record Mode(String name, boolean forced, List<Setting<Boolean>> on) {
+    private record Mode(String name, List<Setting<Boolean>> on) {
     }
 
     private static final List<Mode> MODES = List.of(
-            new Mode("no compression", false, List.of(Config.DISABLE_NATIVE_COMPRESSION)),
-            new Mode("default", false, List.of()),
-            new Mode("blocks compressed", true, List.of()),
-            new Mode("+ frames in VRAM", true, List.of(Config.ANIMATION_FRAMES_IN_VRAM)),
-            new Mode("animations in shaders", false, List.of(Config.ANIMATIONS_IN_SHADER)),
-            new Mode("everything on GPU", true, List.of(Config.EVERYTHING_ON_GPU)),
-            new Mode("preset All GPU", false, List.of(Config.EVERYTHING_ON_GPU, Config.ANIMATIONS_IN_SHADER, Config.COMPRESS_LOOSE_TEXTURES)),
-            new Mode("no compression again", false, List.of(Config.DISABLE_NATIVE_COMPRESSION))); // is the computer as fast as it was?
+            new Mode("no compression", List.of(Config.DISABLE_NATIVE_COMPRESSION)),
+            new Mode("default", List.of()),
+            new Mode("frames in VRAM", List.of(Config.ANIMATION_FRAMES_IN_VRAM)),
+            new Mode("animations in shaders", List.of(Config.ANIMATIONS_IN_SHADER)),
+            new Mode("everything on GPU", List.of(Config.EVERYTHING_ON_GPU)),
+            new Mode("preset All GPU", List.of(Config.EVERYTHING_ON_GPU, Config.ANIMATIONS_IN_SHADER, Config.COMPRESS_LOOSE_TEXTURES)),
+            new Mode("no compression again", List.of(Config.DISABLE_NATIVE_COMPRESSION))); // is the computer as fast as it was?
 
     /** Water, lava, fire and other animated blocks before the player, and ordinary ones around them. */
     private static final List<String> SCENE = List.of("gamerule doDaylightCycle false", "gamerule advance_time false", "time set 6000",
@@ -152,7 +150,6 @@ public final class ModesRun implements TesseraSelfTest.Run {
         for (Mode one : MODES) {
             one.on().forEach(setting -> setting.set(wanted.on().contains(setting)));
         }
-        System.setProperty("tessera.compressAnimated", Boolean.toString(wanted.forced()));
         ShaderAnimations.settingChanged();
         load(mc);
         if (wanted.on().contains(Config.ANIMATIONS_IN_SHADER)) {

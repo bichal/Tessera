@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.bichal.mods.tessera.atlas.AtlasPolicy;
 import net.bichal.mods.tessera.atlas.MipChainBuilder;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.GlTextures;
@@ -156,6 +157,7 @@ public final class CompressedAnimationUploader {
             prepared = null;
             if (COMPRESSED_ATLASES.isEmpty()) {
                 FrameEncoder.forget();
+                UploadRelay.release();
             }
         }
     }
@@ -313,6 +315,10 @@ public final class CompressedAnimationUploader {
             return;
         }
         resetUnpackOnce();
+        if (((x | y | w | h) & 3) == 0 && AtlasPolicy.integratedIntel() && GpuFrameBank.possible(state.target())) {
+            UploadRelay.send(state.glId(), state.target().glFormat(), level, x, y, w, h, blocks.duplicate());
+            return;
+        }
         GL13.glCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, state.target().glFormat(), blocks.duplicate());
     }
 
