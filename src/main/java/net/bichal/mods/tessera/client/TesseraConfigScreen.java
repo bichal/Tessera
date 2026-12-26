@@ -118,6 +118,7 @@ public final class TesseraConfigScreen extends Screen {
             Lock.first(surfaceRelief::locked, () -> surfaceRelief.value == 0 ? Lock.off(note("needsRelief")) : null));
     private final Option.Bool variedTextures = new Option.Bool(Config.VARIED_TEXTURES, withOwnShaders);
     private final Option.Bool groundTransitions = new Option.Bool(Config.GROUND_TRANSITIONS, withOwnShaders);
+    private final Option.Bool fasterFrames = new Option.Bool(Config.FASTER_FRAMES, null);
     private final Option.Bool fasterWorld = new Option.Bool(Config.FASTER_WORLD, () -> ModCompat.worldMod() == null ? null
             : Lock.otherMod("locked.worldMod", ModCompat.worldMod()));
 
@@ -145,7 +146,7 @@ public final class TesseraConfigScreen extends Screen {
             new Section("filtering", List.of(textureFiltering, anisotropy, mipmapBias, textureView)),
             new Section("surfaces", List.of(surfaceRelief, reliefOutlines, variedTextures, groundTransitions)),
             new Section("memory", List.of(maxResolution, mipStreaming, streamingPool, releaseMipmaps, releaseImages, trimAtlases)),
-            new Section("gpu", List.of(fasterWorld,
+            new Section("gpu", List.of(fasterFrames, fasterWorld,
                     //? <1.21.10
                     new Option.Bool(Config.FASTER_ENTITIES, null),
                     everythingOnGpu, gpuCompression, asyncUpload, vramBudgetAuto, vramBudget, fitToBudget)),

@@ -9,6 +9,7 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.util.Random;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -52,16 +53,19 @@ class QuadIndicesTest {
                     try {
                         for (int i = 0; i + 4 <= vertices.capacity(); i += 4) {
                             // Many at the same distance: they have to stay in the order they came in.
-                            vertices.putFloat(i, quads % 2 == 0 ? random.nextInt(4) - 2 : random.nextFloat() * 90 - 45);
+                            vertices.putFloat(i, quads == 500 ? 1 : quads % 2 == 0 ? random.nextInt(4) - 2 : random.nextFloat() * 90 - 45);
                         }
                         indices.put(bytes, (byte) 99);
-                        QuadIndices.write(MemoryUtil.memAddress(vertices) + position, stride, quads,
-                                depth ? VertexSorting.ORTHOGRAPHIC_Z : VertexSorting.DISTANCE_TO_ORIGIN, MemoryUtil.memAddress(indices), ints);
+                        boolean inOrder = QuadIndices.inOrder(MemoryUtil.memAddress(vertices) + position, stride, quads,
+                                depth ? VertexSorting.ORTHOGRAPHIC_Z : VertexSorting.DISTANCE_TO_ORIGIN);
+                        QuadIndices.write(quads, MemoryUtil.memAddress(indices), ints);
                         int[] written = new int[quads * 6];
                         for (int i = 0; i < written.length; i++) {
                             written[i] = ints ? indices.getInt(i * 4) : indices.getShort(i * 2) & 0xFFFF;
                         }
-                        assertArrayEquals(game(vertices, position, stride, quads, depth), written, quads + " of " + stride + " bytes");
+                        int[] game = game(vertices, position, stride, quads, depth);
+                        assertArrayEquals(game, written, quads + " of " + stride + " bytes");
+                        assertEquals(IntStream.range(0, quads * 6).allMatch(i -> game[i] == i / 6 * 4 + CORNERS[i % 6]), inOrder);
                         assertEquals(99, indices.get(bytes));
                     } finally {
                         MemoryUtil.memFree(vertices);

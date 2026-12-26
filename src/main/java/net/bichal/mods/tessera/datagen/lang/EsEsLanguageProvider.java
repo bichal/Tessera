@@ -132,6 +132,8 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "EXPERIMENTAL: hace que la grava, la roca, la piedra, la tierra, la arena y otras que se repiten sean algo distintas en cada bloque. No gira nada: hay parches que enseñan la textura desplazada, recortados por donde menos se nota la unión, y las que el propio juego gira, con un corte en cada borde, también encajan. SI CON UN PAQUETE DE RECURSOS SE VEN CORTES O UNIONES RARAS, DESACTÍVALO.");
         addConfigOption("groundTransitions", "Transiciones del Suelo (Experimental)",
                 "EXPERIMENTAL: la hierba, la tierra, la arena, la piedra y otros suelos se meten unos en otros por el borde del bloque, en vez de cortarse en línea recta. Hasta 54 bloques de distancia.");
+        addConfigOption("fasterFrames", "Fotogramas Más Rápidos",
+                "Reduce el trabajo en cada fotograma al preparar las texturas de los shaders y dibujar el texto y la pantalla de depuración. Todo se ve igual.");
         addConfigOption("fasterWorld", "Dibujar el Mundo Más Rápido",
                 "Dibuja el mundo con menos trabajo para el procesador, que es lo que limita los FPS cuando no lo hace la tarjeta gráfica: sus secciones comparten lo que el juego prepara otra vez para cada una, y las que no tienen nada se saltan. El mundo se ve igual. Con un mod que dibuja el mundo por su cuenta, como Sodium, no tiene nada que hacer.");
         addConfigOption("fasterEntities", "Dibujar las Entidades Más Rápido",
@@ -246,6 +248,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.module.memory", "Liberar memoria");
         add("tessera.configuration.module.cache", "Caché en disco");
         add("tessera.configuration.module.vram", "Presupuesto de VRAM");
+        add("tessera.configuration.module.frames", "Dibujo de cada fotograma");
         add("tessera.configuration.module.world", "Dibujo del mundo");
         add("tessera.configuration.module.faster_entities", "Dibujo de las entidades");
         add("tessera.configuration.module.debug", "Información de depuración");

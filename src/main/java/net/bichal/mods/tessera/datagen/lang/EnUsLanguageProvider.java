@@ -132,6 +132,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "EXPERIMENTAL: Makes gravel, cobblestone, stone, dirt, sand and others that repeat look a little different on every block, as game engines break up the pattern. Nothing is turned: patches of the texture show it shifted, cut out where the joint is seen the least, and those the game itself turns, with a cut at every edge, fit together too. IF A RESOURCE PACK SHOWS CUTS OR ODD JOINTS WITH IT, TURN IT OFF.");
         addConfigOption("groundTransitions", "Ground Transitions (Experimental)",
                 "EXPERIMENTAL: Grass, dirt, sand, stone and other ground run into each other over the edge of the block, the higher texels first, as the layers of an engine's terrain, instead of stopping at a straight line. Within 54 blocks.");
+        addConfigOption("fasterFrames", "Faster Frames",
+                "Reduces the per-frame work of binding shader textures and drawing text and the debug screen. Everything looks the same.");
         addConfigOption("fasterWorld", "Faster World Drawing",
                 "Draws the world with less work for the processor, which is what limits the frame rate wherever the graphics card is not: its sections share what the game sets up again for each one, and those with nothing in them are skipped. The world looks the same. A mod that draws the world itself, such as Sodium, leaves it nothing to do.");
         addConfigOption("fasterEntities", "Faster Entities",
@@ -245,6 +247,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.module.memory", "Freeing memory");
         add("tessera.configuration.module.cache", "Disk cache");
         add("tessera.configuration.module.vram", "Video memory budget");
+        add("tessera.configuration.module.frames", "Frame rendering");
         add("tessera.configuration.module.world", "World drawing");
         add("tessera.configuration.module.faster_entities", "Drawing of entities");
         add("tessera.configuration.module.debug", "Debug information");

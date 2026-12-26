@@ -225,6 +225,9 @@ public final class Config {
             They look the same. Up to Minecraft 1.21.4: later versions of the game already do it.
             """).withoutReload();
 
+    public static final Setting<Boolean> FASTER_FRAMES = FILE.bool("world.fasterFrames", true,
+            "Reduces the per-frame work of binding shader textures and drawing text and the debug screen. Everything looks the same.").withoutReload();
+
     // ---- vramBudget ----
     public static final Setting<Integer> VRAM_BUDGET_TARGET_MB = FILE.integer("vramBudget.vramBudgetTargetMb", 2048, 64, 16384, """
             VRAM in megabytes Tessera may use for compressed atlases and the animation frame bank.

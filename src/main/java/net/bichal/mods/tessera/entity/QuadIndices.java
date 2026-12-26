@@ -36,10 +36,16 @@ public final class QuadIndices {
         return LITTLE_ENDIAN && (sorting == VertexSorting.DISTANCE_TO_ORIGIN || sorting == VertexSorting.ORTHOGRAPHIC_Z);
     }
 
-    /** {@code vertices}: where the position of the first vertex is, {@code stride}: bytes from one vertex to the next. */
-    public static void write(long vertices, int stride, int quads, VertexSorting sorting, long to, boolean ints) {
+    /**
+     * Measures them for {@link #write}. {@code vertices}: where the position of the first vertex is, {@code stride}: bytes from one
+     * vertex to the next.
+     *
+     * @return whether they are in order already, as most of the interface is: then the indices all batches share will do
+     */
+    public static boolean inOrder(long vertices, int stride, int quads, VertexSorting sorting) {
         float[] distances = QuadOrder.room(quads);
         boolean depth = sorting == VertexSorting.ORTHOGRAPHIC_Z;
+        boolean inOrder = true;
         long third = 2L * stride;
         for (int i = 0; i < quads; i++) {
             long first = vertices + 4L * stride * i;
@@ -47,8 +53,14 @@ public final class QuadIndices {
             distances[i] = depth ? -z : ORIGIN.distanceSquared(
                     (MemoryUtil.memGetFloat(first) + MemoryUtil.memGetFloat(first + third)) / 2.0F,
                     (MemoryUtil.memGetFloat(first + 4) + MemoryUtil.memGetFloat(first + third + 4)) / 2.0F, z);
+            inOrder &= i == 0 || Float.compare(distances[i - 1], distances[i]) >= 0;
         }
-        int[] order = QuadOrder.farthestFirst(distances, quads);
+        return inOrder;
+    }
+
+    /** The indices of the quads that were measured last in this thread. */
+    public static void write(int quads, long to, boolean ints) {
+        int[] order = QuadOrder.farthestFirst(QuadOrder.room(quads), quads);
         // 0, 1, 2 and 2, 3, 0 of each.
         if (ints) {
             for (int quad : order) {

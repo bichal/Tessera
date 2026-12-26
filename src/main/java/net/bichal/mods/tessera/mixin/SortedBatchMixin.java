@@ -52,14 +52,20 @@ public abstract class SortedBatchMixin {
     private void tessera$sortAtOnce(VertexSorting sorting, CallbackInfo ci) {
         if (EntityDrawing.fast && mode == VertexFormat.Mode.QUADS && sortingPoints == null && QuadIndices.knows(sorting)) {
             this.sorting = sorting;
-            sortingPoints = TESSERA$AT_ONCE;
+            sortingPoints = tessera$inOrder() ? null : TESSERA$AT_ONCE;
             ci.cancel();
         }
     }
 
+    @Unique
+    private boolean tessera$inOrder() {
+        return QuadIndices.inOrder(MemoryUtil.memAddress(buffer) + renderedBufferPointer, format.getVertexSize(), vertices / 4, sorting);
+    }
+
+    /^* The game sets both or none. ^/
     @Inject(method = "getSortState", at = @At("HEAD"))
     private void tessera$points(CallbackInfoReturnable<BufferBuilder.SortState> cir) {
-        if (sortingPoints == TESSERA$AT_ONCE) {
+        if (sorting != null && (sortingPoints == null || sortingPoints == TESSERA$AT_ONCE)) {
             sortingPoints = makeQuadSortingPoints();
         }
     }
@@ -67,8 +73,8 @@ public abstract class SortedBatchMixin {
     @Inject(method = "putSortedQuadIndices", at = @At("HEAD"), cancellable = true)
     private void tessera$writeAtOnce(VertexFormat.IndexType type, CallbackInfo ci) {
         if (sortingPoints == TESSERA$AT_ONCE) {
-            QuadIndices.write(MemoryUtil.memAddress(buffer) + renderedBufferPointer, format.getVertexSize(), vertices / 4, sorting,
-                    MemoryUtil.memAddress(buffer, 0) + nextElementByte, type == VertexFormat.IndexType.INT);
+            tessera$inOrder(); // measures them
+            QuadIndices.write(vertices / 4, MemoryUtil.memAddress(buffer, 0) + nextElementByte, type == VertexFormat.IndexType.INT);
             ci.cancel();
         }
     }
@@ -88,10 +94,10 @@ public abstract class SortedBatchMixin implements QuadIndices.Batch {
             return false;
         }
         int quads = drawState.vertexCount() / 4;
-        long to = target.reserve(quads * 6 * drawState.indexType().bytes);
-        QuadIndices.write(MemoryUtil.memAddress(vertexBuffer.byteBuffer()) + position, drawState.format().getVertexSize(), quads, sorting, to,
-                drawState.indexType() == VertexFormat.IndexType.INT);
-        indexBuffer = target.build();
+        if (!QuadIndices.inOrder(MemoryUtil.memAddress(vertexBuffer.byteBuffer()) + position, drawState.format().getVertexSize(), quads, sorting)) {
+            QuadIndices.write(quads, target.reserve(quads * 6 * drawState.indexType().bytes), drawState.indexType() == VertexFormat.IndexType.INT);
+            indexBuffer = target.build();
+        }
         return true;
     }
 }
