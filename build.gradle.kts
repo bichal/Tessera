@@ -53,6 +53,27 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
+// Tessera's pages in Sodium's video settings (SodiumPages), where there is a Sodium with an API for them: 0.8 and later.
+// Neither bundled nor required.
+val sodiumApi = mapOf("1.21.1" to "0.8.15+mc1.21.1", "1.21.11" to "0.8.15+mc1.21.11", "26.1" to "0.8.9+mc26.1.1", "26.4" to "0.9.4+mc26.4")[modProps.mcVersion]
+if (sodiumApi != null) {
+    repositories.maven("https://maven.caffeinemc.net/releases") {
+        name = "CaffeineMC"
+        content { includeGroup("net.caffeinemc") }
+    }
+    val loader = if (modProps.isFabric) "fabric" else "neoforge"
+    dependencies.add(if (modProps.isFabric && modProps.obfuscated) "modCompileOnly" else "compileOnly", "net.caffeinemc:sodium-$loader-api:$sodiumApi") {
+        isTransitive = false
+    }
+    tasks.named<ProcessResources>("processResources") {
+        from(rootProject.file("docs/media/icon.png")) { into("assets/tessera/textures/gui") }
+    }
+} else {
+    tasks.named<ProcessResources>("processResources") {
+        filesMatching("fabric.mod.json") { filter { line -> if ("sodium:config_api_user" in line) null else line } }
+    }
+}
+
 // What writes the language files (the `data` run) has no use in the game, which reads the files.
 tasks.named<Jar>("jar") { exclude("net/bichal/mods/tessera/datagen/lang/**") }
 

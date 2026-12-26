@@ -14,6 +14,7 @@
   "environment": "client",
   "entrypoints": {
     "client": ["net.bichal.mods.tessera.TesseraFabric"],
+    "sodium:config_api_user": ["net.bichal.mods.tessera.client.SodiumPages"],
     "modmenu": ["net.bichal.mods.tessera.client.TesseraModMenu"]
   },
   "accessWidener": "tessera.accesswidener",

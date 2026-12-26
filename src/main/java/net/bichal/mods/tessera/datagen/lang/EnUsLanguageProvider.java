@@ -38,6 +38,27 @@ public class EnUsLanguageProvider extends LanguageProvider {
         addCategory("cache", "Cache", "Configure disk cache location for compiled BC7 texture blocks.", "Cache Settings");
         addCategory("debug", "Debug", "Configure debug overlay display and extended information on the F3 screen.", "Debug Settings");
 
+        // Groups of options in Sodium's video settings
+        add("tessera.configuration.ownScreen", "Presets and More");
+        add("tessera.configuration.group.general", "General");
+        add("tessera.configuration.group.atlases", "Atlases");
+        add("tessera.configuration.group.otherTextures", "Entities and Other Textures");
+        add("tessera.configuration.group.playback", "How They Are Played");
+        add("tessera.configuration.group.frames", "Frames");
+        add("tessera.configuration.group.mipmapFilter", "Making the Mipmaps");
+        add("tessera.configuration.group.mipmappedTextures", "Textures That Have Them");
+        add("tessera.configuration.group.sampling", "Sampling");
+        add("tessera.configuration.group.inspection", "Inspection");
+        add("tessera.configuration.group.relief", "Relief");
+        add("tessera.configuration.group.ground", "Variety and Borders");
+        add("tessera.configuration.group.videoMemory", "Video Memory");
+        add("tessera.configuration.group.systemMemory", "System Memory");
+        add("tessera.configuration.group.frameRate", "Frame Rate");
+        add("tessera.configuration.group.gpuWork", "Work Done by the GPU");
+        add("tessera.configuration.group.budget", "VRAM Budget");
+        add("tessera.configuration.group.diskCache", "Disk Cache");
+        add("tessera.configuration.group.debugScreen", "F3 Screen");
+
         // Compression Options
         addConfigOption("compressionQuality", "Compression Quality Preset",
                 "BC7 quality preset (0: Fastest to 8: Highest Fidelity). Higher presets only slow down the first launch: the result is kept in the disk cache. 8 takes several times as long as the default for a small gain.");

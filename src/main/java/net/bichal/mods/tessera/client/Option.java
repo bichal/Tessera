@@ -11,6 +11,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +24,10 @@ import static net.bichal.mods.tessera.client.TesseraConfigScreen.text;
 /** The edited value of a setting: what is shown, what it was when the screen opened, and why it is locked, if it is. */
 abstract class Option<T> {
 
+    private static int created;
+
+    /** Its place among all, as they are declared. */
+    final int order = created++;
     final String key;
     final Setting<T> setting;
     final T original;
@@ -98,8 +103,12 @@ abstract class Option<T> {
         return changed();
     }
 
+    MutableComponent name() {
+        return text(key);
+    }
+
     Component label() {
-        return changed() && !broken() ? text(key).withStyle(ChatFormatting.YELLOW) : text(key);
+        return changed() && !broken() ? name().withStyle(ChatFormatting.YELLOW) : name();
     }
 
     Component tooltip() {
@@ -109,7 +118,7 @@ abstract class Option<T> {
     static final class Bool extends Option<Boolean> {
 
         /** The setting says what is off; the screen, what is on. */
-        private final boolean inverted;
+        final boolean inverted;
 
         Bool(Setting<Boolean> setting, Supplier<Lock> lock) {
             this(setting.name(), setting, false, lock);
@@ -135,8 +144,13 @@ abstract class Option<T> {
         }
 
         @Override
+        MutableComponent name() {
+            return inverted ? text(key + ".on") : super.name();
+        }
+
+        @Override
         Component label() {
-            return inverted ? text(key + ".on").withStyle(changed() ? ChatFormatting.YELLOW : ChatFormatting.WHITE) : super.label();
+            return inverted ? name().withStyle(changed() ? ChatFormatting.YELLOW : ChatFormatting.WHITE) : super.label();
         }
 
         @Override
@@ -161,19 +175,27 @@ abstract class Option<T> {
             super(setting.name(), setting, lock);
         }
 
-        private static String name(Enum<?> constant) {
-            return constant.name().toLowerCase(Locale.ROOT);
+        private String keyOf(E constant) {
+            return key + "." + constant.name().toLowerCase(Locale.ROOT);
+        }
+
+        Component nameOf(E constant) {
+            return text(keyOf(constant));
         }
 
         @Override
         Component tooltip() {
-            return text(key + "." + name(value) + ".tooltip").append("\n\n").append(super.tooltip());
+            return tooltip(value);
+        }
+
+        Component tooltip(E chosen) {
+            return text(keyOf(chosen) + ".tooltip").append("\n\n").append(super.tooltip());
         }
 
         @Override
         AbstractWidget control(Font font, int x, int y, int width, Runnable rebuild, Runnable refresh) {
             E shown = locked() == null ? value : setting.getDefault();
-            return Button.builder(Component.translatable("options.generic_value", label(), text(key + "." + name(shown))), button -> {
+            return Button.builder(Component.translatable("options.generic_value", label(), nameOf(shown)), button -> {
                         E[] all = value.getDeclaringClass().getEnumConstants();
                         value = all[(value.ordinal() + 1) % all.length];
                         rebuild.run();
@@ -186,7 +208,7 @@ abstract class Option<T> {
     /** A slider over a list of values, labelled "name: value", with a word after the value where it helps. */
     static final class Number extends Option<Integer> {
 
-        private final List<Integer> values;
+        final List<Integer> values;
         private final Function<Integer, Component> after;
 
         Number(Setting<Integer> setting, int min, int max, int step, Supplier<Lock> lock, Function<Integer, Component> after) {
@@ -201,7 +223,7 @@ abstract class Option<T> {
         }
 
         /** Where on the slider the value is; one between two of them, which only the file can set, at the lower one. */
-        private int index() {
+        int index(int value) {
             int index = 0;
             while (index + 1 < values.size() && values.get(index + 1) <= value) {
                 index++;
@@ -209,19 +231,22 @@ abstract class Option<T> {
             return index;
         }
 
+        /** The number, and the word after it. */
+        Component shown(int value) {
+            Component word = after.apply(value), number = Component.literal(Integer.toString(value));
+            return word == null ? number : Component.empty().append(number).append(" ").append(word);
+        }
+
         @Override
         AbstractWidget control(Font font, int x, int y, int width, Runnable rebuild, Runnable refresh) {
-            return new AbstractSliderButton(x, y, width, 20, Component.empty(), (double) index() / (values.size() - 1)) {
+            return new AbstractSliderButton(x, y, width, 20, Component.empty(), (double) index(value) / (values.size() - 1)) {
                 {
                     updateMessage();
                 }
 
                 @Override
                 protected void updateMessage() {
-                    Component word = after.apply(Number.this.value);
-                    Component shown = Component.literal(Integer.toString(Number.this.value));
-                    setMessage(Component.translatable("options.generic_value", label(),
-                            word == null ? shown : Component.empty().append(shown).append(" ").append(word)));
+                    setMessage(Component.translatable("options.generic_value", label(), shown(Number.this.value)));
                 }
 
                 @Override

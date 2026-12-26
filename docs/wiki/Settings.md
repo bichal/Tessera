@@ -1,6 +1,8 @@
 # Settings
 
-In the game: Mods, then Tessera, then Config (on Fabric with [Mod Menu](https://modrinth.com/mod/modmenu)). The screen has
+In the game: Mods, then Tessera, then Config (on Fabric with [Mod Menu](https://modrinth.com/mod/modmenu)). With Sodium 0.8 or later, which
+there is for Minecraft 1.21.1, 1.21.11 and 26.1 on, also in its video settings: a page for each section, its options in groups,
+and "Presets and More" for what follows. Tessera's own screen has
 presets, shows what the textures take now, and locks what does nothing as things are, saying why. What this version of
 Minecraft or Vulkan cannot have is red, and says where it works. So is what has failed: see [When something fails](#when-something-fails). Or in the file,
 `config/tessera-client.toml` on NeoForge and `config/tessera.properties` on Fabric (written on first start; restart
@@ -10,7 +12,7 @@ after editing it). A value that cannot be counts as the default, and the log say
 |---|---|---|
 | `compressionQuality` | `4` | BC7 quality preset, `0` (fastest) to `8` (best). `0`-`1`: bc7f alone; `2`-`7`: bc7f and an increasingly thorough bc7enc, best per block, and blocks with visibly wrong colours searched again; `8`: every partition too, and each block refined bit by bit. For ASTC it is how thoroughly astc-encoder searches, from its "fastest" (`0`) over "fast" (`4`) and "medium" (`6`) to "exhaustive" (`8`) |
 | `disableNativeCompression` | `false` | Turns compression off; atlases stay vanilla |
-| `compressAnimatedAtlases` | `true` | Also compresses atlases with animated textures (the block atlas), with every frame encoded once; off keeps them RGBA8888. Ignored while Kerria is installed. On Intel's integrated GPUs with OpenGL, whose driver stalls at each upload of a frame, it does nothing unless the frames are on the GPU already: `animationFramesInVram`, `animationsInShader` or `everythingOnGpu`. `-Dtessera.compressAnimated=true` does it anyway |
+| `compressAnimatedAtlases` | `true` | Also compresses atlases with animated textures (the block atlas), with every frame encoded once; off keeps them RGBA8888. Ignored while Kerria is installed. On Intel's integrated GPUs with OpenGL, whose driver stalls at each upload of a frame, it does nothing unless the frames are on the GPU already: `animationFramesInVram`, `animationsInShader` or `everythingOnGpu`. |
 | `everythingOnGpu` | `false` | **Very experimental.** The GPU does all of the work: see [How it works](How-it-works.md). It encodes every texture where the game has put it, checks the result, and encodes and blends the frames of animated ones; the CPU encodes nothing. The disk cache keeps the atlases it encodes. Needs only what the game itself does (OpenGL 3.2, no compute shaders). If anything goes wrong the CPU takes over until the game is restarted, and F3 and the log say why |
 | `gpuCompression` | `false` | **Experimental.** Encodes BC7 on the GPU (OpenGL 4.3, not macOS) once a GPU encoder passes its startup check; otherwise stays on the CPU. F3 shows which one is used. BC7 atlases are encoded on the GPU while the game loads, each result spot-checked on the CPU; animation frames stay on the CPU |
 | `highQualityOpaqueAtlases` | `false` | Stores atlases without partial transparency (paintings, for example) as BC7 or ASTC 4x4 instead of BC1 or ASTC 6x6: closer colours for twice their VRAM, still a quarter of vanilla's |

@@ -9,6 +9,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 - Minecraft 1.20 to 1.20.6, on NeoForge and Fabric. The file for 1.20 and 1.20.1 is for Forge as well.
 - Minecraft 26.4 and 26.4.1, on NeoForge and Fabric, with a file of their own.
+- Tessera's settings within Sodium's video settings, with Sodium 0.8 and later (Minecraft 1.21.1, 1.21.11 and 26.1 on): a page for each
+  section, its options in groups, and the reason next to those that are locked. "Presets and More" there opens Tessera's own screen.
 - With `animationFramesInVram` atlases with animations, the blocks among them, are compressed on Intel's integrated GPUs too.
   Their OpenGL driver stalls when a frame is uploaded into a compressed texture (12 frames per second on an Iris Xe), but not
   when it is copied from another one: 1100, as with nothing compressed.
@@ -142,6 +144,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Removed
 
+- `-Dtessera.compressAnimated=true`, which compressed the blocks on Intel's integrated GPUs whatever the settings: 12 frames per second,
+  and a crash in the driver after half a minute on an Iris Xe.
 - The VRAM budget that a world's server could set: nothing ever set it.
 - What read an earlier layout of the disk cache, whose entries could no longer be found.
 - `TesseraFeatures.isFfmActive()` and `isSimdActive()`, which only passed on what Celeris says: ask `CelerisFeatures`.
@@ -160,6 +164,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   that was gone after a reload, and the game crashed in the driver. A buffer of Tessera's own takes its place now.
 - Clearing old entries from the disk cache deleted any `.bc7`, `.bc1` or `.tmp` file in its folder, whoever had put it there:
   with `cacheDirectory` on a folder that has other files, those were at risk.
+- Intel's integrated GPUs with `animationFramesInVram`: the smallest mip levels, and frames that did not fit in the memory kept for them,
+  were still uploaded into the compressed atlas, after which the OpenGL driver for Windows converts all of it on the processor before it draws.
+  They go through a small texture of their own now.
 - A damaged file in the disk cache could have blocks copied from outside of what was read, and crash the game. Sizes and
   lengths are checked against the image now.
 - Sprites of the GUI's atlas, which is encoded in a way of its own, could be taken for another atlas, and the other way around.

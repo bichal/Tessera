@@ -39,6 +39,27 @@ public class EsEsLanguageProvider extends LanguageProvider {
         addCategory("debug", "Depuración", "Ajustes de visualización e información avanzada en la pantalla F3.", "Ajustes de Depuración");
 
         // Opciones de Compresión
+        // Groups of options in Sodium's video settings
+        add("tessera.configuration.ownScreen", "Perfiles y más");
+        add("tessera.configuration.group.general", "General");
+        add("tessera.configuration.group.atlases", "Atlas");
+        add("tessera.configuration.group.otherTextures", "Entidades y otras texturas");
+        add("tessera.configuration.group.playback", "Cómo se reproducen");
+        add("tessera.configuration.group.frames", "Fotogramas");
+        add("tessera.configuration.group.mipmapFilter", "Creación de los mipmaps");
+        add("tessera.configuration.group.mipmappedTextures", "Texturas que los tienen");
+        add("tessera.configuration.group.sampling", "Muestreo");
+        add("tessera.configuration.group.inspection", "Inspección");
+        add("tessera.configuration.group.relief", "Relieve");
+        add("tessera.configuration.group.ground", "Variedad y bordes");
+        add("tessera.configuration.group.videoMemory", "Memoria de vídeo");
+        add("tessera.configuration.group.systemMemory", "Memoria RAM");
+        add("tessera.configuration.group.frameRate", "FPS");
+        add("tessera.configuration.group.gpuWork", "Trabajo de la GPU");
+        add("tessera.configuration.group.budget", "Presupuesto de VRAM");
+        add("tessera.configuration.group.diskCache", "Caché en disco");
+        add("tessera.configuration.group.debugScreen", "Pantalla F3");
+
         addConfigOption("compressionQuality", "Calidad de Compresión",
                 "Preajuste de calidad BC7 (0: Más rápido a 8: Máxima fidelidad). Los valores altos solo hacen más lento el primer arranque: el resultado se guarda en la caché de disco. El 8 tarda varias veces más que el valor por defecto a cambio de una mejora pequeña.");
         addConfigOption("disableNativeCompression", "Desactivar Compresión Nativa",
