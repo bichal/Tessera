@@ -1,3 +1,4 @@
+//? <26.3 {
 package net.bichal.mods.tessera.world;
 
 import org.junit.jupiter.api.Test;
@@ -8,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL32C.*;
 
-/** Run with TESSERA_TEST_GL=1 on a display or under Xvfb. */
+/** Run with TESSERA_TEST_GL=1 on a display or under Xvfb. The game carries GLFW up to 26.2. */
 @EnabledIfEnvironmentVariable(named = "TESSERA_TEST_GL", matches = "1")
 class RegionCheckTest {
 
@@ -99,3 +100,4 @@ class RegionCheckTest {
         }
     }
 }
+//?}
