@@ -293,7 +293,9 @@ to 1410.
 
 What is translucent has to be drawn from the farthest to the nearest. The game sorts the numbers of the quads by looking up and
 comparing two distances at a time; Tessera sorts the distances themselves, digit by digit. The order is the same, and a test holds
-it against the game's. This is always on, except on 1.21.5 to 1.21.8 and with Sodium.
+it against the game's. This is always on, except on 1.21.5 to 1.21.8 and with Sodium. For what is drawn in batches, such as dropped
+items and texts, `fasterEntities` also reads the middle of each quad and writes its indices straight from and to memory, up to 26.1.
+The game makes an object for each quad first, and writes six indices one by one.
 
 ## What the game looks up too often
 

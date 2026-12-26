@@ -34,6 +34,15 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         if (!sodium /*? if =1.21.10 {*//*&& (game.equals("1.21.10") || game.equals("1.21.9"))*//*?}*/) {
             mixins.add("VertexSortingMixin");
         }
+        // What draws batches in a way of its own.
+        boolean replaced = any("immediatelyfast", "iris", "oculus", "vulkanmod", "optifine", "optifabric") || optifine();
+        //? <26.4 {
+        if (!sodium && !replaced) {
+            mixins.add("SortedBatchMixin");
+            //? >=1.21
+            mixins.add("SortedBatchesMixin");
+        }
+        //?}
         // With Sodium as well: it mixes the colours in a way of its own, but from as many biomes.
         //? <1.21.11
         mixins.addAll(List.of("LevelBiomesMixin", "SkyColorMixin", "FogColorMixin"));
@@ -42,7 +51,7 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         if (!sodium && !optifine() && !List.of("1.21.2", "1.21.3", "1.21.4").contains(game)) {
             mixins.add("ShaderInstanceMixin");
         }
-        if (any("immediatelyfast", "iris", "oculus", "vulkanmod", "optifine", "optifabric") || optifine()) {
+        if (replaced) {
             return mixins;
         }
         // One draw call for each type of the entities (EntityBatches). Sodium and its forks draw them as the game does.

@@ -19,6 +19,7 @@ public final class QuadOrder {
     /** Sections are sorted by several threads at once. */
     private static final ThreadLocal<QuadOrder> SCRATCH = ThreadLocal.withInitial(QuadOrder::new);
 
+    private float[] distances = new float[1024];
     private int[] keys = new int[1024];
     private int[] otherKeys = new int[1024];
     private int[] other = new int[1024];
@@ -31,7 +32,21 @@ public final class QuadOrder {
 
     /** The numbers of the distances, from the largest to the smallest. */
     public static int[] farthestFirst(float[] distances) {
-        return distances.length <= FEW ? few(distances) : SCRATCH.get().many(distances);
+        return farthestFirst(distances, distances.length);
+    }
+
+    /** The same for the first {@code count} of them. */
+    public static int[] farthestFirst(float[] distances, int count) {
+        return count <= FEW ? few(distances, count) : SCRATCH.get().many(distances, count);
+    }
+
+    /** For {@code count} distances or more, of this thread, with whatever was there before. */
+    public static float[] room(int count) {
+        QuadOrder scratch = SCRATCH.get();
+        if (scratch.distances.length < count) {
+            scratch.distances = new float[Integer.highestOneBit(count - 1) << 1];
+        }
+        return scratch.distances;
     }
 
     /** Smaller the farther it is, compared as signed numbers. */
@@ -41,10 +56,10 @@ public final class QuadOrder {
         return ~(bits ^ bits >> 31 & Integer.MAX_VALUE);
     }
 
-    private static int[] few(float[] distances) {
-        int[] order = new int[distances.length];
-        int[] keys = new int[distances.length];
-        for (int i = 0; i < order.length; i++) {
+    private static int[] few(float[] distances, int count) {
+        int[] order = new int[count];
+        int[] keys = new int[count];
+        for (int i = 0; i < count; i++) {
             int key = key(distances[i]);
             int at = i;
             for (; at > 0 && keys[at - 1] > key; at--) {
@@ -57,8 +72,7 @@ public final class QuadOrder {
         return order;
     }
 
-    private int[] many(float[] distances) {
-        int count = distances.length;
+    private int[] many(float[] distances, int count) {
         if (keys.length < count) {
             int size = Integer.highestOneBit(count - 1) << 1;
             keys = new int[size];

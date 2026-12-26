@@ -76,7 +76,7 @@ public enum Module {
     FASTER_ENTITIES(off -> off.put(Config.FASTER_ENTITIES, false), "EntityBatches", "EntityBatchesMixin", "BatchedTypeMixin", "EntityLoopMixin",
             "QuadCompiler", "ModelVertices", "CubeCompiler", "DirectVertexWriter", "DirectBufferBuilderMixin", "VertexConsumerBulkMixin",
             "NeoForgeBulkMixin", "ModelPartCubeMixin", "BatchedType", "DrawnAtOnceMixin", "GlyphCompiler", "BakedGlyphMixin", "FontManagerMixin",
-            "StringRenderOutputMixin", "ParticleCompiler", "SingleQuadParticleMixin"),
+            "StringRenderOutputMixin", "ParticleCompiler", "SingleQuadParticleMixin", "QuadIndices", "SortedBatchMixin", "SortedBatchesMixin"),
     DEBUG(off -> off.put(Config.SHOW_EXTENDED_DEBUG_BREAKDOWN, false), "DebugOverlay");
 
     private final Consumer<Map<Setting<?>, Object>> values;

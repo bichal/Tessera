@@ -15,11 +15,12 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - `fasterWorld` (on by default): the world is drawn with less work for the processor, which is what limits the frame rate
   wherever the graphics card is not. On 1.20 to 1.21.4 its sections share one vertex array instead of having one each: 487 to
   717 frames per second on an RTX 4080 with 1.21.1. Later versions skip repeated binds, sections with nothing in them and
-  lookups of what is not there. It looks the same, to the pixel. Sodium does this its own way, and the setting is locked with it.
+  lookups of what is not there. It looks the same. Sodium does this its own way, and the setting is locked with it.
 - `fasterWorld` on 1.20 to 1.21.4: the opaque sections are kept together in regions of 8x8x8, each drawn with one call per layer.
   The processor's time per frame goes from 1089 to 583 microseconds standing still, 1018 to 556 turning and 1198 to 627 flying
   (render distance 12). A test draws three meshes this way first, and a graphics driver that gets them wrong keeps the sections
-  apart, as do resource packs with terrain shaders of their own and mods that draw sections themselves.
+  apart, as do resource packs with terrain shaders of their own and mods that draw sections themselves. A vertex is rounded at
+  another point of the sum this way: 160 of the 409,920 pixels of a test picture change, most of them by one step of 255.
 - `fasterEntities` (on by default), on 1.20 to 1.21.4: the entities that have the same texture are drawn together, with one call for all
   instead of one or more for each mob and another for its shadow. The processor's time per frame goes from 3245 to 1648 microseconds
   with 256 mobs in sight, and with Sodium from 2668 to 1410. On 1.21.1 the vertices of mobs, chests, signs, dropped items and letters are written in one step as well. They look
@@ -34,7 +35,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   around are not tested against blocks. On 1.21 and 1.21.1 they are written in one step too. In the smoke of 64 campfires, the
   processor's time per frame goes from 808 to 633 microseconds (1473 without Tessera), and with Sodium from 677 to 448.
 - Translucent quads, such as water, glass, dropped items and texts, are sorted by distance in a quarter of the time, into the same
-  order. On every version but 1.21.5 to 1.21.8. Sodium has its own way.
+  order. On every version but 1.21.5 to 1.21.8. Sodium has its own way. Up to 26.1, batches of items and texts are sorted without
+  making an object for each quad.
 - Atlases with animations, the blocks among them, are compressed on graphics cards that have ASTC and not BC7 as well,
   those for ARM. Every frame is encoded once, as with BC7.
 - `surfaceRelief` (off, experimental): the textures of blocks have depth, up to the outline of the block (silhouette
