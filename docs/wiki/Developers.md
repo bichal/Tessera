@@ -8,6 +8,8 @@ and your log.
 
 - [Building](Building.md): from source, the native encoders, and the tests
 - [Releasing](Releasing.md): for maintainers
+- [Architecture](https://github.com/bichal/Tessera/blob/main/docs/ARCHITECTURE.md): how it is put together, and the rules for new code
+- [Modules](https://github.com/bichal/Tessera/blob/main/docs/MODULES.md): every file and what it is for; search it before writing something new
 
 ## Events
 
@@ -40,7 +42,7 @@ A resource pack or a mod can also say how its textures are to be drawn: see
 ## Project layout
 
 ```
-docs/                   # wiki/ (these pages), changelogs/, media/
+docs/                   # ARCHITECTURE.md, MODULES.md, wiki/ (these pages), changelogs/, media/
 native/                 # the JNI library, in C++
   atlas_kernel.*        # sprite digest, atlas assembly, mip chain, alpha bleed
   mip_kernel.*          # mip levels of a sprite: Kaiser and other filters in linear light
