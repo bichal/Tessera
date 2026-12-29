@@ -18,8 +18,6 @@ import org.joml.Vector3f;
 /** Models can replace polygons, vertices and normals between draws. Only the transformed vector is reused. */
 public final class CubeCompiler {
 
-    private static final ThreadLocal<Vector3f> TEMP = ThreadLocal.withInitial(Vector3f::new);
-
     private CubeCompiler() {
     }
 
@@ -53,7 +51,7 @@ public final class CubeCompiler {
                 return false;
             }
         }
-        Vector3f temp = TEMP.get();
+        Vector3f temp = ModelVertices.temp();
         int abgr = /*? if >=1.21.10 {*//*ARGB.toABGR(color)*//*?} else {*/ FastColor.ABGR32.fromArgb32(color) /*?}*/;
         int stride = out.tessera$stride();
         long p = out.tessera$reserveVertices(faces.length * 4);

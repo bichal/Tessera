@@ -57,18 +57,24 @@ public final class SoftwareBc7Encoder {
     }
 
     public static ByteBuffer encode(ByteBuffer rgba8, int width, int height) {
-        Encoder encoder = new Encoder();
-        return BlockMath.encodeBlocks(rgba8, width, height, BYTES_PER_BLOCK, encoder.block, out -> {
-            encoder.encodeBlock();
-            out.putLong(encoder.bits[0]);
-            out.putLong(encoder.bits[1]);
-        });
+        return BlockMath.encodeBlocks(rgba8, width, height, BYTES_PER_BLOCK, Encoder::new);
     }
 
-    /** Scratch for one {@link #encode} call (callers run on several threads), reused for every block. */
-    static final class Encoder {
+    /** Scratch of one thread, reused for every block. */
+    static final class Encoder implements BlockMath.BlockEncoder {
         final int[] block = new int[TEXELS * 4];
         final long[] bits = new long[2];
+
+        @Override
+        public int[] texels() {
+            return block;
+        }
+
+        @Override
+        public void write(ByteBuffer out, int at) {
+            encodeBlock();
+            out.putLong(at, bits[0]).putLong(at + 8, bits[1]);
+        }
 
         private final int[] colourWeight = new int[TEXELS];
 

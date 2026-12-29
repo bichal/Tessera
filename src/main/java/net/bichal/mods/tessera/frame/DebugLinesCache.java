@@ -65,6 +65,9 @@ public final class DebugLinesCache {
     private Font lastFont;
     private int lastFontGen = -1;
     private boolean lastBidi;
+    /** For the lines that have changed, as those with the place and the time do in every frame. Null until there is one. */
+    private ByteBufferBuilder scratch;
+    private Recorder recorder;
 
     public void clear() {
         left.clear();
@@ -110,8 +113,7 @@ public final class DebugLinesCache {
         }
 
         int guiWidth = guiGraphics.guiWidth();
-        ByteBufferBuilder scratch = null;
-        Recorder recorder = null;
+        boolean done = false;
         try {
             for (int j = 0; j < count; j++) {
                 String s = lines.get(j);
@@ -148,9 +150,11 @@ public final class DebugLinesCache {
                 Arrays.fill(side.slots, count, side.used, null);
             }
             side.used = count;
+            done = true;
         } finally {
-            if (scratch != null) {
-                scratch.close();
+            if (!done && scratch != null) {
+                scratch.close(); // an error may have left it in the middle
+                scratch = null;
             }
         }
 

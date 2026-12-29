@@ -3,9 +3,7 @@
 # any table declared here replaces the common table of the same name.
 
 # No [jvm.modules.*] tables: Tessera needs no preview features or extra modules.
-# Native access goes through JNI (works on every JDK without flags), and SIMD
-# math goes through Celeris's VectorOperations facade, which falls back to
-# scalar code when jdk.incubator.vector is not enabled.
+# Native access goes through JNI, which works on every JDK without flags.
 
 [mod]
 id = "tessera"

@@ -11,6 +11,7 @@
 		"DebugNoiseCacheMixin",
 		"DebugScreenEntriesMixin",
 		"DebugScreenMixin",
+		"DegreesMixin",
 		"EntityTextureMixin",
 		"FrameStartMixin",
 		"GlUtilCacheMixin",

@@ -99,7 +99,7 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         //?}
         // With Sodium as well: it mixes the colours in a way of its own, but from as many biomes.
         //? <1.21.11
-        mixins.addAll(List.of("LevelBiomesMixin", "SkyColorMixin", "FogColorMixin", "AmbientParticlesMixin"));
+        mixins.addAll(List.of("LevelBiomesMixin", "SkyColorMixin", "FogColorMixin", "CubicSamplerMixin", "AmbientParticlesMixin"));
         //? <1.21.10 {
         // The file for 1.21.1 also loads on 1.21.2 to 1.21.4, where that class has another name and the game does not need it any
         // more. Sodium has the same.
@@ -115,6 +115,9 @@ public final class OptionalMixins implements IMixinConfigPlugin {
                 mixins.add("ShaderSamplersMixin");
             }
             //?}
+        }
+        if (!sodium && !optifine()) { // Sodium does the same
+            mixins.addAll(List.of("PoseStackMixin", "PoseMixin"));
         }
         if (replaced) {
             return mixins;

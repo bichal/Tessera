@@ -5,6 +5,7 @@ package net.bichal.mods.tessera.compress;
 import net.bichal.mods.tessera.atlas.CompressedLevel;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 //? >=26.4 {
 /^import com.mojang.renderpearl.api.textures.GpuTexture;
@@ -55,6 +56,7 @@ public final class VulkanTextures {
     /^* The atlases' images, by numbers that stand in for the names OpenGL gives. ^/
     private static final Map<Integer, Object> TEXTURES = new HashMap<>();
     private static int lastHandle;
+    private static Method newEncoder;
     private static MethodHandle write;
 
     private VulkanTextures() {
@@ -160,7 +162,7 @@ public final class VulkanTextures {
         // The game's code sends rows as long as the image, which have to be whole blocks.
         if (wanted == 0 || levels != compressed.requestedMaxLevel() + 1 || compressed.levels().stream().anyMatch(level ->
                 level.compressedBlocks() == null || !level.compressedBlocks().isDirect() || ((level.width() | level.height()) & 3) != 0)) {
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {} stays as it is: its smallest levels are not made of whole blocks of {}.", atlas.location(), compressed.target());
+            TesseraLogs.detail(LOGGER, "Atlas {} stays as it is: its smallest levels are not made of whole blocks of {}.", atlas.location(), compressed.target());
             return 0;
         }
         Object texture = null, view = null;
@@ -299,7 +301,10 @@ public final class VulkanTextures {
 
     private static void write(Object texture, int level, int x, int y, int width, int height, ByteBuffer blocks) {
         try {
-            Object encoder = method(Vulkan.backend(), "createCommandEncoder", 0).invoke(Vulkan.backend());
+            if (newEncoder == null) {
+                newEncoder = method(Vulkan.backend(), "createCommandEncoder", 0); // looked for once: frames of animations are written every tick
+            }
+            Object encoder = newEncoder.invoke(Vulkan.backend());
             if (write == null) {
                 Method found = Arrays.stream(encoder.getClass().getMethods()).filter(method -> method.getName().equals("writeToTexture")
                         && method.getParameterCount() == 8 && method.getParameterTypes()[1] == ByteBuffer.class).findFirst().orElseThrow();

@@ -144,6 +144,7 @@ blended, for each version (`UncompressedAnimationBank` still has a copy of it). 
 |---|---|---|---|
 | Drawing sections | `TerrainRegions`, or `SectionLayers` without them | `SectionRegions` | `TerrainDraws` |
 | What both share | `RegionArena`: buffers, command lists, trimming, the check of the driver | the same | |
+| What faces away | `QuadFaces`: a mesh is put in order by side as it is built, and only the sides in view are listed | the same | The game's own way |
 | Sections to build, block entities | `KnownSections` | the same, but for block entities on 1.21.5 | the same |
 | Building sections | `SectionMesher` on 1.21 and 1.21.1, `BiomeBlender` | `BiomeBlender` | `BiomeBlender` |
 | Entities | `EntityBatches`; writers on 1.21 and 1.21.1 | writers of quads and cubes | the same |

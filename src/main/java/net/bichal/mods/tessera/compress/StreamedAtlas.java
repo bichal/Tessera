@@ -8,6 +8,7 @@ import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -176,7 +177,7 @@ final class StreamedAtlas {
         // The game's own textures and buffers count less than without Tessera; the pool is what it costs.
         DebugOverlay.recordCompression(STATS_KEY, -poolBytes, poolBytes);
         VramBudgetEngine.recordResident(STATS_KEY, poolBytes);
-        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Streaming the detail of {} textures into a pool of {}x{} ({} MB); the atlas starts at mip level {}.", tiles.size(),
+        TesseraLogs.detail(LOGGER, "Streaming the detail of {} textures into a pool of {}x{} ({} MB); the atlas starts at mip level {}.", tiles.size(),
                 width, height, poolBytes >> 20, first);
     }
 

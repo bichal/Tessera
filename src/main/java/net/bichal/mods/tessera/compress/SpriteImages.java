@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -72,7 +73,7 @@ public final class SpriteImages {
         }
         WAITING.clear();
         if (freed > 0) {
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Freed {} MB of sprite images the game had already uploaded.",
+            TesseraLogs.detail(LOGGER, "Freed {} MB of sprite images the game had already uploaded.",
                     String.format(Locale.ROOT, "%.1f", freed / (1024.0 * 1024.0)));
         }
     }

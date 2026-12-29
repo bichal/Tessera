@@ -9,6 +9,7 @@ import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.config.TextureView;
 import net.bichal.mods.tessera.util.ParallelWork;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.opengl.GL11;
@@ -132,7 +133,7 @@ public final class TextureFiltering {
             return;
         }
         if (!AtlasShaders.tellsApart(width, height)) {
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{} is not filtered: its size ({}x{}) could be another texture's.", name, width, height);
+            TesseraLogs.detail(LOGGER, "{} is not filtered: its size ({}x{}) could be another texture's.", name, width, height);
             return;
         }
         int cell = AtlasShaders.gcd(width, height), largest = 0;
@@ -145,7 +146,7 @@ public final class TextureFiltering {
         int columns = width / cell, rows = height / cell;
         if ((long) columns * rows > MAX_CELLS || largest > MAX_SPRITE) {
             tooFine = true;
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{} is not filtered: its map would have {}x{} cells (largest sprite: {}).", name, columns, rows, largest);
+            TesseraLogs.detail(LOGGER, "{} is not filtered: its map would have {}x{} cells (largest sprite: {}).", name, columns, rows, largest);
             return;
         }
         tooFine = false;
@@ -203,7 +204,7 @@ public final class TextureFiltering {
             GroundMap.start(surface.blended() ? known.ground() : Map.of(), cellOf::get);
         }
         bind();
-        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "The shaders filter {} ({}): a map of {}x{} cells for {} sprites.", name, mode(), columns, rows, sprites.size());
+        TesseraLogs.detail(LOGGER, "The shaders filter {} ({}): a map of {}x{} cells for {} sprites.", name, mode(), columns, rows, sprites.size());
     }
 
     /** Which sprites have no partly transparent texel in any of their frames. */

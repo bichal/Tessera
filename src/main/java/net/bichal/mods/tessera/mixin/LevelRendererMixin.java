@@ -152,6 +152,7 @@ public abstract class LevelRendererMixin {
     private void tessera$begin(RenderType type, PoseStack pose, double x, double y, double z, Matrix4f projection, CallbackInfo ci) {
     *///?}
         SectionLayers.begin(type);
+        TerrainRegions.eye((LevelRenderer) (Object) this, x, y, z);
     }
 
     //? >=1.20.2 {

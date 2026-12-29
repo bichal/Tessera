@@ -1,9 +1,6 @@
 package net.bichal.mods.tessera.compress.software;
 
-import net.bichal.mods.tessera.util.ParallelWork;
-
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.Arrays;
 
 /**
@@ -31,8 +28,6 @@ public final class SoftwareAstcEncoder {
     /** How many ways of cutting the block in two are tried in full, and the squared error below which none is. */
     private static final int SHAPES_TRIED = 3;
     private static final float GOOD_ENOUGH = 16;
-    /** Blocks one worker takes at a time. */
-    private static final int CHUNK = 256;
 
     /** The ways of cutting a block in two that are closest to BC7's 64, by the number the format has for each. */
     private static final int[] SEEDS = {
@@ -65,17 +60,7 @@ public final class SoftwareAstcEncoder {
 
     /** The blocks of an RGBA8 image, in a direct buffer. */
     public static ByteBuffer encode(ByteBuffer rgba8, int width, int height) {
-        int blocksX = BlockMath.blocksAcross(width), blocks = blocksX * BlockMath.blocksAcross(height);
-        ByteBuffer out = ByteBuffer.allocateDirect(blocks * 16).order(ByteOrder.LITTLE_ENDIAN);
-        ParallelWork.forEach((blocks + CHUNK - 1) / CHUNK, chunk -> {
-            Encoder encoder = new Encoder();
-            for (int i = chunk * CHUNK, end = Math.min(blocks, i + CHUNK); i < end; i++) {
-                BlockMath.readBlock(rgba8, width, height, i % blocksX, i / blocksX, encoder.rgba);
-                encoder.encode();
-                out.putLong(i * 16, encoder.low).putLong(i * 16 + 8, encoder.high);
-            }
-        });
-        return out;
+        return BlockMath.encodeBlocks(rgba8, width, height, 16, Encoder::new);
     }
 
     // ---- what the format says ----
@@ -201,7 +186,7 @@ public final class SoftwareAstcEncoder {
     }
 
     /** One worker's scratch space. */
-    private static final class Encoder {
+    private static final class Encoder implements BlockMath.BlockEncoder {
 
         final int[] rgba = new int[TEXELS * 4];
         /** The block, from its first bit on. */
@@ -219,6 +204,17 @@ public final class SoftwareAstcEncoder {
 
         Encoder() {
             Arrays.fill(all, 1);
+        }
+
+        @Override
+        public int[] texels() {
+            return rgba;
+        }
+
+        @Override
+        public void write(ByteBuffer out, int at) {
+            encode();
+            out.putLong(at, low).putLong(at + 8, high);
         }
 
         void encode() {

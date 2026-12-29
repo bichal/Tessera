@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.world;
 
 //? <26.4 {
+import net.bichal.mods.tessera.util.TesseraLogs;
 import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,7 +42,7 @@ final class LayerShader {
             /*var id = new ResourceLocation("shaders/" + file);*/
             String pack = resources.getResource(id).map(resource -> resource.sourcePackId()).orElse("");
             if (!pack.equals("vanilla") && !pack.equals("tessera")) {
-                net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Keeping section positions for {} from {}", file, pack);
+                TesseraLogs.detail(LOGGER, "Keeping section positions for {} from {}", file, pack);
                 return false;
             }
         }

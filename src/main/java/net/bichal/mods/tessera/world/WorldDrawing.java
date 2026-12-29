@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
+import org.joml.Matrix4f;
 
 /**
  * {@code fasterWorld}: draws the same sections of the world with less work of the processor, which is what limits the frame
@@ -18,7 +19,15 @@ public final class WorldDrawing {
     /** Whether the parts that also work with a mod that draws the world are in use: read once per tick. Any thread. */
     public static volatile boolean fast;
 
+    /** Without perspective, as some mods draw it, one does not look from the camera, and cannot say from there what faces it. */
+    static boolean flat;
+
     private WorldDrawing() {
+    }
+
+    /** What the world is about to be drawn with. */
+    public static void projection(Matrix4f projection) {
+        flat = projection.m33() != 0;
     }
 
     public static void refresh() {

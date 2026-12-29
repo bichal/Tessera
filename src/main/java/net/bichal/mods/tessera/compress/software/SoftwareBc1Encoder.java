@@ -14,11 +14,18 @@ public final class SoftwareBc1Encoder {
     }
 
     public static ByteBuffer encode(ByteBuffer rgba8, int width, int height) {
-        int[] block = new int[BlockMath.BLOCK_TEXELS * 4];
-        return BlockMath.encodeBlocks(rgba8, width, height, BYTES_PER_BLOCK, block, out -> encodeBlock(block, out));
+        return BlockMath.encodeBlocks(rgba8, width, height, BYTES_PER_BLOCK, () -> new Encoder(new int[BlockMath.BLOCK_TEXELS * 4]));
     }
 
-    private static void encodeBlock(int[] block, ByteBuffer out) {
+    private record Encoder(int[] texels) implements BlockMath.BlockEncoder {
+
+        @Override
+        public void write(ByteBuffer out, int at) {
+            encodeBlock(texels, out, at);
+        }
+    }
+
+    private static void encodeBlock(int[] block, ByteBuffer out, int at) {
         int minR = 255, minG = 255, minB = 255;
         int maxR = 0, maxG = 0, maxB = 0;
         for (int i = 0; i < BlockMath.BLOCK_TEXELS; i++) {
@@ -79,8 +86,6 @@ public final class SoftwareBc1Encoder {
             indices |= best << (i * 2);
         }
 
-        out.putShort((short) c0_565);
-        out.putShort((short) c1_565);
-        out.putInt(indices);
+        out.putShort(at, (short) c0_565).putShort(at + 2, (short) c1_565).putInt(at + 4, indices);
     }
 }

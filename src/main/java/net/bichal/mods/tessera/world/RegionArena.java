@@ -6,6 +6,8 @@ import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compress.gpu.GlState;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
+import net.bichal.mods.tessera.util.TesseraLogs;
+import net.minecraft.util.Mth;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL32C;
@@ -48,6 +50,9 @@ final class RegionArena<F> {
     private final VertexRegion.Quads quads;
     private int nextSlot;
     private int draws, frames;
+    /** The block the world is seen from, and whether that says nothing of what can be seen. */
+    private int eyeX, eyeY, eyeZ;
+    private boolean wholeMeshes = true;
     boolean drewAny;
 
     @SuppressWarnings("unchecked")
@@ -71,7 +76,7 @@ final class RegionArena<F> {
     }
 
     static void disableShaders() {
-        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Another mod draws the terrain with a shader of its own: its sections are drawn one by one");
+        TesseraLogs.detail(LOGGER, "Another mod draws the terrain with a shader of its own: its sections are drawn one by one");
         shaders = false;
     }
 
@@ -115,7 +120,7 @@ final class RegionArena<F> {
                 String wrong = !GL.getCapabilities().OpenGL32 ? "the graphics driver has no OpenGL 3.2"
                         : Health.trusts(Module.WORLD) ? null : RegionCheck.run();
                 tried = true;
-                net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, wrong == null ? "Drawing terrain in regions of 8x8x8 sections" : "Drawing terrain section by section: {}", wrong);
+                TesseraLogs.detail(LOGGER, wrong == null ? "Drawing terrain in regions of 8x8x8 sections" : "Drawing terrain section by section: {}", wrong);
                 possible = wrong == null;
             }
             if (!possible) {
@@ -139,6 +144,29 @@ final class RegionArena<F> {
             regions.put(key, region);
         }
         return region;
+    }
+
+    /** Where the world is seen from. True if other quads may be in view than from the last place. */
+    boolean eye(double x, double y, double z) {
+        int blockX = Mth.floor(x), blockY = Mth.floor(y), blockZ = Mth.floor(z);
+        boolean everything = WorldDrawing.flat;
+        if (blockX == eyeX && blockY == eyeY && blockZ == eyeZ && everything == wholeMeshes) {
+            return false;
+        }
+        eyeX = blockX;
+        eyeY = blockY;
+        eyeZ = blockZ;
+        wholeMeshes = everything;
+        return true;
+    }
+
+    /** Has a mesh drawn, or what can be seen of it. */
+    void draw(int layer, VertexRegion region, int first, int vertices, QuadFaces faces) {
+        if (faces == null || wholeMeshes) {
+            commands[layer].add(region, region.slot, first, vertices / 4 * 6);
+        } else {
+            faces.add(commands[layer], region, first, eyeX - region.x, eyeY - region.y, eyeZ - region.z);
+        }
     }
 
     int upload(VertexRegion region, ByteBuffer vertices) {

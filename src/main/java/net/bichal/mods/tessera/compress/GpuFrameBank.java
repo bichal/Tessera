@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
@@ -183,12 +184,12 @@ final class GpuFrameBank {
             totalBytes += pageBytes;
             page = pages.size() - 1;
         } else if (pages.isEmpty()) {
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Frame bank for {} turned off: the {} MB VRAM budget has no room for it", atlasName,
+            TesseraLogs.detail(LOGGER, "Frame bank for {} turned off: the {} MB VRAM budget has no room for it", atlasName,
                     VramBudgetEngine.getEffectiveBudgetMb());
             disabled = true;
             return null;
         } else if (++evictions > MAX_EVICTIONS_PER_PAGE * Math.max(1, pages.size())) {
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Frame bank for {} turned off: its frames do not fit in {} MB", atlasName,
+            TesseraLogs.detail(LOGGER, "Frame bank for {} turned off: its frames do not fit in {} MB", atlasName,
                     maxBytes >> 20);
             release();
             disabled = true;

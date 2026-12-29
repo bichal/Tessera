@@ -10,6 +10,7 @@ import net.bichal.mods.tessera.compress.gpu.GpuDispatch;
 import net.bichal.mods.tessera.compress.software.Bc1PunchThrough;
 import net.bichal.mods.tessera.compress.software.ExactTransparency;
 import net.bichal.mods.tessera.compress.software.TransparentTexelBleed;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import org.lwjgl.opengl.EXTTextureCompressionS3TC;
 import org.lwjgl.opengl.GL42;
 import org.lwjgl.opengl.KHRTextureCompressionASTCLDR;
@@ -211,7 +212,7 @@ public final class CompressionPipeline {
         if (exactTransparency && target == Target.BC7) {
             compressed = writableCopy(compressed);
             int fixed = ExactTransparency.fixBc7(compressed, input, width, height);
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas '{}' ({}x{}): {} block(s) re-encoded so transparent texels decode as exactly 0.",
+            TesseraLogs.detail(LOGGER, "Atlas '{}' ({}x{}): {} block(s) re-encoded so transparent texels decode as exactly 0.",
                     atlasKey, width, height, fixed);
         }
         return new Encoded(toDirect(compressed), encoded.encoder());
@@ -294,7 +295,7 @@ public final class CompressionPipeline {
             return null;
         }
         if (result.visiblePsnr() < MIN_PUNCH_THROUGH_PSNR) {
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas '{}': BC1 with 1-bit alpha reaches {} dB (floor {}); encoding BC7 instead.",
+            TesseraLogs.detail(LOGGER, "Atlas '{}': BC1 with 1-bit alpha reaches {} dB (floor {}); encoding BC7 instead.",
                     atlasKey, String.format("%.1f", result.visiblePsnr()), MIN_PUNCH_THROUGH_PSNR);
             return null;
         }

@@ -39,6 +39,8 @@ public final class TesseraConfigScreen extends Screen {
     private final Screen parent;
     private final Runnable afterSaving;
     private final Options options = new Options();
+    /** On disk, or -1 to look: the page is built again with every change. */
+    private long cacheBytes = -1;
     //? if fabric
     /*private final Config.Loaded before = Config.Loaded.capture();*/
 
@@ -51,6 +53,10 @@ public final class TesseraConfigScreen extends Screen {
         super(text("title"));
         this.parent = parent;
         this.afterSaving = afterSaving;
+    }
+
+    private long cacheBytes() {
+        return cacheBytes >= 0 ? cacheBytes : (cacheBytes = AtlasChains.cache().sizeBytes());
     }
 
     public void usePreset(String name) {
@@ -218,8 +224,8 @@ public final class TesseraConfigScreen extends Screen {
                         .tooltip(Tooltip.create(text("openCache.tooltip")))
                         .build());
                 addRenderableWidget(Button.builder(text("clearCache",
-                                String.format("%.1f", AtlasChains.cache().sizeBytes() / 1048576.0)),
-                                button -> { AtlasChains.cache().prune(0); rebuildWidgets(); })
+                                String.format("%.1f", cacheBytes() / 1048576.0)),
+                                button -> { AtlasChains.cache().prune(0); cacheBytes = -1; rebuildWidgets(); })
                         .bounds(x + half + 10, y, half, 20)
                         .tooltip(Tooltip.create(text("clearCache.tooltip")))
                         .build());

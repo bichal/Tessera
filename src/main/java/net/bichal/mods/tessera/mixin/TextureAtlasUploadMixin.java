@@ -16,6 +16,7 @@ import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.selftest.ModesRun;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.minecraft.client.renderer.texture.SpriteLoader;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -90,7 +91,7 @@ public abstract class TextureAtlasUploadMixin {
     @Inject(method = "upload", at = @At("RETURN"))
     private void tessera$compressInPlace(SpriteLoader.Preparations preparations, CallbackInfo ci) {
         TextureAtlas atlas = (TextureAtlas) (Object) this;
-        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {} stitched with {} sprites.", atlas.location(), preparations.regions().size());
+        TesseraLogs.detail(LOGGER, "Atlas {} stitched with {} sprites.", atlas.location(), preparations.regions().size());
         Health.guard(Module.MEMORY, () -> SpriteImages.uploaded(atlas));
         Health.guard(Module.SHADERS, () -> TextureFiltering.register(atlas, preparations.regions().values(), preparations.width(),
                 preparations.height(), preparations.mipLevel()));

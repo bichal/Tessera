@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.mixin;
 import net.bichal.mods.tessera.compress.SceneView;
 import net.bichal.mods.tessera.selftest.ModesRun;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
+import net.bichal.mods.tessera.world.WorldDrawing;
 import net.minecraft.client.renderer.LevelRenderer;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
@@ -32,6 +33,7 @@ public abstract class SceneViewMixin {
                                LightTexture light, Matrix4f projection, CallbackInfo ci) {
         Vec3 at = camera.getPosition();
         SceneView.begin(projection, pose.last().pose(), at.x, at.y, at.z);
+        WorldDrawing.projection(projection);
     }
     *///?} else <26.1 {
     @Inject(method = "renderLevel", at = @At("HEAD"), require = 0)
@@ -42,6 +44,7 @@ public abstract class SceneViewMixin {
         *///?} else
         Vec3 at = camera.getPosition();
         SceneView.begin(projection, rotation, at.x, at.y, at.z);
+        WorldDrawing.projection(projection);
     }
     //?} else {
     /*@Inject(method = {"renderLevel", "render"}, at = @At("HEAD"), require = 0)

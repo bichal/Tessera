@@ -15,6 +15,7 @@ import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.compress.gpu.GpuProgram;
 import net.bichal.mods.tessera.compress.gpu.GpuQuads;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -189,11 +190,11 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
                 if (verdict == GpuEncodeJob.Verdict.POOR) {
                     GpuPipeline.countRefused();
                     if (plan.fallback() == null || target == plan.fallback()) {
-                        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: {} is too far from the original ({}); kept as RGBA8888.", name, target, job.detail());
+                        TesseraLogs.detail(LOGGER, "Atlas {}: {} is too far from the original ({}); kept as RGBA8888.", name, target, job.detail());
                         step = -1;
                         return true;
                     }
-                    net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: {} is too far from the original ({}); {} instead.", name, target, job.detail(), plan.fallback());
+                    TesseraLogs.detail(LOGGER, "Atlas {}: {} is too far from the original ({}); {} instead.", name, target, job.detail(), plan.fallback());
                     job.release();
                     if (animations != null) {
                         animations.release(); // its frames are in the other format
@@ -368,12 +369,12 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
             free();
         }
         if (job == null) {
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: its blocks came from the disk cache, {} ms from upload to use.", name,
+            TesseraLogs.detail(LOGGER, "Atlas {}: its blocks came from the disk cache, {} ms from upload to use.", name,
                     (System.nanoTime() - started) / 1_000_000);
             return;
         }
         GpuPipeline.countEncoded();
-        net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {} compressed on the GPU to {}: {}, {} ms from upload to use.", name, target, job.detail(),
+        TesseraLogs.detail(LOGGER, "Atlas {} compressed on the GPU to {}: {}, {} ms from upload to use.", name, target, job.detail(),
                 (System.nanoTime() - started) / 1_000_000);
     }
 

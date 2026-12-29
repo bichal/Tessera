@@ -43,7 +43,7 @@ public final class TerrainRegions {
     private final ConcurrentLinkedQueue<RegionSection> published = new ConcurrentLinkedQueue<>();
     private final RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
 
-    private record Slice(RegionUpload build, VertexRegion region, int layer, int first, int vertices,
+    private record Slice(RegionUpload build, VertexRegion region, int layer, int first, int vertices, QuadFaces faces,
                          int indexFirst, int indexBytes, int indexType) {
         boolean sorted() {
             return indexBytes > 0;
@@ -93,6 +93,13 @@ public final class TerrainRegions {
             renderer.allChanged();
         } else if (current != null) {
             current.arena.tickTrim(BufferUploader::invalidate);
+        }
+    }
+
+    /** Before each layer: what faces away from there is not drawn. */
+    public static void eye(LevelRenderer renderer, double x, double y, double z) {
+        if (current != null && main(renderer) && current.arena.eye(x, y, z)) {
+            SectionLayers.changed();
         }
     }
 
@@ -156,7 +163,8 @@ public final class TerrainRegions {
         return slice == null || !slice.sorted() ? null : slice.build;
     }
 
-    boolean upload(RegionUpload build, VertexBuffer buffer, int layer, LayerMesh mesh) {
+    /** @param faces the order its quads are in, or null */
+    boolean upload(RegionUpload build, VertexBuffer buffer, int layer, LayerMesh mesh, QuadFaces faces) {
         if (Health.failed(Module.WORLD)) {
             return false;
         }
@@ -167,7 +175,7 @@ public final class TerrainRegions {
             if (first < 0) {
                 return false;
             }
-            return install(build, buffer, new Slice(build, region, layer, first, mesh.vertices(), 0, 0, 0));
+            return install(build, buffer, new Slice(build, region, layer, first, mesh.vertices(), faces, 0, 0, 0));
         } catch (RuntimeException | LinkageError failure) {
             RegionArena.failed(failure);
             return false;
@@ -190,7 +198,7 @@ public final class TerrainRegions {
             if (!build.section.tessera$isEmpty(RenderType.translucent())) {
                 build.replacing(build.section.tessera$compiledMesh());
             }
-            return install(build, buffer, new Slice(build, region, TRANSLUCENT, VertexRegion.vertexFirst(slot), mesh.vertices(),
+            return install(build, buffer, new Slice(build, region, TRANSLUCENT, VertexRegion.vertexFirst(slot), mesh.vertices(), null,
                     VertexRegion.indexFirst(slot), indexBytes, mesh.indexType()));
         } catch (RuntimeException | LinkageError failure) {
             RegionArena.failed(failure);
@@ -340,8 +348,7 @@ public final class TerrainRegions {
         if (slice == null) {
             return false;
         }
-        VertexRegion region = slice.region;
-        arena.commands[layer].add(region, region.slot, slice.first, slice.vertices / 4 * 6);
+        arena.draw(layer, slice.region, slice.first, slice.vertices, slice.faces);
         return true;
     }
 

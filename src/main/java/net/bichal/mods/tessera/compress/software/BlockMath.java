@@ -1,7 +1,10 @@
 package net.bichal.mods.tessera.compress.software;
 
+import net.bichal.mods.tessera.util.ParallelWork;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.function.Supplier;
 
 /** What the encoders in plain Java share: reading blocks of texels, and the arithmetic of 5 to 7 bit colours. */
 final class BlockMath {
@@ -76,28 +79,36 @@ final class BlockMath {
         return expandFrom(packed565 & 0x1F, 5);
     }
 
-    /** Writes one encoded block for the texels just read into the encoder's block array. */
-    @FunctionalInterface
-    interface BlockWriter {
-        void write(ByteBuffer out);
+    /** Encodes blocks one after the other, on one thread. */
+    interface BlockEncoder {
+
+        /** Where the texels of the next one go: {@link #readBlock}'s {@code out}. */
+        int[] texels();
+
+        /** Encodes them into {@code out} at {@code at}. */
+        void write(ByteBuffer out, int at);
     }
 
+    /** Blocks one worker takes at a time. */
+    private static final int CHUNK = 256;
+
     /**
-     * Reads every 4x4 block of the image into {@code block}, row by row, and lets {@code writer}
-     * append its encoding. The result is direct and little-endian, ready for glCompressedTex(Sub)Image2D.
+     * Encodes every 4x4 block of the image, on all cores.
+     *
+     * @param encoders makes one for each part of the image
+     * @return direct and little-endian, ready for glCompressedTex(Sub)Image2D
      */
-    static ByteBuffer encodeBlocks(ByteBuffer rgba8, int width, int height, int bytesPerBlock, int[] block,
-                                   BlockWriter writer) {
-        int blocksX = blocksAcross(width);
-        int blocksY = blocksAcross(height);
-        ByteBuffer out = ByteBuffer.allocateDirect(blocksX * blocksY * bytesPerBlock).order(ByteOrder.LITTLE_ENDIAN);
-        for (int by = 0; by < blocksY; by++) {
-            for (int bx = 0; bx < blocksX; bx++) {
-                readBlock(rgba8, width, height, bx, by, block);
-                writer.write(out);
+    static ByteBuffer encodeBlocks(ByteBuffer rgba8, int width, int height, int bytesPerBlock, Supplier<BlockEncoder> encoders) {
+        int blocksX = blocksAcross(width), blocks = blocksX * blocksAcross(height);
+        ByteBuffer out = ByteBuffer.allocateDirect(blocks * bytesPerBlock).order(ByteOrder.LITTLE_ENDIAN);
+        ParallelWork.forEach((blocks + CHUNK - 1) / CHUNK, chunk -> {
+            BlockEncoder encoder = encoders.get();
+            int[] texels = encoder.texels();
+            for (int i = chunk * CHUNK, end = Math.min(blocks, i + CHUNK); i < end; i++) {
+                readBlock(rgba8, width, height, i % blocksX, i / blocksX, texels);
+                encoder.write(out, i * bytesPerBlock);
             }
-        }
-        out.flip();
+        });
         return out;
     }
 

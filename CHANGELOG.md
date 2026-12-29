@@ -144,8 +144,16 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - A 4x4 block without a visible texel keeps its mean colour instead of turning black, so that a filter that reaches into it
   finds the colour around. The disk cache is filled again once for that.
 - `gpuCompression` no longer needs the native library: its blocks are checked with the decoder in Java without it.
+- `fasterWorld` with regions (1.20 to 1.21.4, 1.21.6 to 1.21.11 and 26.1): the sides of blocks that face away from the camera are no longer
+  sent to the graphics card, which had to work out where their corners are only to leave them out. In a forest by a river seen from above,
+  39% fewer corners go to it, in the same number of draws. The picture is the same.
+- `fasterEntities`: angles of mobs that are in range already are no longer divided, normals are packed as whole numbers, and poses are used
+  again up to Minecraft 1.21.4. With 80 mobs in sight the render thread takes 13% less time per frame.
+- `fasterWorld` up to 1.21.10: the colours of the sky and the fog are mixed from one colour for each biome instead of 216 in every frame.
+  With the poses, the render thread leaves 66 KB of garbage per frame instead of 192 with 80 mobs in sight.
 - Smaller files: the self-tests are no longer in the jar and its icon is there once, and the native library is 9% smaller, with the
   same blocks and the same speed.
+- Without the native library, BC1 and BC7 are encoded on all cores.
 
 ### Removed
 

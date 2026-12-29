@@ -124,12 +124,14 @@ public final class SectionRegions {
         final SectionRegions view;
         final VertexRegion region;
         final int sectionIndex, layer, first, vertices, indexFirst, indexBytes, indexType, ox, oy, oz;
+        /^* The order its quads are in, or null. ^/
+        final QuadFaces faces;
         volatile boolean released;
 
-        Slice(SectionRegions view, VertexRegion region, int sectionIndex, int layer, int first, int vertices,
+        Slice(SectionRegions view, VertexRegion region, int sectionIndex, int layer, int first, int vertices, QuadFaces faces,
               int indexFirst, int indexBytes, int indexType, int ox, int oy, int oz) {
             this.view = view; this.region = region; this.sectionIndex = sectionIndex; this.layer = layer;
-            this.first = first; this.vertices = vertices; this.indexFirst = indexFirst; this.indexBytes = indexBytes;
+            this.first = first; this.vertices = vertices; this.faces = faces; this.indexFirst = indexFirst; this.indexBytes = indexBytes;
             this.indexType = indexType; this.ox = ox; this.oy = oy; this.oz = oz;
         }
         boolean sorted() { return indexBytes > 0; }
@@ -156,7 +158,7 @@ public final class SectionRegions {
     }
 
     private record PendingUpload(RenderSection section, CompiledSectionMesh mesh, ChunkSectionLayer layer,
-                                 long expectedNode, int ox, int oy, int oz, int vertices,
+                                 long expectedNode, int ox, int oy, int oz, int vertices, QuadFaces faces,
                                  ByteBuffer vbuf, ByteBuffer ibuf, int glIndexType) implements AutoCloseable {
         @Override
         public void close() {
@@ -415,12 +417,16 @@ public final class SectionRegions {
         int oy = SectionPos.sectionToBlockCoord(SectionPos.y(expectedNode)) & VertexRegion.MASK;
         int oz = SectionPos.sectionToBlockCoord(SectionPos.z(expectedNode)) & VertexRegion.MASK;
         int translated = 0;
+        QuadFaces[] faces = new QuadFaces[LAYER_COUNT];
         for (Map.Entry<ChunkSectionLayer, MeshData> entry : renderedLayers.entrySet()) {
             // Tripwire blends in forward section order, including across region and fade boundaries.
             if (entry.getKey() != ChunkSectionLayer.TRIPWIRE
                     && LayerMesh.plain(entry.getValue(), entry.getKey() == ChunkSectionLayer.TRANSLUCENT)) {
                 VertexRegion.translate(entry.getValue().vertexBuffer(), STRIDE, ox, oy, oz);
                 translated |= (1 << entry.getKey().ordinal());
+                if (entry.getKey() != ChunkSectionLayer.TRANSLUCENT) { // which is sorted by distance
+                    faces[entry.getKey().ordinal()] = QuadFaces.split(entry.getValue().vertexBuffer(), STRIDE);
+                }
             }
         }
         if (translated == 0) {
@@ -444,7 +450,7 @@ public final class SectionRegions {
                     try (Zone zone = Profiler.get().zone("Upload Section Layer")) {
                         int glType = data.drawState().indexType() == VertexFormat.IndexType.SHORT ? GL32C.GL_UNSIGNED_SHORT : GL32C.GL_UNSIGNED_INT;
                         if ((mask & bit) == 0 || !view.upload(place.tessera$index(), (RegionalMesh) mesh, layer,
-                                data.vertexBuffer(), data.indexBuffer(), data.drawState().vertexCount(), glType, expectedNode, ox, oy, oz)) {
+                                data.vertexBuffer(), data.indexBuffer(), data.drawState().vertexCount(), faces[layer.ordinal()], glType, expectedNode, ox, oy, oz)) {
                             if ((mask & bit) != 0) VertexRegion.translate(data.vertexBuffer(), STRIDE, -ox, -oy, -oz);
                             mesh.uploadMeshLayer(layer, data, place.tessera$node());
                         }
@@ -506,12 +512,16 @@ public final class SectionRegions {
         int oy = SectionPos.sectionToBlockCoord(SectionPos.y(node)) & VertexRegion.MASK;
         int oz = SectionPos.sectionToBlockCoord(SectionPos.z(node)) & VertexRegion.MASK;
         ByteBuffer v = null, i = null;
+        QuadFaces faces = null;
         boolean queued = false;
         try {
             if (vertices != null) {
                 v = MemoryUtil.memAlloc(vertices.remaining());
                 MemoryUtil.memCopy(vertices, v);
                 VertexRegion.translate(v, STRIDE, ox, oy, oz);
+                if (layer != ChunkSectionLayer.TRANSLUCENT) { // which is sorted by distance
+                    faces = QuadFaces.split(v, STRIDE);
+                }
             }
             if (indices != null) {
                 i = MemoryUtil.memAlloc(indices.remaining());
@@ -519,7 +529,7 @@ public final class SectionRegions {
             }
             synchronized (pendingUploads) {
                 if (arena.closed || this != current) return false;
-                pendingUploads.add(new PendingUpload(section, mesh, layer, node, ox, oy, oz, count, v, i, type));
+                pendingUploads.add(new PendingUpload(section, mesh, layer, node, ox, oy, oz, count, faces, v, i, type));
                 queued = true;
                 return true;
             }
@@ -580,7 +590,7 @@ public final class SectionRegions {
                 materializeToUber(p.section, p.mesh, p.layer, slice);
                 uploadVanilla(place, p.layer, p.mesh, null, p.ibuf);
             }
-        } else if (upload(place.tessera$index(), rm, p.layer, p.vbuf, p.ibuf, p.vertices, p.glIndexType,
+        } else if (upload(place.tessera$index(), rm, p.layer, p.vbuf, p.ibuf, p.vertices, p.faces, p.glIndexType,
                 p.expectedNode, p.ox, p.oy, p.oz)) {
             p.mesh.setVertexBufferUploaded(p.layer);
             p.mesh.setIndexBufferUploaded(p.layer);
@@ -593,7 +603,7 @@ public final class SectionRegions {
     //?}
 
     private boolean upload(int sectionIndex, RegionalMesh mesh, ChunkSectionLayer layer,
-                           ByteBuffer vertexBuffer, ByteBuffer sortedIndices, int vertices, int glIndexType,
+                           ByteBuffer vertexBuffer, ByteBuffer sortedIndices, int vertices, QuadFaces faces, int glIndexType,
                            long sectionNode, int ox, int oy, int oz) {
         if (Health.failed(Module.WORLD)) {
             return false;
@@ -608,12 +618,12 @@ public final class SectionRegions {
             if (layerIdx == TRANSLUCENT) {
                 long slot = arena.uploadSorted(region, vertexBuffer, sortedIndices);
                 if (slot < 0) return false;
-                slice = new Slice(this, region, sectionIndex, layerIdx, VertexRegion.vertexFirst(slot), vertices,
+                slice = new Slice(this, region, sectionIndex, layerIdx, VertexRegion.vertexFirst(slot), vertices, null,
                         VertexRegion.indexFirst(slot), sortedIndices.remaining(), glIndexType, ox, oy, oz);
             } else {
                 int first = arena.upload(region, vertexBuffer);
                 if (first < 0) return false;
-                slice = new Slice(this, region, sectionIndex, layerIdx, first, vertices, 0, 0, glIndexType, ox, oy, oz);
+                slice = new Slice(this, region, sectionIndex, layerIdx, first, vertices, faces, 0, 0, glIndexType, ox, oy, oz);
             }
             Slice old = mesh.tessera$slice(layerIdx);
             mesh.tessera$setSlice(layerIdx, slice);
@@ -831,7 +841,6 @@ public final class SectionRegions {
             regionSeenEpoch = 1;
         }
         Object[] allSections = arena.sections;
-        RegionCommands<VertexRegion>[] cmds = arena.commands;
         for (int i = 0, n = visibleSections.size(); i < n; i++) {
             RenderSection section = visibleSections.get(i);
             RegionSection rs = (RegionSection) section;
@@ -860,7 +869,7 @@ public final class SectionRegions {
                     //?}
                     } else {
                         noteRegion(slice.region);
-                        cmds[l].add(slice.region, slice.region.slot, slice.first, slice.vertices / 4 * 6);
+                        arena.draw(l, slice.region, slice.first, slice.vertices, slice.faces);
                     }
                     continue;
                 }
@@ -975,6 +984,7 @@ public final class SectionRegions {
             int idx = ((RegionSection) pub).tessera$indexIn(arena.sections);
             if (idx >= 0 && arena.visible.get(idx)) dirty = true;
         }
+        dirty |= arena.eye(x, y, z);
         boolean needRebuild = dirty || source != visibleSections || sourceSize != visibleSections.size();
         //? >=26.1
         /^needRebuild |= !fallbackSections.isEmpty(); // UberGpuBuffer can relocate allocations during a flush.^/

@@ -1,6 +1,7 @@
 //? <1.21.10 {
 package net.bichal.mods.tessera.entity;
 
+import net.bichal.mods.tessera.util.TesseraLogs;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -163,7 +164,7 @@ public final class EntityBatches {
         }
         if (!told) {
             told = true;
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Drawing the entities of each render type together");
+            TesseraLogs.detail(LOGGER, "Drawing the entities of each render type together");
         }
         drawing = true;
         int count = open;
@@ -205,7 +206,7 @@ public final class EntityBatches {
     /** Something is being drawn at once. If it is a renderer that goes round the game's buffers, it is not batched any more. */
     public static void drawnAtOnce() {
         if (inside && open > 0 && !drawing && renderer != null) {
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "{} draws by itself: what comes before it is drawn first from now on", renderer.getName());
+            TesseraLogs.detail(LOGGER, "{} draws by itself: what comes before it is drawn first from now on", renderer.getName());
             BY_THEMSELVES.add(renderer);
         }
     }

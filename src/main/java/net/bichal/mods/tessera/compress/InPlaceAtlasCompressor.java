@@ -23,6 +23,7 @@ import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.SpriteLoader;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -110,7 +111,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             chosen = AtlasFormats.fallback(chosen);
         }
         if (chosen == null) {
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: this driver takes none of BC1, BC7, ASTC; kept as RGBA8888.", name);
+            TesseraLogs.detail(LOGGER, "Atlas {}: this driver takes none of BC1, BC7, ASTC; kept as RGBA8888.", name);
             return null;
         }
         AtlasCompressEvent.Pre pre = AtlasCompressEvent.post(new AtlasCompressEvent.Pre(atlas.location(), chosen.cacheFormat()));
@@ -126,7 +127,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         }
         if (target.isAstc() && AtlasPolicy.isGuiAtlas(name) && !onGpu) {
             // Its transparent texels must decode as exactly 0, which only the BC formats are checked for.
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: GUI atlas kept as RGBA8888 ({} cannot keep its transparent texels exact).", name, target);
+            TesseraLogs.detail(LOGGER, "Atlas {}: GUI atlas kept as RGBA8888 ({} cannot keep its transparent texels exact).", name, target);
             return null;
         }
 
@@ -149,12 +150,12 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                     : alignedLevel < 0 ? "not every animated sprite is made of whole 4x4 blocks"
                     : null;
             if (keptBecause != null) {
-                net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {} has animated sprites: kept as RGBA8888 ({}).", name, keptBecause);
+                TesseraLogs.detail(LOGGER, "Atlas {} has animated sprites: kept as RGBA8888 ({}).", name, keptBecause);
                 CompressedAtlases.keepForAnimations(atlas, AtlasPolicy.rgbaChainBytes(width, height, mipLevel));
                 return null;
             }
             if (alignedLevel < mipLevel) {
-                net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: animated sprites patched per block at mip levels {}..{}.", name, alignedLevel + 1, mipLevel);
+                TesseraLogs.detail(LOGGER, "Atlas {}: animated sprites patched per block at mip levels {}..{}.", name, alignedLevel + 1, mipLevel);
             }
         }
         // Where the chosen format can refuse an image (BC1 with one-bit alpha below its quality floor), the

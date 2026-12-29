@@ -143,7 +143,9 @@ public final class RegionUpload {
             return original;
         }
         build.translate(mesh.bytes(), 1);
-        return () -> build.upload(original, mesh, buffer, layer);
+        // Water is sorted by distance, and tripwire is seen through in the order it comes.
+        QuadFaces faces = layer < TerrainRegions.TRANSLUCENT ? QuadFaces.split(mesh.bytes(), DefaultVertexFormat.BLOCK.getVertexSize()) : null;
+        return () -> build.upload(original, mesh, buffer, layer, faces);
     }
 
     //? >=1.21 {
@@ -182,7 +184,7 @@ public final class RegionUpload {
     }
 
     /** The mutable origin is safe to inspect again only on the render thread. */
-    private void upload(Runnable original, LayerMesh mesh, VertexBuffer buffer, int layer) {
+    private void upload(Runnable original, LayerMesh mesh, VertexBuffer buffer, int layer, QuadFaces faces) {
         BlockPos origin = section.tessera$origin();
         if (cancelled || buffer.isInvalid() || view != TerrainRegions.current()
                 || x != origin.getX() || y != origin.getY() || z != origin.getZ()) {
@@ -191,7 +193,7 @@ public final class RegionUpload {
         }
         // Once another renderer has used this particular buffer, keep it up to date in the ordinary way.
         boolean regional = ((SectionBuffer) buffer).tessera$regional() || buffer.getFormat() == null;
-        if (regional && (layer == TerrainRegions.TRANSLUCENT ? view.uploadTranslucent(this, buffer, mesh) : view.upload(this, buffer, layer, mesh))) {
+        if (regional && (layer == TerrainRegions.TRANSLUCENT ? view.uploadTranslucent(this, buffer, mesh) : view.upload(this, buffer, layer, mesh, faces))) {
             mesh.close();
         } else {
             translate(mesh.bytes(), -1);

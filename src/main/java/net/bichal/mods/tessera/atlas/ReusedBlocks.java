@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.util.ParallelWork;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -269,7 +270,7 @@ public final class ReusedBlocks {
     /** What came of it, once every level is done. */
     void report(String atlas) {
         if (reused > 0) {
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: {}% of its blocks taken from atlases encoded before, {} encoded.", atlas,
+            TesseraLogs.detail(LOGGER, "Atlas {}: {}% of its blocks taken from atlases encoded before, {} encoded.", atlas,
                     Math.round(100.0 * reused / (reused + encoded)), encoded);
         }
         reused = encoded = 0;

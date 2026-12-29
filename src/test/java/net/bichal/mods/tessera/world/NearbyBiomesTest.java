@@ -4,14 +4,21 @@ package net.bichal.mods.tessera.world;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.util.CubicSampler;
 import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 class NearbyBiomesTest {
@@ -62,6 +69,30 @@ class NearbyBiomesTest {
         world.replaceAll((at, old) -> Holder.direct(null));
         ClientTicks.next();
         lookAround(0, 0, 0);
+    }
+
+    /** From one biome everywhere to more of them than it keeps apart. */
+    @Test
+    void mixesTheColoursOfTheGame() {
+        Random random = new Random(11);
+        for (int kinds : new int[]{1, 2, 3, 9, 16}) {
+            world.clear();
+            ClientTicks.next();
+            List<Holder<Biome>> some = Stream.generate(() -> Holder.<Biome>direct(null)).limit(kinds).toList();
+            Map<Holder<Biome>, Vec3> colors = new IdentityHashMap<>();
+            some.forEach(biome -> colors.put(biome, new Vec3(random.nextDouble(), random.nextDouble(), random.nextDouble())));
+            for (int i = 0; i < 40; i++) {
+                Vec3 at = new Vec3(random.nextDouble() * 8 - 4, random.nextDouble() * 8 - 4, random.nextDouble() * 8 - 4);
+                CubicSampler.Vec3Fetcher fetcher = (x, y, z) -> {
+                    world.computeIfAbsent(BlockPos.asLong(x, y, z), place -> some.get(random.nextInt(kinds)));
+                    return colors.get(all.getNoiseBiomeAtQuart(x, y, z));
+                };
+                Vec3 game = CubicSampler.gaussianSampleVec3(at, fetcher), ours = nearby.mixed(at, fetcher);
+                assertNotNull(ours);
+                assertEquals(0, game.distanceTo(ours), 1e-12, kinds + " biomes");
+            }
+        }
+        assertNull(nearby.mixed(new Vec3(500, 0, 0), (x, y, z) -> Vec3.ZERO), "a biome for each place is too many");
     }
 }
 //?}

@@ -9,8 +9,6 @@ import org.lwjgl.system.MemoryUtil;
 /** A letter: four vertices of position, colour, texture and light. */
 public final class GlyphCompiler {
 
-    private static final ThreadLocal<Vector3f> TEMP = ThreadLocal.withInitial(Vector3f::new);
-
     private GlyphCompiler() {
     }
 
@@ -32,7 +30,7 @@ public final class GlyphCompiler {
         float topSlant = italic ? 1.0F - 0.25F * shape.up : 0.0F, bottomSlant = italic ? 1.0F - 0.25F * shape.down : 0.0F;
         int abgr = ((int) (alpha * 255.0F) & 255) << 24 | ((int) (blue * 255.0F) & 255) << 16
                 | ((int) (green * 255.0F) & 255) << 8 | (int) (red * 255.0F) & 255;
-        Vector3f temp = TEMP.get();
+        Vector3f temp = ModelVertices.temp();
         long p = out.tessera$reserveVertices(4);
         put(p, matrix.transformPosition(left + topSlant, top, 0.0F, temp), abgr, shape.u0, shape.v0, light);
         put(p + DirectVertexWriter.TEXT, matrix.transformPosition(left + bottomSlant, bottom, 0.0F, temp), abgr, shape.u0, shape.v1, light);

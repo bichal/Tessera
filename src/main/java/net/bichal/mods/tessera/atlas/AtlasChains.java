@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
+import net.bichal.mods.tessera.util.TesseraLogs;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,7 +86,7 @@ public final class AtlasChains {
                 levels.add(new CompressedLevel(level, one.width(), one.height(), one.blocks()));
             }
             VramBudgetEngine.warnIfOver(atlasLocation, levels.stream().mapToLong(CompressedLevel::bytes).sum());
-            net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas {}: all {} mip level(s) served from one disk cache entry.", atlasLocation, levels.size());
+            TesseraLogs.detail(LOGGER, "Atlas {}: all {} mip level(s) served from one disk cache entry.", atlasLocation, levels.size());
             return new CompressedAtlas(atlasLocation, target, levels, requestedMaxLevel, Map.of(), encoding);
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("Ignoring unreadable chain entry for atlas {}", atlasLocation, e);

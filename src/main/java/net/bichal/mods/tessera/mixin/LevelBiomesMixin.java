@@ -24,6 +24,7 @@ public abstract class LevelBiomesMixin {
             if (tessera$nearby == null) {
                 tessera$nearby = new NearbyBiomes(cir.getReturnValue());
             }
+            tessera$nearby.used();
             cir.setReturnValue(tessera$nearby);
         }
     }

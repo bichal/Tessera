@@ -273,6 +273,12 @@ looks the same.
   one entry in the buffer of uniforms, where each section had its own. Sections that are still fading in are drawn apart, as
   they need their own time, and tripwire is left to the game. A mod that asks a section for its buffers gets them: the vertices
   are read back from the region first. From 26.2 on the game can draw with Vulkan, and its own way stays.
+- **Both kinds of regions**: a side of a block that faces away from you cannot be seen. The graphics card finds that out, but only after
+  working out where its corners are. The worker that builds a section puts its quads in order by the side they face, and only the
+  runs of sides that can be seen from the block the camera is in are drawn: three of six for a section you are not inside of. Quads
+  that are not flat along an axis, as those of flowers, are always drawn, and so is everything where a mod draws without perspective.
+  The lists are made again when the camera goes into another block. With render distance 12 in a forest by a river seen from above, 61%
+  of the corners are left, in as many draws as before.
 - **26.4**: the game writes the list of draws of each layer again in every frame. `TerrainDraws` keeps it for as long as the same
   sections are in view with the same meshes, none is fading in, and nothing has moved in the shared buffers.
 - **1.21.5 to 26.2**: the same vertex array and index buffer are not bound again for each section.
