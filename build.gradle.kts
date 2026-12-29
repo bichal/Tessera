@@ -107,6 +107,13 @@ if (legacySodium != null || embeddium1 != null) {
     }
 }
 
+// The banner of NeoForge's mod list ([mod] banner), under a name without a folder. Fabric's shows none.
+if (!modProps.isFabric) {
+    tasks.named<ProcessResources>("processResources") {
+        from(rootProject.file("docs/media/banner.png")) { rename { "tessera_banner.png" } }
+    }
+}
+
 // What writes the language files (the `data` run) has no use in the game, which reads the files.
 // Nor has the self-test, but for the class that starts it: only selftestProd runs it from the jar.
 val selftestProd = gradle.startParameter.taskNames.any { it.endsWith("selftestProd", ignoreCase = true) }

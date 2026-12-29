@@ -244,6 +244,10 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   the fog. A crash in these also turned nothing off.
 - An error while another mod asked for the buffers of a section could end the game. The sections are drawn the game's own way now.
 - A `cacheDirectory` that is no name for a directory, as `a?b` on Windows, ended in an error with every atlas. The usual one is used.
+- With Embeddium the game ended as its video settings were opened, on 1.20.2 to 1.20.6 (0.5.5-beta.2 only): it could not take the name of
+  Tessera's banner in the jar.
+- Tessera's settings never showed within Embeddium 1.0 (1.21.1 to 1.21.4, 0.5.5-beta.2 only): each page and group of options needs a
+  name of its own there, and all that said so was a line in the log.
 - Another mod that keeps the game going after an error in the middle of a frame could leave the next one with the buffers or biomes
   of the last.
 

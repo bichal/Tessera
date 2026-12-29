@@ -19,7 +19,9 @@ issues = "https://github.com/bichal/Tessera/issues"
 # Fabric and NeoForge, banner (wide) over the description in NeoForge's. The
 # README uses the banner too; the sites have logo.png, the icon in its full size.
 icon = "docs/media/icon.png"
-banner = "docs/media/banner.png"
+# Where it is in the jar (build.gradle.kts puts it there): Embeddium asks for the logo of a mod with settings in its screen
+# without a folder in its name, and the game ends if it has one.
+banner = "tessera_banner.png"
 # Fabric: the settings open from Mod Menu (TesseraModMenu).
 mod_menu = true
 

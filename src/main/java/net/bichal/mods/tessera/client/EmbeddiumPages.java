@@ -47,21 +47,26 @@ public final class EmbeddiumPages {
             for (Options.Section section : options.sections) {
                 ImmutableList.Builder<OptionGroup> groups = ImmutableList.builder();
                 for (Options.Group group : section.groups()) {
-                    OptionGroup.Builder built = OptionGroup.createBuilder();
+                    OptionGroup.Builder built = group(group.key());
                     group.options().forEach(option -> built.add(new Row<>(OptionRow.of(option, options), storage)));
                     groups.add(built.build());
                 }
                 event.addPage(page(section.key(), text(section.key()), groups.build()));
             }
             event.addPage(page("own_screen", text("ownScreen"),
-                    ImmutableList.of(OptionGroup.createBuilder().add(new Row<>(OptionRow.ownScreen(options), storage)).build())));
+                    ImmutableList.of(group("own_screen").add(new Row<>(OptionRow.ownScreen(options), storage)).build())));
         } catch (LinkageError | RuntimeException e) {
             LoggerFactory.getLogger("Tessera").warn("This version of Embeddium cannot show Tessera's settings", e);
         }
     }
 
+    /** It takes none without a name, and no two things of the same: some settings are called as their section is. */
+    private static OptionGroup.Builder group(String key) {
+        return OptionGroup.createBuilder().setId(OptionIdentifier.create(Tessera.MOD_ID, "group_" + key));
+    }
+
     private static OptionPage page(String key, Component name, ImmutableList<OptionGroup> groups) {
-        return new OptionPage(OptionIdentifier.create(Tessera.MOD_ID, key), name, groups);
+        return new OptionPage(OptionIdentifier.create(Tessera.MOD_ID, "page_" + key), name, groups);
     }
 
     /** Asked to save once, however many options have changed. */
