@@ -71,7 +71,7 @@ public final class SodiumPages implements ConfigEntryPoint {
             return;
         }
         var mod = builder.registerOwnModOptions().setColorTheme(builder.createColorTheme().setBaseThemeRGB(COLOUR))
-                .setNonTintedIcon(TesseraCompat.id("textures/gui/icon.png"));
+                .setNonTintedIcon(TesseraCompat.id("icon.png"));
         pages.forEach(mod::addPage);
     }
 

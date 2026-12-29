@@ -61,7 +61,7 @@ if(MSVC)
     target_compile_options(astcenc PRIVATE $<$<CONFIG:Release>:/O2> /fp:precise /Gy /Gw)
 else()
     # Not -ffast-math, and no FMA contraction: results must match astcenc's own builds.
-    target_compile_options(astcenc PRIVATE -O3 -ffp-contract=off -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections
+    target_compile_options(astcenc PRIVATE -O2 -ffp-contract=off -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections
         -fno-asynchronous-unwind-tables -fno-unwind-tables)
 endif()
 
@@ -85,7 +85,7 @@ if(MSVC)
     target_compile_options(basisu_bc7f PRIVATE $<$<CONFIG:Release>:/O2> /fp:fast /bigobj /GR- /W0 /Gy /Gw)
 else()
     # Its authors ask for -fno-strict-aliasing: it reads blocks through pointers of other types.
-    target_compile_options(basisu_bc7f PRIVATE -O3 -ffast-math -fno-strict-aliasing -fno-exceptions -fno-rtti -w
+    target_compile_options(basisu_bc7f PRIVATE -O2 -ffast-math -fno-strict-aliasing -fno-exceptions -fno-rtti -w
         -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables)
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
         target_compile_options(basisu_bc7f PRIVATE -msse4.1)
@@ -116,6 +116,12 @@ foreach(exact frame_kernel.cpp mip_kernel.cpp bc1_punch_through.cpp)
             "-fno-fast-math;-ffp-contract=off")
     endif()
 endforeach()
+
+# -O2 for the rest: -O3 makes the library a quarter larger and nothing else faster, and the mip levels slower.
+if(NOT MSVC)
+    set_property(SOURCE ${VENDOR_DIR}/bc7enc.cpp ${CMAKE_CURRENT_SOURCE_DIR}/bc7_colour.cpp ${CMAKE_CURRENT_SOURCE_DIR}/bc1_encoder.cpp
+        APPEND PROPERTY COMPILE_OPTIONS -O3)
+endif()
 
 target_include_directories(tessera_bridge PRIVATE ${VENDOR_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/vendor/icbc ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tessera_bridge PRIVATE astcenc basisu_bc7f)
@@ -171,7 +177,7 @@ if(MSVC)
     target_compile_options(tessera_bridge PRIVATE /EHs-c-)
 else()
     target_compile_options(tessera_bridge PRIVATE
-        -O3 -ffast-math -fno-exceptions -fno-rtti -fomit-frame-pointer -ffunction-sections -fdata-sections
+        -O2 -ffast-math -fno-exceptions -fno-rtti -fomit-frame-pointer -ffunction-sections -fdata-sections
         -fno-asynchronous-unwind-tables -fno-unwind-tables -fstack-protector-strong
     )
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")

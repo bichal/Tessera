@@ -144,6 +144,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - A 4x4 block without a visible texel keeps its mean colour instead of turning black, so that a filter that reaches into it
   finds the colour around. The disk cache is filled again once for that.
 - `gpuCompression` no longer needs the native library: its blocks are checked with the decoder in Java without it.
+- Smaller files: the self-tests are no longer in the jar and its icon is there once, and the native library is 9% smaller, with the
+  same blocks and the same speed.
 
 ### Removed
 

@@ -31,7 +31,8 @@ public final class TesseraSelfTest {
         void tick(Minecraft mc, int tick) throws IOException;
     }
 
-    public static final boolean ENABLED = Boolean.getBoolean("tessera.selftest");
+    /** Never in a released jar, which has nothing else of this package. */
+    public static final boolean ENABLED = Boolean.getBoolean("tessera.selftest") && TesseraSelfTest.class.getResource("OpenGlRun.class") != null;
 
     static final Logger LOGGER = LoggerFactory.getLogger("Tessera/SelfTest");
 

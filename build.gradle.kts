@@ -65,9 +65,6 @@ if (sodiumApi != null) {
     dependencies.add(if (modProps.isFabric && modProps.obfuscated) "modCompileOnly" else "compileOnly", "net.caffeinemc:sodium-$loader-api:$sodiumApi") {
         isTransitive = false
     }
-    tasks.named<ProcessResources>("processResources") {
-        from(rootProject.file("docs/media/icon.png")) { into("assets/tessera/textures/gui") }
-    }
 } else {
     tasks.named<ProcessResources>("processResources") {
         filesMatching("fabric.mod.json") { filter { line -> if ("sodium:config_api_user" in line) null else line } }
@@ -111,7 +108,14 @@ if (legacySodium != null || embeddium1 != null) {
 }
 
 // What writes the language files (the `data` run) has no use in the game, which reads the files.
-tasks.named<Jar>("jar") { exclude("net/bichal/mods/tessera/datagen/lang/**") }
+// Nor has the self-test, but for the class that starts it: only selftestProd runs it from the jar.
+val selftestProd = gradle.startParameter.taskNames.any { it.endsWith("selftestProd", ignoreCase = true) }
+tasks.named<Jar>("jar") {
+    exclude("net/bichal/mods/tessera/datagen/lang/**")
+    if (!selftestProd) {
+        exclude { it.path.startsWith("net/bichal/mods/tessera/selftest/") && !it.name.startsWith("TesseraSelfTest") && !it.isDirectory }
+    }
+}
 
 // ---- Self-test: a headless game client that checks what Tessera did to its textures (TesseraSelfTest) ----
 //
