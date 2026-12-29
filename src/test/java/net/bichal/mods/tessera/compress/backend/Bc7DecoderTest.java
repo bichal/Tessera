@@ -87,6 +87,31 @@ class Bc7DecoderTest {
         assertTrue(psnr > 45, psnr + " dB");
     }
 
+    /** With the shared low bit of mode 6 at 0, an opaque texel comes back with alpha 254 and shows what is behind it. */
+    @Test
+    void opaqueBlocksStayOpaque() {
+        Random random = new Random(5);
+        int width = 64, height = 64;
+        ByteBuffer plain = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer noisy = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
+        int[] colours = new int[width / 4 * (height / 4)];
+        for (int i = 0; i < colours.length; i++) {
+            // Black, white and every grey between them that is even in all channels, then anything.
+            colours[i] = 0xFF000000 | (i < 128 ? i * 2 * 0x010101 : random.nextInt() & 0xFFFFFF);
+        }
+        for (int i = 0; i < width * height; i++) {
+            plain.putInt(i * 4, colours[i / width / 4 * (width / 4) + i % width / 4]);
+            noisy.putInt(i * 4, 0xFF000000 | random.nextInt() & 0xFFFFFF);
+        }
+        for (ByteBuffer image : new ByteBuffer[]{plain, noisy}) {
+            ByteBuffer decoded = Bc7Decoder.decode(SoftwareBc7Encoder.encode(image, width, height), width, height);
+            for (int i = 0; i < width * height; i++) {
+                assertEquals(255, decoded.get(i * 4 + 3) & 0xFF, "texel " + i + ", colour " + Integer.toHexString(image.getInt(i * 4)));
+            }
+        }
+        assertTrue(psnr(plain, Bc7Decoder.decode(SoftwareBc7Encoder.encode(plain, width, height), width, height)) > 48);
+    }
+
     private static void assertSameAsNative(ByteBuffer blocks, int width, int height) {
         ByteBuffer expected = JniCompressionBackend.decompressBc7(blocks, width, height);
         assertNotNull(expected);

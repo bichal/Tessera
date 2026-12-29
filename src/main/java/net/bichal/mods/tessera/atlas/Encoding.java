@@ -13,7 +13,7 @@ import net.bichal.mods.tessera.config.Config;
  */
 public record Encoding(int quality, String encoder) {
 
-    static final String NATIVE = "n", SOFTWARE = "s2";
+    static final String NATIVE = "n", SOFTWARE = "s3";
     /** Bump when the compute shader's output changes. */
     private static final String COMPUTE = "g3";
     /** Bump when the output of the shaders of {@code everythingOnGpu} changes. */

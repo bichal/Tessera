@@ -201,6 +201,10 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   share a compressed 4x4 block, which cannot hold sixteen unrelated colours, and the game places sprites by name. With
   `arrangeAtlases` those that look alike share their blocks. On vanilla's block atlas that level goes from 22.7 to 30.6 dB,
   and the one before from 28.6 to 33.5.
+- Without the native library, as on Android, many blocks of opaque textures came out a step short of opaque: alpha 254 instead
+  of 255, which lets what is behind show through where a texture is drawn blended. They are encoded anew once.
+- Without the native library the mip levels of an atlas were always made with a plain average: `mipmapFilter` did nothing, and
+  leaves thinned out with distance. They are now the ones the game or `mipmapFilter` made, as with it.
 
 ## [0.5.0] - 2026-12-22
 

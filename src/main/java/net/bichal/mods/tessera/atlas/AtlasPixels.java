@@ -112,7 +112,7 @@ public final class AtlasPixels implements AutoCloseable {
         TextureAtlasSprite[] sprites = regions.toArray(new TextureAtlasSprite[0]);
         AtlasPixels atlas = assembleNative(sprites, atlasWidth, atlasHeight, mipLevel, frames);
         if (atlas == null && frames == null) {
-            atlas = new AtlasPixels(ByteBuffer.wrap(assembleInJava(sprites, atlasWidth, atlasHeight)), 1, 0L);
+            atlas = assembleInJava(sprites, atlasWidth, atlasHeight, mipLevel);
         }
         return atlas;
     }
@@ -173,24 +173,50 @@ public final class AtlasPixels implements AutoCloseable {
         return mipLevel > 0;
     }
 
-    private static byte[] assembleInJava(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight) {
+    /**
+     * How many mip levels after the base are put together from the sprites' own in Java, as {@link #assembleLevels} does:
+     * all of them, or none if a sprite lacks one.
+     */
+    static int ownLevels(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight, int mipLevel) {
+        if (MipChainBuilder.chainBytes(atlasWidth, atlasHeight, mipLevel) > Integer.MAX_VALUE) {
+            return 0;
+        }
+        for (int level = 1; level <= mipLevel; level++) {
+            if (atlasWidth >> level < 1 || atlasHeight >> level < 1 || !GameSprites.haveLevel(sprites, level)) {
+                return 0;
+            }
+        }
+        return mipLevel;
+    }
+
+    static AtlasPixels assembleInJava(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight, int mipLevel) {
+        int last = ownLevels(sprites, atlasWidth, atlasHeight, mipLevel);
+        byte[] pixels = new byte[(int) MipChainBuilder.chainBytes(atlasWidth, atlasHeight, last)];
+        for (int level = 0, offset = 0; level <= last; level++) {
+            int width = atlasWidth >> level, height = atlasHeight >> level;
+            assembleInJava(sprites, level, pixels, offset, width, height);
+            offset += width * height * 4;
+        }
+        return new AtlasPixels(ByteBuffer.wrap(pixels), last + 1, 0L);
+    }
+
+    private static void assembleInJava(TextureAtlasSprite[] sprites, int level, byte[] pixels, int offset, int atlasWidth, int atlasHeight) {
         // Each sprite writes its own rectangle of the atlas, so groups of sprites are copied in
         // parallel. A rectangle that does not fit is left out.
-        byte[] atlas = new byte[atlasWidth * atlasHeight * 4];
         int[] chunks = spriteChunks(sprites);
         ParallelWork.forEach(chunks.length - 1, group -> {
             int[] row = new int[0];
             // Rows go in with one bulk copy each: no per-texel stores, which are slow before the JIT compiles them.
-            IntBuffer atlasInts = ByteBuffer.wrap(atlas).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+            IntBuffer atlasInts = ByteBuffer.wrap(pixels, offset, atlasWidth * atlasHeight * 4).slice().order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
             for (int i = chunks[group], end = chunks[group + 1]; i < end; i++) {
                 TextureAtlasSprite sprite = sprites[i];
-                int padding = GameSprites.padding(sprite);
-                int contentWidth = sprite.contents().width();
-                int contentHeight = sprite.contents().height();
+                int padding = GameSprites.padding(sprite) >> level;
+                int contentWidth = Math.max(1, sprite.contents().width() >> level);
+                int contentHeight = Math.max(1, sprite.contents().height() >> level);
                 int width = contentWidth + 2 * padding;
                 int height = contentHeight + 2 * padding;
-                int originX = sprite.getX();
-                int originY = sprite.getY();
+                int originX = sprite.getX() >> level;
+                int originY = sprite.getY() >> level;
                 if (originX < 0 || originY < 0 || originX + width > atlasWidth || originY + height > atlasHeight) {
                     continue;
                 }
@@ -203,7 +229,7 @@ public final class AtlasPixels implements AutoCloseable {
                     if (sy != readY) {
                         readY = sy;
                         // The sprite row goes in the middle; its edge texels repeat over the padding.
-                        GameSprites.spriteRow(sprite, sy, row);
+                        GameSprites.spriteRow(sprite, level, contentWidth, sy, row);
                         System.arraycopy(row, 0, row, padding, contentWidth);
                         for (int x = 0; x < padding; x++) {
                             row[x] = row[padding];
@@ -214,6 +240,5 @@ public final class AtlasPixels implements AutoCloseable {
                 }
             }
         });
-        return atlas;
     }
 }

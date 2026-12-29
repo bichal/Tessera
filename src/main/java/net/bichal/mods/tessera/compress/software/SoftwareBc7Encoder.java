@@ -364,12 +364,14 @@ public final class SoftwareBc7Encoder {
     /**
      * Stored value per channel ({@code stored[c]}) and its 8-bit reconstruction
      * ({@code rec[c]}). Mode 6: 7 bits plus one p-bit shared by the endpoint's
-     * channels, picked for the smaller error.
+     * channels, picked for the smaller error. For an opaque end only the p-bit 1 will do, whatever the
+     * colours lose by it: with the other one alpha is 254 at most, which shows on translucent render types.
      */
     static void quantize(float[] e, int[] stored, int[] rec, int count, int bits, boolean mode6) {
         if (mode6) {
+            boolean opaque = count == 4 && e[3] > 254.5f;
             float bestError = Float.MAX_VALUE;
-            for (int p = 0; p <= 1; p++) {
+            for (int p = opaque ? 1 : 0; p <= 1; p++) {
                 float error = 0;
                 for (int c = 0; c < count; c++) {
                     int v = Math.max(0, Math.min(127, Math.round((e[c] - p) / 2f)));

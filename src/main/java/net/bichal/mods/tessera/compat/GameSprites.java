@@ -219,24 +219,36 @@ public final class GameSprites {
         return result;
     }
 
+    /** Whether every one of {@code sprites} has an image for a mip level, with room for its first frame. */
+    public static boolean haveLevel(TextureAtlasSprite[] sprites, int level) {
+        for (TextureAtlasSprite sprite : sprites) {
+            NativeImage[] images = sprite.contents().byMipLevel;
+            if (level >= images.length || !isOpen(images[level])
+                    || Math.max(1, sprite.contents().width() >> level) > images[level].getWidth()
+                    || Math.max(1, sprite.contents().height() >> level) > images[level].getHeight()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
-     * Row {@code y} of a sprite's first frame, as ABGR, into {@code dst[0, width)}. From 1.21.10 on,
-     * an RGBA image (every stitched sprite) is copied straight from its memory, which holds ABGR
-     * ints already, instead of one checked call per pixel.
+     * Row {@code y} of a sprite's first frame at a mip level, as ABGR, into {@code dst[0, width)}. An RGBA image (every
+     * stitched sprite) is copied straight from its memory, which holds ABGR ints already, instead of one checked call
+     * per pixel.
+     *
+     * @param width of the frame at that level
      */
-    public static void spriteRow(TextureAtlasSprite sprite, int y, int[] dst) {
-        int width = sprite.contents().width();
-        //? >=1.21.10 {
-        /*NativeImage strip = sprite.contents().byMipLevel[0];
+    public static void spriteRow(TextureAtlasSprite sprite, int level, int width, int y, int[] dst) {
+        NativeImage strip = sprite.contents().byMipLevel[level];
         long texels = texels(strip);
         if (texels != 0L && y >= 0 && y < strip.getHeight() && width <= strip.getWidth()) {
             MemoryUtil.memIntBuffer(texels + (long) y * strip.getWidth() * 4, width)
                     .get(0, dst, 0, width);
             return;
         }
-        *///?}
         for (int x = 0; x < width; x++) {
-            dst[x] = spriteAbgr(sprite, 0, x, y);
+            dst[x] = abgr(strip, x, y);
         }
     }
 

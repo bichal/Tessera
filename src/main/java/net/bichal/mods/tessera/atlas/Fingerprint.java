@@ -50,12 +50,13 @@ public record Fingerprint(String digest, AtlasFormats.Alpha alpha, int width, in
         return frames != null ? null : inJava(sprites, atlasWidth, atlasHeight, mipLevel);
     }
 
-    private static Fingerprint inJava(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight, int mipLevel) {
+    static Fingerprint inJava(TextureAtlasSprite[] sprites, int atlasWidth, int atlasHeight, int mipLevel) {
         MessageDigest digest = TesseraHasher.newDigest();
         ByteBuffer head = ByteBuffer.allocate(Integer.BYTES * 4).order(ByteOrder.LITTLE_ENDIAN);
         head.putInt(atlasWidth).putInt(atlasHeight).putInt(mipLevel).putInt(sprites.length);
         digest.update(head.array());
 
+        int ownLevels = AtlasPixels.ownLevels(sprites, atlasWidth, atlasHeight, mipLevel);
         // Each sprite is digested on its own, in parallel; the atlas digest takes those in order.
         byte[][] spriteDigests = new byte[sprites.length][];
         AtlasFormats.Alpha[] alphas = new AtlasFormats.Alpha[sprites.length];
@@ -89,7 +90,7 @@ public record Fingerprint(String digest, AtlasFormats.Alpha alpha, int width, in
                     int sy = Math.max(0, Math.min(maxY, y - padding));
                     if (sy != readY) {
                         readY = sy;
-                        GameSprites.spriteRow(sprite, sy, texels);
+                        GameSprites.spriteRow(sprite, 0, contentWidth, sy, texels);
                         for (int x = 0; x < contentWidth; x++) {
                             int a = texels[x] >>> 24;
                             alphaAnd &= a;
@@ -103,6 +104,15 @@ public record Fingerprint(String digest, AtlasFormats.Alpha alpha, int width, in
                         rowInts.put(0, texels, 0, width);
                     }
                     spriteDigest.update(row, 0, width * 4);
+                }
+                // Nor can its mip levels be told from the base: how they are made is a setting, or up to the pack.
+                for (int level = 1; level <= ownLevels; level++) {
+                    int levelWidth = Math.max(1, contentWidth >> level), levelHeight = Math.max(1, sprite.contents().height() >> level);
+                    for (int y = 0; y < levelHeight; y++) {
+                        GameSprites.spriteRow(sprite, level, levelWidth, y, texels);
+                        rowInts.put(0, texels, 0, levelWidth);
+                        spriteDigest.update(row, 0, levelWidth * 4);
+                    }
                 }
                 AtlasFormats.Alpha alpha = blended != 0 ? AtlasFormats.Alpha.BLENDED
                         : alphaAnd == 0xFF ? AtlasFormats.Alpha.OPAQUE : AtlasFormats.Alpha.BINARY;
