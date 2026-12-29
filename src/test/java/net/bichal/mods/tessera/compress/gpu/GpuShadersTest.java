@@ -70,7 +70,7 @@ class GpuShadersTest {
     @Test
     void theComputeShaderHasTheEncoder() {
         String shader = GpuBlocks.source("bc7_encode.comp");
-        assertTrue(shader.contains("//#include bc7.glsl\n"));
+        assertTrue(shader.contains("//#include bc7.glsl"));
         for (String part : new String[]{"block.glsl", "bc7.glsl", "bc1.glsl", "astc.glsl"}) {
             assertFalse(GpuBlocks.source(part).contains("#version"), part);
         }

@@ -5,6 +5,8 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-29
+
 ### Added
 
 - Minecraft 1.20 to 1.20.6, on NeoForge and Fabric. The file for 1.20 and 1.20.1 is for Forge as well.

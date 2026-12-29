@@ -184,6 +184,14 @@ final class MovingSprites {
         ShaderUnits.bind(ShaderUnits.movingUnit(), texture, 0);
     }
 
+    /**
+     * The mip level to take a frame from: the last one with a whole texel of it. NeoForge and Forge give an atlas all its levels up to
+     * 1.21.10 even if a sprite is too small for them, and leave such a sprite's images of those without anything in them.
+     */
+    static int source(int level, int width, int height) {
+        return Math.min(level, 31 - Integer.numberOfLeadingZeros(Math.min(width, height)));
+    }
+
     /** False if the game is closing its images: another atlas is on its way. */
     private boolean upload(Strip strip, int sprite, int place, int frame) {
         SpriteContents contents = strip.sprite().contents();
@@ -191,14 +199,15 @@ final class MovingSprites {
         int[] at = place == 0 ? places.first() : places.second();
         int column = frame % strip.columns(), row = frame / strip.columns(), padding = strip.sprite().padding();
         for (int level = 0; level <= levels; level++) {
-            long texels = GameSprites.texels(images[level]);
-            int w = strip.width() >> level, h = strip.height() >> level;
-            if (texels == 0L || w == 0 || h == 0) {
+            int from = source(level, strip.width(), strip.height());
+            long texels = GameSprites.texels(images[from]);
+            int w = Math.max(1, strip.width() >> level), h = Math.max(1, strip.height() >> level);
+            if (texels == 0L) {
                 return false;
             }
-            int left = column * contents.width() >> level, top = row * contents.height() >> level, stride = images[level].getWidth();
-            if (padding >> level > 0) {
-                texels = padded(texels, stride, left, top, contents.width() >> level, contents.height() >> level, padding >> level, w, h);
+            int left = column * contents.width() >> from, top = row * contents.height() >> from, stride = images[from].getWidth();
+            if (padding >> from > 0) {
+                texels = padded(texels, stride, left, top, contents.width() >> from, contents.height() >> from, padding >> from, w, h);
                 stride = w;
                 left = top = 0;
             }

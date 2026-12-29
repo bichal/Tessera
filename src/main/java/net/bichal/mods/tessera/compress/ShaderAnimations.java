@@ -119,8 +119,12 @@ public final class ShaderAnimations {
     public record Strip(Placed sprite, int width, int height, int columns, int[] frames, int[] at) {
     }
 
-    /** The atlas with every frame: its height, and where they are. With {@code splitAnimations}, without any of them. */
-    public record Layout(int width, int height, List<Strip> strips) {
+    /**
+     * The atlas with every frame: its height, and where they are.
+     *
+     * @param split {@code splitAnimations}: without any of them. As it was laid out, whatever {@link #way} says by the time it is encoded
+     */
+    public record Layout(int width, int height, List<Strip> strips, boolean split) {
     }
 
     /** The height the atlas being laid out on this thread needs for its frames, or 0 to leave it alone. */
@@ -156,8 +160,8 @@ public final class ShaderAnimations {
                     layout == null ? "none" : layout.height());
             return null;
         }
-        layout = new Layout(width, height, layout.strips());
-        if (cell(layout) == 0 || split() && !MovingSprites.possible(layout.strips(), mipLevel)) {
+        layout = new Layout(width, height, layout.strips(), layout.split());
+        if (cell(layout) == 0 || layout.split() && !MovingSprites.possible(layout.strips(), mipLevel)) {
             LOGGER.warn("The shaders do not play the {} animations of {}: too many or too large for this graphics card, or their images cannot be read.",
                     layout.strips().size(), atlas);
             return null;
@@ -231,7 +235,7 @@ public final class ShaderAnimations {
         while (!AtlasShaders.tellsApart(width, height)) {
             height += unit;
         }
-        return new Layout(width, height, List.copyOf(strips));
+        return new Layout(width, height, List.copyOf(strips), !withFrames);
     }
 
     private static int align(int value, int unit) {
@@ -314,12 +318,13 @@ public final class ShaderAnimations {
         boolean released;
 
         Playing(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int map, int[] frames, int firstLevel,
-                int mipLevel, boolean split) {
+                int mipLevel) {
             super(atlas, layout.strips().stream().map(strip -> strip.sprite().contents()).toList(), spritesByState);
             this.layout = layout;
             this.map = map;
             this.frames = frames;
             int animations = layout.strips().size();
+            boolean split = layout.split();
             this.clocks = new Clock[animations];
             boolean[] blended = new boolean[animations];
             for (int i = 0; i < animations; i++) {
@@ -476,7 +481,7 @@ public final class ShaderAnimations {
                 }
             }
             GL11.glGenTextures(textures);
-            now = new Playing(atlas, layout, spritesByState, textures[TABLES], Arrays.copyOf(textures, TABLES), firstLevel, mipLevel, split());
+            now = new Playing(atlas, layout, spritesByState, textures[TABLES], Arrays.copyOf(textures, TABLES), firstLevel, mipLevel);
             final Playing created = now;
             ShaderUnits.fill(created.map, ShaderUnits.mapUnit(), () -> {
                 GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 2); // a row of an odd number of cells is not padded

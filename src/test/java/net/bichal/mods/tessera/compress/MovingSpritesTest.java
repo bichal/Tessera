@@ -62,4 +62,15 @@ class MovingSpritesTest {
         Places places = MovingSprites.arrange(List.of(strips), new boolean[50], 4);
         assertTrue(places.width() * places.height() * 4 <= 72 << 10, places.width() + "x" + places.height());
     }
+
+    /** Up to 1.21.10 NeoForge keeps every level of the atlas, whatever the size of its sprites. */
+    @Test
+    void aSpriteTooSmallForALevelIsTakenFromTheLastOneItHas() {
+        assertEquals(3, MovingSprites.source(4, 8, 8));
+        assertEquals(3, MovingSprites.source(4, 32, 8));
+        assertEquals(0, MovingSprites.source(4, 1, 16));
+        for (int level = 0; level <= 4; level++) {
+            assertEquals(level, MovingSprites.source(level, 16, 16));
+        }
+    }
 }

@@ -38,8 +38,6 @@ offer_download = true
 artifact = "net.bichal.mods:celeris-{mc}"
 maven = "https://bichal.github.io/Celeris/maven"
 repo = "bichal/Celeris"
-# 0.4.5 is not released yet: CI builds Celeris's main branch. Remove this line once it is.
-ci_build_from_source = true
 
 # JNI bridge (native/, CMake), staged from natives/<os>/<arch>/ into the jar: the encoders below, with
 # SIMD on every CPU. Without a library for the system (Android launchers run on bionic libc, which cannot load

@@ -70,7 +70,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         this.current = current;
         this.animated = AtlasPolicy.classify(sprites) == AtlasPolicy.Kind.ANIMATED;
         this.played = animated ? ShaderAnimations.layoutOf(name, sprites, width, height, mipLevel) : null;
-        this.frames = ShaderAnimations.split() ? null : played;
+        this.frames = played == null || played.split() ? null : played;
     }
 
     /** Compresses {@code atlas}, if it should be. */
