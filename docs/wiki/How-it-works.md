@@ -400,6 +400,14 @@ An image of Vulkan cannot change its format, so the atlas gets a new one. The ga
 device for compressed formats, and answers with one of them when it asks what the new image's format is in Vulkan. The game's
 code also sends the blocks, those of the frames of animations included, and frees the old image once nothing uses it.
 
+Textures outside the atlases are read back first. The game makes images that can be drawn with and written to; Tessera adds that they can be read, which costs
+nothing. The panorama's six sides are layers of one image, and the game only knows how to copy the first, so it is told which one is meant.
+
+Vulkan has no texture units. A pipeline has a list of what its shaders read, each by its name, and all of it has to be there when something is drawn. From 26.3 on
+the game compiles its shaders itself, and Tessera has its say at four places: the text of a shader before it is compiled, the list of the pipeline, the start of a
+render pass, where its textures are given along, and before the first one, when they are made. The shaders are the ones that OpenGL gets. If the game's compiler
+does not take one, the game's own is compiled instead, and what needed it is turned off.
+
 ## Outside the atlases, and in RAM
 
 - After uploading an atlas the game keeps every sprite's image in RAM, with its mip levels, and never reads the mip
@@ -409,7 +417,7 @@ code also sends the blocks, those of the frames of animations included, and free
 - `compressLooseTextures` covers the textures that are in no atlas. It takes only those the game loads from a resource
   pack's image and never writes again, under `textures/entity`, `textures/models` and the panorama. Fonts, the GUI, the
   sky, maps, skins and the normal and specular maps of shader packs are left alone. The pixels are read back from
-  OpenGL without waiting for it, so what a mod changed while loading is kept, and encoded in the background as BC7
+  the graphics card without waiting for it, so what a mod changed while loading is kept, and encoded in the background as BC7
   (or ASTC 4x4). Every channel of every texel counts, invisible ones too: empty texels have to come back as exactly
   0, and a texture that would fall below 38 dB PSNR stays as it was.
 - `trimAtlases` works on the game's own layout: it only doubles an atlas's size, so one whose sprites end just past a

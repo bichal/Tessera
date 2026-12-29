@@ -8,12 +8,14 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-/** {@code animationsInShader} and {@code textureFiltering}: the same as {@link ShaderSourceMixin} for Sodium, which compiles its own shaders. */
+/** {@code animationsInShader} and {@code textureFiltering}: the same as {@link ShaderSourceMixin} for Sodium and Embeddium, which compile their own shaders. */
 @Pseudo
 //? <1.21 {
 /*@Mixin(targets = "me.jellysquid.mods.sodium.client.gl.shader.ShaderWorkarounds", remap = false) // Embeddium's too
-*///?} else
-@Mixin(targets = "net.caffeinemc.mods.sodium.client.gl.shader.ShaderWorkarounds", remap = false)
+*///?} else {
+@Mixin(targets = {"net.caffeinemc.mods.sodium.client.gl.shader.ShaderWorkarounds",
+        "org.embeddedt.embeddium.impl.gl.shader.ShaderWorkarounds"}, remap = false)
+//?}
 public abstract class SodiumShaderSourceMixin {
 
     /** Its presence tells {@link ShaderMods} that this was applied. */

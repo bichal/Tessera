@@ -46,7 +46,12 @@
 		"VertexBufferMixin",
 		"VulkanDeviceMixin",
 		"VulkanFeaturesMixin",
-		"VulkanFormatsMixin"
+		"VulkanFormatsMixin",
+		"VulkanLayersMixin",
+		"VulkanCompilerMixin",
+		"VulkanPipelineMixin",
+		"VulkanEncoderMixin",
+		"VulkanPassMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -45,7 +45,7 @@ final class SurfaceShaders {
                 + "#define TESSERA_VARIED " + (surface.varied() ? 1 : 0) + "\n"
                 + "#define TESSERA_BLENDED " + (surface.blended() ? 1 : 0) + "\n"
                 + "layout(binding = " + viewUnit + ") uniform sampler2D tessera_View;\n"
-                + (surface.surroundings() ? "layout(binding = " + groundUnit + ") uniform usampler3D tessera_Ground;\n" : "")
+                + (surface.surroundings() ? "layout(binding = " + groundUnit + ") uniform usampler2D tessera_Ground;\n" : "")
                 + FUNCTIONS;
     }
 
@@ -126,7 +126,14 @@ final class SurfaceShaders {
 
             #if TESSERA_OUTLINED || TESSERA_BLENDED
             uvec2 tessera_ground(ivec3 block) {
-                return texelFetch(tessera_Ground, block & (textureSize(tessera_Ground, 0) - 1), 0).xy;
+                if (textureSize(tessera_Ground, 0).x < GROUND_ACROSS) {
+                    return uvec2(0u);
+                }
+                ivec3 section = block >> 4 & ivec3(7, 3, 7);
+                ivec3 inside = block & 15;
+                int slot = (section.y * 8 + section.z) * 8 + section.x;
+                int at = (inside.z * 16 + inside.y) * 16 + inside.x;
+                return texelFetch(tessera_Ground, ivec2(slot & 15, slot >> 4) * 64 + ivec2(at & 63, at >> 6), 0).xy;
             }
             #endif
 
@@ -376,7 +383,7 @@ final class SurfaceShaders {
                 return color;
             }
 
-            """.replace("BIT_VARIED", VARIED + "u").replace("BIT_RELIEF", RELIEF + "u").replace("BIT_INVERTED", INVERTED + "u").replace("OPEN)", GroundMap.OPEN + "u)")
+            """.replace("BIT_VARIED", VARIED + "u").replace("BIT_RELIEF", RELIEF + "u").replace("BIT_INVERTED", INVERTED + "u").replace("OPEN)", GroundMap.OPEN + "u)").replace("GROUND_ACROSS", Integer.toString(GroundMap.ACROSS * GroundMap.SQUARE))
             .replace("PATCH_CELLS", TexturePatches.CELLS + ".0").replace("PATCH_WAYS", TexturePatches.WAYS + "")
             .replace("PATCH_SHIFTS", (TexturePatches.FLOATS / 4 - 2) + "");
 }

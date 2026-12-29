@@ -6,6 +6,7 @@ import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.ShaderMods;
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.config.TextureView;
@@ -14,12 +15,12 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
-import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL33;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
 import java.util.ArrayList;
@@ -47,10 +48,12 @@ public final class TextureFiltering {
     /** In the height: the sprite only has opaque and invisible texels. */
     private static final int CUTOUT = 0x8000;
 
-    private static int emptySprites, emptyAtlas, sampler;
-    /** The atlas in use, the texture it is and the map of its sprites; 0 for none. */
+    private static ShaderTexture emptySprites, emptyAtlas, emptyDetail, emptyPool;
+    private static int sampler;
+    /** The atlas in use, the texture it is with OpenGL and the map of its sprites; null for none. */
     private static TextureAtlas atlas;
-    private static int texture, map;
+    private static int texture;
+    private static ShaderTexture map;
     /** The map: its size, and how many texels of the atlas a cell of it stands for, each way. */
     private static int columns, rows, cell;
     private static boolean tooFine, surfaces;
@@ -81,12 +84,12 @@ public final class TextureFiltering {
 
     /** Whether the shaders filter an atlas now. */
     public static boolean active() {
-        return map != 0;
+        return map != null;
     }
 
     /** Whether the shaders of the atlas in use ask where in the world a pixel is. */
     static boolean surfaces() {
-        return map != 0 && surfaces;
+        return map != null && surfaces;
     }
 
     /** For F3: what the shaders do with the atlas now, or null for nothing. */
@@ -188,14 +191,12 @@ public final class TextureFiltering {
             TextureFiltering.cell = cell;
             TextureFiltering.columns = columns;
             TextureFiltering.rows = rows;
-            map = GL11.glGenTextures();
-            ShaderUnits.fill(map, ShaderUnits.spritesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16UI,
-                    columns, rows, 0, GL30.GL_RGBA_INTEGER, GL11.GL_UNSIGNED_SHORT, cells));
+            map = ShaderTexture.of(ShaderUnits.spritesUnit(), ShaderTexture.Kind.RGBA16UI, columns, rows, cells);
         } finally {
             MemoryUtil.memFree(cells);
         }
         TextureFiltering.atlas = atlas;
-        texture = GlTextures.glId(atlas);
+        texture = Vulkan.active() ? 0 : GlTextures.glId(atlas);
         surfaces = known != null;
         if (surface.varied()) {
             SceneView.patches(varied);
@@ -276,15 +277,26 @@ public final class TextureFiltering {
 
     /** Once per client tick: nothing else keeps our units. */
     static void tick() {
-        if (map != 0) {
+        if (map != null) {
             bind();
             GroundMap.tick();
         }
     }
 
+    /** With Vulkan: an atlas has another image. */
+    static void replaced(TextureAtlas atlas) {
+        if (map != null && TextureFiltering.atlas == atlas) {
+            VulkanShaders.bind(ShaderUnits.atlasUnit(), atlas);
+        }
+    }
+
     private static void bind() {
-        ShaderUnits.bind(ShaderUnits.spritesUnit(), map, 0);
-        ShaderUnits.bind(ShaderUnits.atlasUnit(), texture, sampler);
+        map.bind();
+        if (Vulkan.active()) {
+            VulkanShaders.bind(ShaderUnits.atlasUnit(), atlas);
+        } else {
+            ShaderUnits.bind(ShaderUnits.atlasUnit(), texture, sampler);
+        }
         if (surfaces) {
             SceneView.bind();
             GroundMap.bind();
@@ -296,26 +308,28 @@ public final class TextureFiltering {
         GroundMap.stop();
         SceneView.stop();
         surfaces = false;
-        if (map != 0) {
-            GL11.glDeleteTextures(map);
-            map = texture = 0;
+        if (map != null) {
+            map.close();
+            map = null;
+            texture = 0;
             atlas = null;
             bindEmpty();
         }
     }
 
     static void bindEmpty() {
-        if (emptySprites == 0) {
-            emptySprites = GL11.glGenTextures();
-            emptyAtlas = GL11.glGenTextures();
-            ShortBuffer nothing = MemoryUtil.memCallocShort(4);
+        if (emptySprites == null) {
+            ByteBuffer nothing = MemoryUtil.memCalloc(8);
             try {
-                ShaderUnits.fill(emptySprites, ShaderUnits.spritesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0,
-                        GL30.GL_RGBA16UI, 1, 1, 0, GL30.GL_RGBA_INTEGER, GL11.GL_UNSIGNED_SHORT, nothing));
-                ShaderUnits.fill(emptyAtlas, ShaderUnits.atlasUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0,
-                        GL11.GL_RGBA8, 1, 1, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, nothing));
+                emptySprites = ShaderTexture.of(ShaderUnits.spritesUnit(), ShaderTexture.Kind.RGBA16UI, 1, 1, nothing);
+                emptyAtlas = ShaderTexture.of(ShaderUnits.atlasUnit(), ShaderTexture.Kind.RGBA8, 1, 1, nothing);
+                emptyDetail = ShaderUnits.streaming() ? ShaderTexture.of(ShaderUnits.detailUnit(), ShaderTexture.Kind.RGBA16UI, 1, 1, nothing) : null;
+                emptyPool = ShaderUnits.streaming() ? ShaderTexture.of(ShaderUnits.poolUnit(), ShaderTexture.Kind.RGBA8, 1, 1, nothing) : null;
             } finally {
                 MemoryUtil.memFree(nothing);
+            }
+            if (Vulkan.active()) {
+                return;
             }
             sampler = GL33.glGenSamplers();
             GL33.glSamplerParameteri(sampler, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR);
@@ -323,17 +337,17 @@ public final class TextureFiltering {
             GL33.glSamplerParameteri(sampler, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
             GL33.glSamplerParameteri(sampler, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
         } else {
-            ShaderUnits.bind(ShaderUnits.spritesUnit(), emptySprites, 0);
-            ShaderUnits.bind(ShaderUnits.atlasUnit(), emptyAtlas, 0);
+            emptySprites.bind();
+            emptyAtlas.bind();
+            bindEmptyDetail();
         }
-        bindEmptyDetail();
     }
 
     /** What the shaders read where the atlas is not streamed. */
     static void bindEmptyDetail() {
-        if (!ShaderUnits.cannotStream()) {
-            ShaderUnits.bind(ShaderUnits.detailUnit(), emptySprites, 0);
-            ShaderUnits.bind(ShaderUnits.poolUnit(), emptyAtlas, 0);
+        if (emptyDetail != null) {
+            emptyDetail.bind();
+            emptyPool.bind();
         }
     }
 }

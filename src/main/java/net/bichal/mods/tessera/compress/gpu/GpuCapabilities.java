@@ -24,6 +24,10 @@ public record GpuCapabilities(boolean supported, String reason, String renderer)
 
     /** Whether the current OpenGL context is a CPU software rasteriser (llvmpipe, SwiftShader, GDI Generic, etc.). */
     public static boolean softwareRenderer() {
+        // Without a context, LWJGL does not throw: it ends the game. The same goes for the others here.
+        if (Vulkan.active()) {
+            return false;
+        }
         Boolean cached = software;
         if (cached != null) {
             return cached;
@@ -67,14 +71,14 @@ public record GpuCapabilities(boolean supported, String reason, String renderer)
         }
     }
 
-    /** Driver's {@code GL_MAX_TEXTURE_SIZE}, cached on the render thread (at least 1024 on OpenGL 3.2+). */
+    /** Driver's {@code GL_MAX_TEXTURE_SIZE}, or what Vulkan's device has, cached on the render thread (at least 1024 on OpenGL 3.2+). */
     public static int maxTextureSize() {
         int cached = maxTextureSize;
         if (cached > 0) {
             return cached;
         }
         try {
-            int size = Math.max(1024, GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE));
+            int size = Math.max(1024, Vulkan.active() ? Vulkan.maxTextureSize() : GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE));
             maxTextureSize = size;
             return size;
         } catch (Throwable noContext) {
@@ -84,7 +88,7 @@ public record GpuCapabilities(boolean supported, String reason, String renderer)
 
     /** Drains any pre-existing GL errors so a subsequent check reflects only Tessera's call. */
     public static void clearGlErrors() {
-        for (int i = 0; i < 16 && GL11.glGetError() != GL11.GL_NO_ERROR; i++) {
+        for (int i = 0; i < 16 && !Vulkan.active() && GL11.glGetError() != GL11.GL_NO_ERROR; i++) {
             // drain queue
         }
     }
@@ -94,6 +98,9 @@ public record GpuCapabilities(boolean supported, String reason, String renderer)
         GpuCapabilities cached = detected;
         if (cached != null) {
             return cached;
+        }
+        if (Vulkan.active()) {
+            return new GpuCapabilities(false, "the game draws with Vulkan", "");
         }
         GpuCapabilities result;
         try {

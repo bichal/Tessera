@@ -100,7 +100,7 @@ final class OpenGlRun implements TesseraSelfTest.Run {
         lines.forEach(line -> report.add("  " + line));
         passed &= pass;
         if (round == RELOAD_MIPMAPS.length) {
-            TesseraSelfTest.finish(mc, "", passed, report);
+            TesseraSelfTest.finish(mc, "", MixinCheck.run(report) && passed, report);
         } else {
             reload(mc, tick, RELOAD_MIPMAPS[round++]);
         }
@@ -190,7 +190,8 @@ final class OpenGlRun implements TesseraSelfTest.Run {
 
     private boolean checkEverythingOnGpu(List<String> out) {
         long onCpu = CompressionPipeline.encodes() + AnimationStats.bestCalls() + AnimationStats.calls;
-        boolean ok = GpuPipeline.failure() == null && GpuPipeline.encoded() > 0 && onCpu == 0;
+        // An atlas that is streamed is the CPU's, and these are counted since the start.
+        boolean ok = GpuPipeline.failure() == null && GpuPipeline.encoded() > 0 && (onCpu == 0 || Config.get(Config.MIP_STREAMING));
         out.add("everything on the GPU: " + (ok ? "yes" : "NO") + "; " + GpuPipeline.encoded() + " textures encoded there so far, "
                 + GpuPipeline.refused() + " refused, " + onCpu + " images encoded by the CPU"
                 + (GpuPipeline.failure() != null ? "; turned off: " + GpuPipeline.failure() : ""));

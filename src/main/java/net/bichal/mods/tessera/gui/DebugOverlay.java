@@ -137,9 +137,9 @@ public final class DebugOverlay {
         Health.guard(Module.DEBUG, () -> {
             refreshLines();
             if (cachedBreakdownFacts == null) {
-                cachedBreakdownFacts = atlases().map(entry -> new FactEntry(entry.getKey().substring(entry.getKey().lastIndexOf('/') + 1),
-                        String.format("%.2f MB", megabytes(entry.getValue().compressedBytes())),
-                        String.format(" (saved %.2f MB)", megabytes(entry.getValue().bytesSaved())))).toList();
+                cachedBreakdownFacts = atlases().map(entry -> new FactEntry(shortName(entry.getKey()),
+                        String.format(Locale.ROOT, "%.2f MB", megabytes(entry.getValue().compressedBytes())),
+                        String.format(Locale.ROOT, " (saved %.2f MB)", megabytes(entry.getValue().bytesSaved())))).toList();
             }
             display(displayer, group, cachedBreakdownFacts);
         });
@@ -161,7 +161,7 @@ public final class DebugOverlay {
         List<FactEntry> facts = new ArrayList<>();
         Status now = Status.now();
         if (now.active) {
-            facts.add(new FactEntry("Atlas VRAM", String.format("%.2f / %.2f MB", now.atlases, now.before), String.format(" (%+.1f%%)", now.change)));
+            facts.add(new FactEntry("Atlas VRAM", String.format(Locale.ROOT, "%.2f / %.2f MB", now.atlases, now.before), String.format(Locale.ROOT, " (%+.1f%%)", now.change)));
         } else {
             facts.add(new FactEntry("Compression", "Disabled", ""));
         }
@@ -174,12 +174,12 @@ public final class DebugOverlay {
         }
         facts.add(new FactEntry("Encoder", GpuPipeline.enabled() ? "GPU"
                 : GpuPipeline.failure() != null ? "CPU" : GpuCompression.overlayLabel().replaceAll("§.", ""),
-                now.bank > 0 ? String.format(" · %.0f MB bank", now.bank) : now.frames > 0 ? String.format(" · %.1f MB anim", now.frames) : ""));
+                now.bank > 0 ? String.format(Locale.ROOT, " · %.0f MB bank", now.bank) : now.frames > 0 ? String.format(Locale.ROOT, " · %.1f MB anim", now.frames) : ""));
         getHardwareVramUsage();
-        facts.add(new FactEntry("VRAM Budget", String.format("%.0f / %d MB", now.used, now.budget),
+        facts.add(new FactEntry("VRAM Budget", String.format(Locale.ROOT, "%.0f / %d MB", now.used, now.budget),
                 "N/A".equals(cachedPlainHardwareVram) ? " (" + VramBudgetEngine.budgetSource() + ")" : " · GPU " + cachedPlainHardwareVram));
         if (now.uncompressed > 0) {
-            facts.add(new FactEntry("Animated RGBA", String.format("%.2f MB", now.uncompressed), ModCompat.isKerriaLoaded() ? " (Kerria)" : ""));
+            facts.add(new FactEntry("Animated RGBA", String.format(Locale.ROOT, "%.2f MB", now.uncompressed), ModCompat.isKerriaLoaded() ? " (Kerria)" : ""));
         }
         if (!now.failed.isEmpty()) {
             facts.add(new FactEntry("Turned off", now.failed, ""));
@@ -231,9 +231,9 @@ public final class DebugOverlay {
         if (now.active) {
             double saved = now.before - now.atlases;
             lines.add("Compression: §aENABLED§r");
-            lines.add(String.format("Atlas VRAM: §b%.2f MB§r / §7%.2f MB§r (%s%+.1f%%§r)",
+            lines.add(String.format(Locale.ROOT, "Atlas VRAM: §b%.2f MB§r / §7%.2f MB§r (%s%+.1f%%§r)",
                     now.atlases, now.before, now.change > 0 ? "§c" : "§a", now.change));
-            lines.add(String.format(saved < 0 ? "Extra: §c%.2f MB§r" : "Saved: §a%.2f MB§r", Math.abs(saved)));
+            lines.add(String.format(Locale.ROOT, saved < 0 ? "Extra: §c%.2f MB§r" : "Saved: §a%.2f MB§r", Math.abs(saved)));
         } else {
             lines.add("Compression: §cDISABLED§r");
         }
@@ -248,17 +248,17 @@ public final class DebugOverlay {
             lines.add("§cTurned off, see the settings: " + now.failed + "§r");
         }
         if (now.uncompressed > 0) {
-            lines.add(String.format("Animated atlases (RGBA): §7%.2f MB§r%s", now.uncompressed, ModCompat.isKerriaLoaded() ? " §7(Kerria)§r" : ""));
+            lines.add(String.format(Locale.ROOT, "Animated atlases (RGBA): §7%.2f MB§r%s", now.uncompressed, ModCompat.isKerriaLoaded() ? " §7(Kerria)§r" : ""));
         }
         if (now.bank > 0) {
-            lines.add(String.format("Animation frame bank (GPU): §e%.0f MB§r", now.bank));
+            lines.add(String.format(Locale.ROOT, "Animation frame bank (GPU): §e%.0f MB§r", now.bank));
         }
         lines.add("Encoder: " + (GpuPipeline.enabled() ? "§eGPU (everything, very experimental)§r"
                 : GpuPipeline.failure() != null ? "CPU §c(the GPU could not: " + GpuPipeline.failure() + ")§r" : GpuCompression.overlayLabel()));
         if (now.frames > 0) {
-            lines.add(String.format("Animation frames (GPU): §e%.1f MB§r", now.frames));
+            lines.add(String.format(Locale.ROOT, "Animation frames (GPU): §e%.1f MB§r", now.frames));
         }
-        lines.add(String.format("VRAM Budget: %s%.0f§r / %d MB §7(%s)§r",
+        lines.add(String.format(Locale.ROOT, "VRAM Budget: %s%.0f§r / %d MB §7(%s)§r",
                 now.used > now.budget ? "§c" : "§a", now.used, now.budget, VramBudgetEngine.budgetSource()));
         lines.add("GPU VRAM: " + getHardwareVramUsage());
         return lines;
@@ -334,7 +334,12 @@ public final class DebugOverlay {
 
         rightList.add("");
         rightList.add("§7Per-atlas:§r");
-        atlases().forEach(entry -> rightList.add(String.format("§7%s: §a%.2f MB§r", entry.getKey(), megabytes(entry.getValue().bytesSaved()))));
+        atlases().forEach(entry -> rightList.add(String.format(Locale.ROOT, "§7%s: §a%.2f MB§r", shortName(entry.getKey()), megabytes(entry.getValue().bytesSaved()))));
+    }
+
+    /** Without its folders: the whole one reaches into F3's other column. */
+    private static String shortName(String atlas) {
+        return atlas.substring(atlas.lastIndexOf('/') + 1);
     }
 
     private static String getHardwareVramUsage() {
@@ -355,7 +360,7 @@ public final class DebugOverlay {
                 int totalKb = GL11.glGetInteger(GL_GPU_MEM_INFO_TOTAL_AVAILABLE_NVX);
                 int freeKb = GL11.glGetInteger(GL_GPU_MEM_INFO_CURRENT_AVAILABLE_NVX);
                 int usedKb = totalKb - freeKb;
-                String formatted = String.format("%dMB / %dMB", usedKb / 1024, totalKb / 1024);
+                String formatted = String.format(Locale.ROOT, "%dMB / %dMB", usedKb / 1024, totalKb / 1024);
                 cachedPlainHardwareVram = formatted;
                 return formatted;
             }
@@ -363,7 +368,7 @@ public final class DebugOverlay {
             if (caps.GL_ATI_meminfo) {
                 int[] info = new int[4];
                 GL11.glGetIntegerv(GL_VBO_FREE_MEMORY_ATI, info);
-                String formatted = String.format("Free: %dMB", info[0] / 1024);
+                String formatted = String.format(Locale.ROOT, "Free: %dMB", info[0] / 1024);
                 cachedPlainHardwareVram = formatted;
                 return formatted;
             }

@@ -68,7 +68,8 @@ public final class Config {
             EXPERIMENTAL. Also compresses textures that are not in an atlas: those of entities and the
             title screen's panorama, from 128x128 up, a few seconds after they load. Takes a quarter of
             their VRAM: 18 MB less in vanilla, hundreds with a high-resolution pack. Textures a mod
-            writes to are left alone, and so is any that would not look the same.
+            writes to are left alone, and so is any that would not look the same. Needs the native
+            library, or everythingOnGpu.
             """);
 
     // ---- memory ----
@@ -96,7 +97,8 @@ public final class Config {
             texture streaming of game engines: the block atlas starts at a lower mip level, and a pool of a
             fixed size has the rest of what can be seen up close, read from a file as it is needed. For packs of
             256x and up; smaller ones are left alone. Animated textures keep the lower level. Needs mipmaps,
-            OpenGL 4.2, and what textureFiltering needs. Not with everythingOnGpu.
+            OpenGL 4.2 (not Vulkan), and what textureFiltering needs. With everythingOnGpu, the CPU encodes the
+            block atlas while it is streamed, which needs the native library.
             """);
     public static final Setting<Integer> STREAMING_POOL_MB = FILE.integer("memory.streamingPoolMb", 64, 8, 4096, """
             VRAM in megabytes for the detail of what is near, with mipStreaming.
@@ -113,8 +115,8 @@ public final class Config {
             VERY EXPERIMENTAL. The shaders that draw the blocks play their animations, as game engines play
             flipbooks: every frame waits in VRAM, compressed, and each tick only says which one to show. Nothing
             is uploaded or copied, and no blended frame is kept in memory. Needs the native library and OpenGL
-            4.2 or its extension (not on macOS, nor with Vulkan). Off while a shader pack is in use,
-            and with Kerria installed. A mod that draws blocks with shaders of its own shows them without
+            4.2 or its extension, or Vulkan from Minecraft 26.3 on (not on macOS). Off while a shader pack is
+            in use, and with Kerria installed. A mod that draws blocks with shaders of its own shows them without
             movement. Restart the game after changing it.
             """).withoutReload();
     public static final Setting<Boolean> SPLIT_ANIMATIONS = FILE.bool("animations.splitAnimations", false, """
@@ -123,8 +125,8 @@ public final class Config {
             only the frame of each animation that is shown now, sent when it comes up. No frame is encoded,
             nor kept in VRAM, in memory or on the disk: the least VRAM, the fastest first launch, and nothing for
             drivers that are slow at writing to compressed textures (Intel's integrated GPUs) to wait for. The
-            shaders that draw the blocks pick between the two. Needs OpenGL 4.2 or its extension (not
-            on macOS, nor with Vulkan). Off while a shader pack is in use, and with Kerria installed. A mod that
+            shaders that draw the blocks pick between the two. Needs OpenGL 4.2 or its extension, or
+            Vulkan from Minecraft 26.3 on (not on macOS). Off while a shader pack is in use, and with Kerria installed. A mod that
             draws blocks with shaders of its own shows them without movement. It goes before
             animationsInShader. Restart the game after changing it.
             """).withoutReload();
@@ -177,8 +179,8 @@ public final class Config {
             EXPERIMENTAL. How blocks read their textures. game: as Minecraft does. smooth: as sharp, without
             jagged or crawling edges between texels, for next to nothing. rgss: four samples per pixel, for less
             shimmer at an angle. bilinear: blurred texels, as most 3D games have them. bicubic: the same,
-            sharper and slower. Nothing bleeds in from neighbouring textures. Needs OpenGL 4.2 or its extension
-            (not on macOS, nor with Vulkan). Off while a shader pack is in use. Best with a
+            sharper and slower. Nothing bleeds in from neighbouring textures. Needs OpenGL 4.2 or its extension,
+            or Vulkan from Minecraft 26.3 on (not on macOS). Off while a shader pack is in use. Best with a
             mipmapFilter other than game.
             """);
     public static final Setting<Integer> ANISOTROPIC_FILTERING = FILE.integer("filtering.anisotropicFiltering", 0, 0, 16, """

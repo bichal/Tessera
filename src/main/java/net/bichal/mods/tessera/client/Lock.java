@@ -28,7 +28,7 @@ record Lock(Component reason, boolean on, Kind kind) {
         return new Lock(reason, false, Kind.AS_THINGS_ARE);
     }
 
-    /** The driver or the operating system cannot. */
+    /** The driver, the operating system or the files that are there cannot. */
     static Lock system(Component reason) {
         return new Lock(reason, false, Kind.SYSTEM);
     }

@@ -3,12 +3,11 @@ package net.bichal.mods.tessera.compress;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.GlTextures;
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.ShaderAnimations.Strip;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import org.lwjgl.opengl.GL;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL12;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
@@ -40,7 +39,7 @@ final class MovingSprites {
     /** Frames on their way there: sprite, place, frame. */
     private int[] waiting = new int[24];
     private int waitingCount;
-    private int texture;
+    private final ShaderTexture texture;
     private ByteBuffer scratch;
 
     /**
@@ -53,14 +52,7 @@ final class MovingSprites {
         this.levels = mipLevel;
         this.held = new int[strips.size() * 2];
         Arrays.fill(held, NOTHING);
-        texture = GL11.glGenTextures();
-        ShaderUnits.write(texture, ShaderUnits.movingUnit(), () -> {
-            for (int level = 0; level <= levels; level++) {
-                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, level, GL11.GL_RGBA8, places.width() >> level, places.height() >> level, 0,
-                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L);
-            }
-            filter(levels);
-        });
+        texture = ShaderTexture.of(ShaderUnits.movingUnit(), ShaderTexture.Kind.RGBA8, places.width(), places.height(), levels, linear());
     }
 
     /**
@@ -88,14 +80,8 @@ final class MovingSprites {
      * As the game reads its atlas of blocks. From 1.21.11 on that is with a linear filter in the terrain, where its functions smooth the edges of the
      * texels with it; everything else reads the texture texel by texel ({@code tessera_shown}).
      */
-    private static void filter(int levels) {
-        boolean linear = GlTextures.GPU_ANIMATION && (GL.getCapabilities().OpenGL43 || GL.getCapabilities().GL_ARB_texture_query_levels);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, levels == 0 ? linear ? GL11.GL_LINEAR : GL11.GL_NEAREST
-                : linear ? GL11.GL_LINEAR_MIPMAP_LINEAR : GL11.GL_NEAREST_MIPMAP_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, linear ? GL11.GL_LINEAR : GL11.GL_NEAREST);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, levels);
+    private static boolean linear() {
+        return Vulkan.active() || GlTextures.GPU_ANIMATION && (GL.getCapabilities().OpenGL43 || GL.getCapabilities().GL_ARB_texture_query_levels);
     }
 
     /** Shelves in a square: the game's own filter (RGSS, 1.21.11+) takes a texture that is not for one drawn smaller. Every place begins at a texel of each mip level. */
@@ -164,24 +150,17 @@ final class MovingSprites {
 
     /** Sends the frames that came up, and has the shaders read them. */
     void send() {
-        if (waitingCount == 0) {
-            ShaderUnits.bind(ShaderUnits.movingUnit(), texture, 0);
-            return;
-        }
         try {
-            ShaderUnits.write(texture, ShaderUnits.movingUnit(), () -> {
-                for (int i = 0; i < waitingCount; i++) {
-                    int sprite = waiting[i * 3], place = waiting[i * 3 + 1];
-                    if (!upload(strips.get(sprite), sprite, place, waiting[i * 3 + 2])) {
-                        held[sprite * 2 + place] = NOTHING;
-                    }
+            for (int i = 0; i < waitingCount; i++) {
+                int sprite = waiting[i * 3], place = waiting[i * 3 + 1];
+                if (!upload(strips.get(sprite), sprite, place, waiting[i * 3 + 2])) {
+                    held[sprite * 2 + place] = NOTHING;
                 }
-            });
+            }
         } finally {
             waitingCount = 0;
-            GlTextures.resetUnpackState();
         }
-        ShaderUnits.bind(ShaderUnits.movingUnit(), texture, 0);
+        texture.bind();
     }
 
     /**
@@ -211,11 +190,7 @@ final class MovingSprites {
                 stride = w;
                 left = top = 0;
             }
-            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, stride);
-            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, left);
-            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, top);
-            GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, level, at[sprite * 2] >> level, at[sprite * 2 + 1] >> level, w, h,
-                    GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, texels);
+            texture.write(level, at[sprite * 2] >> level, at[sprite * 2 + 1] >> level, w, h, texels + ((long) top * stride + left) * 4, stride);
         }
         return true;
     }
@@ -273,10 +248,7 @@ final class MovingSprites {
     }
 
     void release() {
-        if (texture != 0) {
-            GL11.glDeleteTextures(texture);
-            texture = 0;
-        }
+        texture.close();
         MemoryUtil.memFree(scratch);
         scratch = null;
     }

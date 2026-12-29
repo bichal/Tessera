@@ -33,6 +33,20 @@ public final class Vulkan {
     }
     //?}
 
+    /** The largest side of a texture; what every device has if the game does not tell. Only with Vulkan. */
+    public static int maxTextureSize() {
+        try {
+            Object info = call(backend(), "getDeviceInfo");
+            return (int) call(call(info, "limits"), "maxTextureSize");
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return 4096;
+        }
+    }
+
+    private static Object call(Object on, String method) throws ReflectiveOperationException {
+        return on.getClass().getMethod(method).invoke(on);
+    }
+
     /** The game's Vulkan device, or null. */
     public static Object backend() {
         return active() ? backend : null;

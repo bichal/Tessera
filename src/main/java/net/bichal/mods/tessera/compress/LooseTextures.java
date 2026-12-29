@@ -36,7 +36,7 @@ import java.util.stream.Stream;
  *
  * <p>Only textures nothing writes to are taken: the game's own classes for an image read from a resource pack
  * ({@link #isStatic}), never one a mod or the game draws into (skins, maps, fonts, dynamic textures), and not
- * those whose exact values matter ({@link #isWanted}). Their pixels are read back from OpenGL, not from the
+ * those whose exact values matter ({@link #isWanted}). Their pixels are read back from the GPU, not from the
  * pack, so what a mod changed while loading is kept. The read back goes through a pixel buffer and a fence:
  * the render thread never waits for it. Encoding runs in the background, or comes from the disk cache.
  *
@@ -61,7 +61,7 @@ public final class LooseTextures {
     private static final int RELOAD_TICKS = 1200;
     /** Textures being read back or encoded at once. */
     private static final int MAX_JOBS = 2;
-    /** A texture {@link #sweep} found: its GL name, since when it has that one, and what became of it. */
+    /** A texture {@link #sweep} found: its GL name (see {@link #glIdOf}), since when it has that one, and what became of it. */
     static final class Seen {
         final boolean wanted;
         int glId, since, lastSweep;
@@ -82,7 +82,7 @@ public final class LooseTextures {
 
     private static final Map<Object, Seen> SEEN = new IdentityHashMap<>();
     private static final ArrayDeque<Candidate> QUEUE = new ArrayDeque<>();
-    private static final List<LooseReadback> JOBS = new ArrayList<>();
+    private static final List<LooseJob> JOBS = new ArrayList<>();
     /** Textures the GPU has been given (everythingOnGpu). */
     private static int onGpu;
     private static int tick;
@@ -144,7 +144,7 @@ public final class LooseTextures {
     /** Once per client tick. */
     public static void tick() {
         tick++;
-        if (Vulkan.active() || JOBS.isEmpty() && !Config.get(Config.COMPRESS_LOOSE_TEXTURES)) {
+        if (JOBS.isEmpty() && !Config.get(Config.COMPRESS_LOOSE_TEXTURES) || Vulkan.active() && !VulkanTextures.readsBack()) {
             return;
         }
         if (reloading) {
@@ -156,8 +156,8 @@ public final class LooseTextures {
                 reloadingSince = -1;
             }
         }
-        for (Iterator<LooseReadback> jobs = JOBS.iterator(); jobs.hasNext(); ) {
-            LooseReadback job = jobs.next();
+        for (Iterator<LooseJob> jobs = JOBS.iterator(); jobs.hasNext(); ) {
+            LooseJob job = jobs.next();
             boolean done;
             try {
                 done = job.advance();
@@ -193,6 +193,11 @@ public final class LooseTextures {
         return (int) SEEN.values().stream().filter(seen -> seen.residentBytes > 0).count();
     }
 
+    /** Whether the game's code allows it here: what it draws with is known. Any thread. */
+    public static boolean possibleHere() {
+        return !Vulkan.active() || VulkanTextures.readsBack();
+    }
+
     /** Textures left as they were because they would not have looked the same (self-test). */
     public static int refused() {
         return refused;
@@ -226,8 +231,11 @@ public final class LooseTextures {
         }
     }
 
-    /** 0 while the game has not loaded it (or it is not an OpenGL texture). */
-    private static int glIdOf(Object texture) {
+    /** 0 while the game has not loaded it. With Vulkan, a number of ours for its image. */
+    static int glIdOf(Object texture) {
+        if (Vulkan.active()) {
+            return VulkanTextures.numberOf(texture);
+        }
         try {
             return Math.max(0, GlTextures.glId(texture));
         } catch (RuntimeException e) {
@@ -308,6 +316,13 @@ public final class LooseTextures {
             return;
         }
         boolean cube = isCubeMap(candidate.texture());
+        if (Vulkan.active()) {
+            LooseJob job = VulkanLooseJob.of(candidate, cube, target, MIN_TEXELS);
+            if (job != null) {
+                JOBS.add(job);
+            }
+            return;
+        }
         BoundTexture binding = new BoundTexture(glId, cube);
         try {
             int width = binding.level(0, GL11.GL_TEXTURE_WIDTH), height = binding.level(0, GL11.GL_TEXTURE_HEIGHT);

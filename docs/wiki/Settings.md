@@ -18,24 +18,24 @@ after editing it). A value that cannot be counts as the default, and the log say
 | `highQualityOpaqueAtlases` | `false` | Stores atlases without partial transparency (paintings, for example) as BC7 or ASTC 4x4 instead of BC1 or ASTC 6x6: closer colours for twice their VRAM, still a quarter of vanilla's |
 | `arrangeAtlases` | `true` | Places textures of similar colours next to each other in their atlas, so that far away ones keep their colour. See [How it works](How-it-works.md). Off leaves the game's order, by name |
 | `compressGuiAtlas` | `false` | **Experimental.** Also compresses the GUI's atlas. Its transparent texels stay exactly empty, as the crosshair needs. Not with ASTC |
-| `compressLooseTextures` | `false` | **Experimental.** Also compresses the textures of entities and the title screen's panorama, from 128x128 up, some seconds after they load, to a quarter of their VRAM. Textures a mod writes to are left alone, and so is any that would not look the same (see [How it works](How-it-works.md)) |
-| `mipStreaming` | `false` | **Experimental.** Keeps the full detail of block textures in VRAM only while they are near. See [Mipmap streaming](How-it-works.md#mipmap-streaming). For packs of 256x and up: it does nothing when all of the detail would fit in the pool. Needs the native library, mipmaps, and the same as `textureFiltering`; not with `everythingOnGpu` |
+| `compressLooseTextures` | `false` | **Experimental.** Also compresses the textures of entities and the title screen's panorama, from 128x128 up, some seconds after they load, to a quarter of their VRAM. Textures a mod writes to are left alone, and so is any that would not look the same (see [How it works](How-it-works.md)). Needs the native library, or `everythingOnGpu` |
+| `mipStreaming` | `false` | **Experimental.** Keeps the full detail of block textures in VRAM only while they are near. See [Mipmap streaming](How-it-works.md#mipmap-streaming). For packs of 256x and up: it does nothing when all of the detail would fit in the pool. Needs the native library, mipmaps, the same as `textureFiltering`, and OpenGL: not with Vulkan. With `everythingOnGpu`, the CPU encodes the block atlas while it is streamed, as its detail goes to a file |
 | `streamingPoolMb` | `64` | VRAM for the detail of what is near, `8` to `4096` |
 | `releaseSpriteMipmaps` | `true` | Frees the mip levels the game keeps in RAM for every sprite after uploading its atlas. Animated sprites keep theirs, unless the shaders play them |
 | `releaseSpriteImages` | `false` | Frees the sprites' full-size images too, but for those of items, which item models are made from. Some mods read them after loading, and crash or misbehave without them |
 | `trimAtlases` | `false` | **Experimental.** Cuts the empty part off atlases, whose size is then no power of two |
 | `animationMemoryMb` | `32` | Memory the blended steps of an atlas's animated textures may take. High-resolution packs blend in fewer steps to stay within it |
 | `animationFramesInVram` | `true` | Keeps animation frames in VRAM and copies them on the GPU instead of uploading them every tick (OpenGL 4.3, not macOS). Always on with `gpuCompression`. Lets the block atlas be compressed on Intel's integrated GPUs. Takes up to 64 MB of VRAM per atlas, or twice `animationMemoryMb` if that is more |
-| `splitAnimations` | `false` | **Experimental.** Splits the block atlas in two: what does not move is compressed on its own, and what moves is in a small texture beside it, uncompressed, with only the frame shown now. See [How it works](How-it-works.md#split-animations). Restart the game after changing it. Needs what `animationsInShader` needs, and is used instead of it |
-| `animationsInShader` | `false` | **Very experimental.** The shaders that draw the blocks play their animations: see [How it works](How-it-works.md). Restart the game after changing it. Needs the native library and OpenGL 4.2 or its extension; not on macOS, nor with Vulkan. Off while a shader pack is in use, and with Kerria or Nvidium installed, or Embeddium from Minecraft 1.21 on |
+| `splitAnimations` | `false` | **Experimental.** Splits the block atlas in two: what does not move is compressed on its own, and what moves is in a small texture beside it, uncompressed, with only the frame shown now. See [How it works](How-it-works.md#split-animations). Restart the game after changing it. Needs what `animationsInShader` needs, but not the native library, and is used instead of it |
+| `animationsInShader` | `false` | **Very experimental.** The shaders that draw the blocks play their animations: see [How it works](How-it-works.md). Restart the game after changing it. Needs the native library or `everythingOnGpu`, and OpenGL 4.2 or its extension, or Vulkan from Minecraft 26.3 on; not on macOS. Off while a shader pack is in use, and with Kerria or Nvidium installed |
 | `smoothAnimations` | `false` | **Experimental.** With `splitAnimations` or `animationsInShader`, blends the frames of every animation into each other, not only of those whose texture asks for it: water and lava flow instead of ticking |
 | `mipmapFilter` | `game` | How the smaller versions of a texture that are drawn from afar are made: `game`, `box`, `mitchell`, `kaiser` or `lanczos`. See [Mipmaps](How-it-works.md#mipmaps). Works on every version, with or without compression, and with shader packs |
 | `mipmapSharpness` | `0` | Sharpens those versions, `0` to `10` |
 | `preserveCutoutCoverage` | `true` | With a `mipmapFilter` other than `game`: draws as much of leaves, grass and other cutout textures from afar as from close by |
 | `maxTextureResolution` | `0` | Halves the textures of blocks and items larger than this as they load, as long as that costs no mipmaps; `0` leaves them. A power of two, `16` at least |
 | `evenTextureSizes` | `true` | Enlarges textures of an odd size, such as 17x17, by a whole factor, so that the atlas keeps its mipmaps: the game gives it no more than its worst texture allows |
-| `entityMipmaps` | `false` | **Experimental.** Gives the textures of mobs, armor and other entities mipmaps, which the game does not, and filters them as `textureFiltering` and `anisotropicFiltering` say. See [Entities](How-it-works.md#entities). Needs the same as `textureFiltering`, and OpenGL 4.3 or `ARB_texture_query_levels` |
-| `textureFiltering` | `game` | **Experimental.** How the shaders read the block atlas: `game`, `smooth`, `rgss`, `bilinear` or `bicubic`. See [Texture filtering](How-it-works.md#texture-filtering). Needs OpenGL 4.2 or its extension; not on macOS, nor with Vulkan. Off while a shader pack is in use, and with Nvidium installed, or Embeddium from Minecraft 1.21 on |
+| `entityMipmaps` | `false` | **Experimental.** Gives the textures of mobs, armor and other entities mipmaps, which the game does not, and filters them as `textureFiltering` and `anisotropicFiltering` say. See [Entities](How-it-works.md#entities). Works with Nvidium too. Needs the same as `textureFiltering` otherwise, and with OpenGL 4.3 or `ARB_texture_query_levels` |
+| `textureFiltering` | `game` | **Experimental.** How the shaders read the block atlas: `game`, `smooth`, `rgss`, `bilinear` or `bicubic`. See [Texture filtering](How-it-works.md#texture-filtering). Needs OpenGL 4.2 or its extension, or Vulkan from Minecraft 26.3 on; not on macOS. Off while a shader pack is in use, and for blocks with Nvidium installed |
 | `anisotropicFiltering` | `0` | **Experimental.** Up to this many samples along the direction a texture is seen at a slant in, `2` to `16`. Needs the same as `textureFiltering` |
 | `mipmapBias` | `0` | **Experimental.** Tenths of a mip level, `-20` to `20`. Negative is sharper from afar, and shimmers more. Needs the same as `textureFiltering` |
 | `textureView` | `off` | **Experimental.** Colours the blocks by the mip level each pixel is read from (`mipmaps`: as it is, green, yellow, orange, red), or by the samples `anisotropicFiltering` takes (`samples`: from blue for 2 to red for 16), or by whether `mipStreaming` has the detail a pixel asks for (`streaming`: green, or red until it arrives). Needs the same as `textureFiltering` |
@@ -71,11 +71,14 @@ The settings screen has a red button then. It lists what failed and why, with tw
 ### With Vulkan
 
 From 26.2 on Minecraft can draw with Vulkan, if you choose it in its video settings. Tessera compresses atlases there as well,
-animated ones included, with the same formats and the same disk cache. What works through OpenGL itself does not:
-`compressLooseTextures`, `everythingOnGpu`, `gpuCompression`, `animationFramesInVram`, `asyncUpload`, `vramBudgetAuto`,
-`splitAnimations`, `animationsInShader`, `smoothAnimations`, `textureFiltering`, `anisotropicFiltering`, `mipmapBias`, `surfaceRelief`, `reliefOutlines`, `variedTextures`,
-`groundTransitions`, `textureView`, `entityMipmaps`
-and `mipStreaming`.
+animated ones included, with the same formats and the same disk cache, and so are textures outside of them (`compressLooseTextures`). From 26.3 on the
+shaders are rewritten there too: `splitAnimations`, `animationsInShader`, `smoothAnimations`, `textureFiltering`, `anisotropicFiltering`, `mipmapBias`,
+`textureView`, `entityMipmaps`, `surfaceRelief`, `reliefOutlines`, `variedTextures` and `groundTransitions` look the same as with OpenGL. On 26.2 these are locked.
+
+What works through OpenGL itself does not: `everythingOnGpu`, `gpuCompression`, `animationFramesInVram`, `asyncUpload`, `vramBudgetAuto` and `mipStreaming`.
+
+If Minecraft 26.2 with NeoForge does not get past its first window with Vulkan, and says "Window surface creation requires the window to have the client API set
+to GLFW_NO_API", set `earlyWindowControl` to `false` in `config/fml.toml`. It is the loader's own window, with or without mods.
 
 ### Better looks for a slower first launch, more RAM or more VRAM
 

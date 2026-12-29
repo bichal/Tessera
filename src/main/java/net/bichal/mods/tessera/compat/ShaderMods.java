@@ -13,7 +13,8 @@ public final class ShaderMods {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/ShaderMods");
 
-    private static volatile Boolean reachable;
+    /** The name of the mod whose shaders draw the blocks out of reach, or an empty one. */
+    private static volatile String unreachable;
 
     private static Method loadedPack, packQuery;
     private static Object packApi;
@@ -27,16 +28,21 @@ public final class ShaderMods {
      * compiled them itself until Minecraft 26.2, where it leaves that to the game. Any thread.
      */
     public static boolean gameShadersDrawTheBlocks() {
-        Boolean known = reachable;
+        return blockShaderMod() == null;
+    }
+
+    /** Name of the installed mod that draws the blocks with shaders Tessera does not reach, or null. Any thread. */
+    public static String blockShaderMod() {
+        String known = unreachable;
         if (known == null) {
             String other = Mods.isLoaded("nvidium") ? "nvidium" : sodiumIsHooked() ? null : Mods.isLoaded("embeddium") ? "embeddium"
-                    : Mods.isLoaded("rubidium") ? "rubidium" : Mods.isLoaded("sodium") ? "this version of Sodium" : null;
+                    : Mods.isLoaded("rubidium") ? "rubidium" : Mods.isLoaded("sodium") ? "sodium" : null;
             if (other != null) {
                 LOGGER.info("Shader animations and texture filtering stay off: {} draws the blocks with shaders Tessera does not reach.", other);
             }
-            reachable = known = other == null;
+            unreachable = known = other == null ? "" : Mods.nameOf(other);
         }
-        return known;
+        return known.isEmpty() ? null : known;
     }
 
     private static boolean sodiumIsHooked() {
@@ -44,12 +50,17 @@ public final class ShaderMods {
         /*String shaders = "me.jellysquid.mods.sodium.client.gl.shader.";
         *///?} else
         String shaders = "net.caffeinemc.mods.sodium.client.gl.shader.";
+        return rewrites(shaders) || rewrites("org.embeddedt.embeddium.impl.gl.shader.") // Embeddium from Minecraft 1.21 on
+                || !Mods.hasClass(shaders + "GlShader")
+                    && Mods.hasClass("net.caffeinemc.mods.sodium.client.render.chunk.ShaderChunkRenderer");
+    }
+
+    private static boolean rewrites(String shaders) {
         try {
             Class.forName(shaders + "ShaderWorkarounds", false, ShaderMods.class.getClassLoader()).getDeclaredField("tessera$REWRITES");
             return true;
         } catch (ReflectiveOperationException | LinkageError e) {
-            return !Mods.hasClass(shaders + "GlShader")
-                    && Mods.hasClass("net.caffeinemc.mods.sodium.client.render.chunk.ShaderChunkRenderer");
+            return false;
         }
     }
 

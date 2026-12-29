@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.LooseTextures;
+import net.bichal.mods.tessera.compress.VulkanLooseJob;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.resources.Resource;
 import org.lwjgl.opengl.GL11;
@@ -17,6 +18,7 @@ import java.nio.ByteOrder;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 
 /**
  * {@code compressLooseTextures}: every texture of the title screen and of entities (all are loaded for this) still
@@ -72,7 +74,13 @@ final class LooseTexturesCheck {
                 compressed += isCompressed ? 1 : 0;
                 plain += isCompressed ? 0 : 1;
                 String file = cube ? name + CUBE_FACES[face] : name;
-                double psnr = psnr(image, width, height, sources.get(file), cube);
+                ByteBuffer actual = Pixels.read(image, 0, width, height);
+                double psnr;
+                try {
+                    psnr = psnr(actual, width, height, sources.get(file), cube);
+                } finally {
+                    MemoryUtil.memFree(actual);
+                }
                 if (psnr < worst) {
                     worst = psnr;
                     worstName = file;
@@ -92,14 +100,76 @@ final class LooseTexturesCheck {
         return wrong == 0 && compressed > 0 && LooseTextures.compressed() > 0;
     }
 
-    /** The bound texture against its file, over every channel of every texel; 0 if an empty one is not. */
-    private static double psnr(int image, int width, int height, Resource file, boolean upsideDown) {
+    private final Map<String, Supplier<List<ByteBuffer>>> reading = new TreeMap<>();
+    private final Map<String, List<ByteBuffer>> read = new TreeMap<>();
+
+    /** Asks for what is compressed, where the game draws with Vulkan. */
+    void ask() {
+        reading.clear();
+        read.clear();
+        GlTextures.loadedTextures(Minecraft.getInstance().getTextureManager()).forEach((name, texture) -> {
+            Supplier<List<ByteBuffer>> one = LooseTextures.isStatic(texture) ? VulkanLooseJob.decoded(texture) : null;
+            if (one != null) {
+                reading.put(name.toString(), one);
+            }
+        });
+    }
+
+    /** Whether all of that has arrived. */
+    boolean answered() {
+        reading.entrySet().removeIf(entry -> {
+            List<ByteBuffer> sides = entry.getValue().get();
+            if (sides != null) {
+                read.put(entry.getKey(), sides);
+            }
+            return sides != null;
+        });
+        return reading.isEmpty();
+    }
+
+    /** {@link #run} for what {@link #ask} asked for. */
+    boolean compare(List<String> out) {
+        double worst = Pixels.Error.SAME;
+        String worstName = "none";
+        int wrong = 0, images = 0;
+        for (var entry : read.entrySet()) {
+            boolean cube = entry.getValue().size() == 6;
+            for (int face = 0; face < entry.getValue().size(); face++, images++) {
+                String file = cube ? entry.getKey() + CUBE_FACES[face] : entry.getKey();
+                Resource source = sources.get(file);
+                ByteBuffer actual = entry.getValue().get(face);
+                int texels = actual.remaining() / 4;
+                double psnr = 0;
+                if (source != null) {
+                    try (var in = source.open(); var image = NativeImage.read(in)) {
+                        psnr = image.getWidth() * image.getHeight() == texels ? psnr(actual, image.getWidth(), image.getHeight(), source, cube) : 0;
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                }
+                if (psnr < worst) {
+                    worst = psnr;
+                    worstName = file;
+                }
+                if (psnr < MIN_PSNR) {
+                    out.add(String.format("  %s: PSNR %.1f dB against its file", file, psnr));
+                    wrong++;
+                }
+            }
+        }
+        out.add(String.format("textures outside atlases: %d compressed (%d images), %d refused; worst %.1f dB (%s); %d wrong", read.size(), images,
+                LooseTextures.refused(), worst, worstName, wrong));
+        return wrong == 0 && images > 0 && read.keySet().stream().anyMatch(name -> name.contains("textures/entity/"))
+                && read.keySet().stream().anyMatch(name -> name.contains("panorama"));
+    }
+
+    /** What a texture holds against its file, over every channel of every texel; 0 if an empty one is not. */
+    private static double psnr(ByteBuffer actual, int width, int height, Resource file, boolean upsideDown) {
         try (var in = file.open(); var source = NativeImage.read(in)) {
             if (source.getWidth() != width || source.getHeight() != height) {
                 return 0;
             }
             ByteBuffer expected = MemoryUtil.memAlloc(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
-            ByteBuffer actual = Pixels.read(image, 0, width, height);
             try {
                 GameSprites.copyImage(source, expected, 0);
                 Pixels.Error error = new Pixels.Error();
@@ -116,7 +186,6 @@ final class LooseTexturesCheck {
                 return error.psnr();
             } finally {
                 MemoryUtil.memFree(expected);
-                MemoryUtil.memFree(actual);
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);

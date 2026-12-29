@@ -95,6 +95,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - `entityMipmaps` (off, experimental): the textures of mobs, armor and other entities get mipmaps, and `textureFiltering`
   and `anisotropicFiltering` filter them too.
 - Atlases are compressed where the game draws with Vulkan too (Minecraft 26.2 and 26.3): it used to leave them as they were.
+- `compressLooseTextures` works with Vulkan, on Minecraft 26.2 and later.
+- With Vulkan on Minecraft 26.3 and later: `splitAnimations`, `animationsInShader`, `smoothAnimations`, `textureFiltering`, `anisotropicFiltering`, `mipmapBias`,
+  `textureView`, `entityMipmaps` and everything under block surfaces. The ground of a test world is the same as with OpenGL, pixel by pixel.
 - `animationsInShader`, `textureFiltering` and all that goes with them work on Minecraft 26.3.
 - The settings screen shows in red what this version of Minecraft or Vulkan cannot have, and says where it works.
 - What fails is turned off instead of crashing the game. Every part of Tessera is tried before it is used and guarded while
@@ -201,6 +204,13 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   for the GPU without an end if it stopped answering, and leaked an image when the render thread was too late to start it.
 - `asyncUpload` left its buffer behind when compression was turned off in the middle of an upload.
 - With Vulkan, an atlas that could not be replaced left the new image behind, or the game with half of the change.
+- `everythingOnGpu` turned itself off after a reload, saying that the graphics card does not encode right: what lies between the sprites of an atlas was never
+  written, and the check compared it.
+- `mipStreaming` and `everythingOnGpu` work together: the processor encodes the atlas that is streamed.
+- The shaders of Embeddium from Minecraft 1.21 on are rewritten too: `splitAnimations`, `textureFiltering` and the like did nothing with it. Settings that a mod with
+  shaders out of reach, such as Nvidium, leaves without effect are locked, and say which mod it is.
+- The names of atlases on F3 no longer run into the left column on 1.21.11.
+- The game crashed when a world was opened on Minecraft 26.2 and 26.3 (since 0.5.5-beta.2). The self-test now applies every mixin, those of the world too.
 - F3 did not show Tessera's lines on Minecraft 1.21.5 to 1.21.9, nor on Fabric from 1.21.10 on unless they were turned on in
   the debug options. The self-test looks for them now.
 - `everythingOnGpu`: an atlas that the GPU gave back to the CPU could be given a format whose animation frames the CPU does not

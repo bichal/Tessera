@@ -21,5 +21,8 @@ public interface TextureEntryAccessor {
     /^* Null until it is first drawn. ^/
     @Accessor("current")
     TextureHandle tessera$current();
+
+    @Accessor("current")
+    void tessera$setCurrent(TextureHandle texture);
     *///?}
 }

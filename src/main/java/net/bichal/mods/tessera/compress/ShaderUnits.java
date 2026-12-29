@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.compat.GlTextures;
+import net.bichal.mods.tessera.compat.Vulkan;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -13,7 +14,7 @@ import org.lwjgl.opengl.GLCapabilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.FloatBuffer;
+import java.util.List;
 
 /** The texture units the rewritten shaders ({@link AtlasShaders}) read from, which the game does not use, and what is in them. */
 final class ShaderUnits {
@@ -28,6 +29,11 @@ final class ShaderUnits {
     private static final int PLACES = 2;
     /** With that of {@link MovingSprites}. */
     private static final int MOVING = 1;
+    /** What a unit is called where the game draws with Vulkan, by whose names {@link VulkanShaders} goes: those of the shaders. */
+    static final List<String> NAMES = List.of("tessera_Map", "tessera_Frames", "tessera_Moving", "tessera_Sprites", "tessera_Atlas", "tessera_View",
+            "tessera_Ground");
+    /** Vulkan has no units. The game numbers what a shader reads itself, from 0 on, if it has no number yet, and all of it again afterwards. */
+    private static final int VULKAN = 16;
     /** For the buffer the vertex shaders of a streamed atlas write to: OpenGL has eight at least, and the game uses none. */
     static final int IMAGE_UNIT = 7;
 
@@ -50,19 +56,32 @@ final class ShaderUnits {
             } finally {
                 known = true; // last: other threads read the rest once it is
             }
-            if (first != 0) {
-                ShaderAnimations.bindEmpty();
-                TextureFiltering.bindEmpty();
-                if (places) {
-                    SceneView.bindEmpty();
-                    GroundMap.bindEmpty();
-                }
+            if (first != 0 && !Vulkan.active()) { // else on its way: not every thread can, nor at any time
+                bindEmpty();
             }
         }
         return first != 0;
     }
 
+    /** Gives every unit of ours something to read. Render thread. */
+    static void bindEmpty() {
+        ShaderAnimations.bindEmpty();
+        TextureFiltering.bindEmpty();
+        if (places) {
+            SceneView.bindEmpty();
+            GroundMap.bindEmpty();
+        }
+    }
+
     private static void ask() {
+        if (Vulkan.active()) {
+            if (VulkanShaders.hooked()) {
+                places = splits = true;
+                ours = OURS + PLACES + MOVING;
+                first = VULKAN;
+            }
+            return;
+        }
         GLCapabilities caps;
         try {
             caps = GL.getCapabilities();
@@ -145,6 +164,11 @@ final class ShaderUnits {
         return first + 1;
     }
 
+    static String nameOf(int unit) {
+        return NAMES.get(unit == mapUnit() ? 0 : unit == framesUnit() ? 1 : unit == movingUnit() ? 2 : unit == spritesUnit() ? 3 : unit == atlasUnit() ? 4
+                : unit == viewUnit() ? 5 : 6);
+    }
+
     /** Puts a texture in one of our units, with a sampler or 0 for the texture's own filter. The game's active unit stays. */
     static void bind(int unit, int texture, int sampler) {
         if (directAccess) {
@@ -173,49 +197,26 @@ final class ShaderUnits {
         in(unit, texture, upload);
     }
 
-    /** Overwrites a whole table of floats, four to a texel, and leaves it in the unit it is for. */
-    static void update(int texture, int unit, int width, int height, FloatBuffer data) {
-        GlTextures.resetUnpackState();
-        if (directAccess) {
-            GL45.glTextureSubImage2D(texture, 0, 0, 0, width, height, GL11.GL_RGBA, GL11.GL_FLOAT, data);
-            GL45.glBindTextureUnit(unit, texture);
-        } else {
-            in(unit, texture, () -> GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, width, height, GL11.GL_RGBA, GL11.GL_FLOAT, data));
-        }
-        GL33.glBindSampler(unit, 0);
-    }
-
-    /** {@link #write} for a texture of three dimensions, which has to be given its size and filter there too. */
-    static void write3D(int texture, int unit, Runnable upload) {
-        GlTextures.resetUnpackState();
-        in(GL12.GL_TEXTURE_3D, unit, texture, upload);
-        GL33.glBindSampler(unit, 0);
-    }
-
-    static void bind3D(int unit, int texture) {
-        if (directAccess) {
-            GL45.glBindTextureUnit(unit, texture);
-        } else {
-            in(GL12.GL_TEXTURE_3D, unit, texture, null);
-        }
-        GL33.glBindSampler(unit, 0);
-    }
-
-    private static void in(int unit, int texture, Runnable then) {
-        in(GL11.GL_TEXTURE_2D, unit, texture, then);
-    }
-
     /** Binds a texture to a unit, does something with it there, and makes the game's unit the active one again. */
-    private static void in(int kind, int unit, int texture, Runnable then) {
+    private static void in(int unit, int texture, Runnable then) {
         int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
-        GL11.glBindTexture(kind, texture);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
         try {
             if (then != null) {
                 then.run();
             }
         } finally {
             GL13.glActiveTexture(active);
+        }
+    }
+
+    /** Overwrites a part of a texture, by the unpack state as it is. Where that needs a unit, it is the one the texture is for. */
+    static void write(int texture, int unit, int level, int x, int y, int width, int height, int format, int type, long address) {
+        if (directAccess) {
+            GL45.glTextureSubImage2D(texture, level, x, y, width, height, format, type, address);
+        } else {
+            in(unit, texture, () -> GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, width, height, format, type, address));
         }
     }
 

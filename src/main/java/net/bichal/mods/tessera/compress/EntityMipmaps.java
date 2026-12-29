@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.GlTextures;
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.config.Config;
 //? >=26.4 {
 /*import com.mojang.blaze3d.systems.RenderSystem;
@@ -126,13 +127,26 @@ public final class EntityMipmaps {
 
     /** Whether the shaders can tell such a texture: how many levels it has. Where {@link ShaderUnits#supported}. */
     static boolean supported() {
+        if (Vulkan.active()) {
+            return true;
+        }
         GLCapabilities caps = GL.getCapabilities();
         return caps.OpenGL43 || caps.GL_ARB_texture_query_levels;
     }
 
     /** Whether a texture has levels of ours now, and no others. */
     static boolean has(Object texture, int glId) {
-        return OURS.getOrDefault(GlTextures.gpuTexture(texture), 0) == glId;
+        return OURS.getOrDefault(image(texture), 0) == glId;
+    }
+
+    /** What the game has for a texture on the GPU. */
+    private static Object image(Object texture) {
+        return Vulkan.active() ? VulkanTextures.imageOf(texture) : GlTextures.gpuTexture(texture);
+    }
+
+    /** With Vulkan: the same texture, compressed, is another image. */
+    static void replaced(Object texture) {
+        OURS.put(image(texture), LooseTextures.glIdOf(texture));
     }
 
     //? <1.21.10 {
@@ -146,8 +160,12 @@ public final class EntityMipmaps {
     /** The game has made the texture, with room for the levels. Closes them. */
     public static void upload(Object texture, NativeImage[] levels) {
         try {
-            int glId = GlTextures.glId(texture);
             int count = levels.length - 1;
+            if (Vulkan.active()) {
+                uploadToVulkan(texture, levels, count);
+                return;
+            }
+            int glId = GlTextures.glId(texture);
             GlTextures.bindTexture(glId);
             if (GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, count, GL11.GL_TEXTURE_WIDTH) != levels[count].getWidth()) {
                 noRoom = made == 0;
@@ -167,6 +185,21 @@ public final class EntityMipmaps {
         } finally {
             close(levels);
         }
+    }
+
+    private static void uploadToVulkan(Object texture, NativeImage[] levels, int count) {
+        int[] size = VulkanTextures.sizeOf(texture);
+        if (size == null || size[3] != count + 1) {
+            noRoom = made == 0;
+            return;
+        }
+        Object image = VulkanTextures.imageOf(texture);
+        for (int level = 1; level <= count; level++) {
+            int width = levels[level].getWidth(), height = levels[level].getHeight();
+            VulkanTextures.write(image, 0, level, 0, 0, width, height, MemoryUtil.memByteBuffer(GameSprites.texels(levels[level]), width * height * 4));
+        }
+        made++;
+        replaced(texture);
     }
     //?} else {
     /*/^*
@@ -188,7 +221,7 @@ public final class EntityMipmaps {
                 for (int level = 0; level < levels.length; level++) {
                     (level == 0 ? image : levels[level]).writeToGpuTexture(device.createCommandEncoder(), texture, level, 0, 0, 0);
                 }
-                OURS.put(GlTextures.gpuTexture(loaded), GlTextures.glId(loaded));
+                OURS.put(Vulkan.active() ? texture : GlTextures.gpuTexture(loaded), Vulkan.active() ? VulkanTextures.numberOfImage(texture) : GlTextures.glId(loaded));
             } catch (Throwable e) {
                 if (loaded != null) {
                     loaded.close();

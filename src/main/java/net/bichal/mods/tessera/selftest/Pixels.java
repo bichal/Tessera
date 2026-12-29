@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.selftest;
 
 import net.bichal.mods.tessera.compat.GlTextures;
+import org.lwjgl.opengl.EXTTextureCompressionS3TC;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.system.MemoryUtil;
 
@@ -27,6 +28,12 @@ final class Pixels {
     static ByteBuffer read(int image, int level, int width, int height) {
         ByteBuffer pixels = MemoryUtil.memAlloc(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
         GlTextures.intoMemory(() -> GL11.glGetTexImage(image, level, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels));
+        if (GL11.glGetTexLevelParameteri(image, level, GL11.GL_TEXTURE_INTERNAL_FORMAT) == EXTTextureCompressionS3TC.GL_COMPRESSED_RGB_S3TC_DXT1_EXT) {
+            // NVIDIA's driver gives the black of blocks with three colours no alpha here, in a format without any. Drawn, it is opaque.
+            for (int at = 3; at < pixels.capacity(); at += 4) {
+                pixels.put(at, (byte) 255);
+            }
+        }
         return pixels;
     }
 

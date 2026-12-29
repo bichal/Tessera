@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.compress;
 import net.bichal.mods.celeris.client.gl.SquarePool;
 import net.bichal.mods.tessera.atlas.CompressedAtlas;
 import net.bichal.mods.tessera.compat.ShaderMods;
+import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
@@ -36,9 +37,12 @@ public final class AtlasStreaming {
 
     // ---- whether ----
 
-    /** What the settings ask for. Any thread. */
+    /**
+     * What the settings ask for. With {@code everythingOnGpu}, the CPU encodes an atlas that is streamed, as its detail is written to a
+     * file; without the native library that would take minutes. Any thread.
+     */
     static boolean wanted() {
-        return Config.get(Config.MIP_STREAMING) && !Config.get(Config.EVERYTHING_ON_GPU) && !Config.get(Config.DISABLE_NATIVE_COMPRESSION)
+        return Config.get(Config.MIP_STREAMING) && (!Config.get(Config.EVERYTHING_ON_GPU) || AtlasKernel.available()) && !Config.get(Config.DISABLE_NATIVE_COMPRESSION)
                 && AtlasShaders.possibleHere() && ShaderMods.gameShadersDrawTheBlocks();
     }
 

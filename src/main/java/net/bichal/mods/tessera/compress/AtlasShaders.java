@@ -25,7 +25,7 @@ public final class AtlasShaders {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/AtlasShaders");
 
-    private static boolean rewritten, verticesRewritten;
+    private static volatile boolean rewritten, verticesRewritten;
 
     /** The atlas a thread is laying out, for {@link #stitchedAtlas}. */
     private static final ThreadLocal<String> STITCHING = new ThreadLocal<>();
@@ -75,6 +75,23 @@ public final class AtlasShaders {
             }
         });
         return patched;
+    }
+
+    /** With Vulkan: a fragment shader about to be compiled; returns the source to try instead, or null. Any thread. */
+    static String rewriteForVulkan(String source) {
+        if (!source.contains("sampler2D")) {
+            return null;
+        }
+        String patched = Health.guard(Module.SHADERS, () -> {
+            Config.inUse();
+            return rewrite(source, TextureFiltering.mode());
+        }, source);
+        return patched.equals(source) ? null : patched;
+    }
+
+    /** One of those works. */
+    static void accepted() {
+        rewritten = true;
     }
 
     /** The game gets what Tessera made of this shader. */
@@ -188,16 +205,34 @@ public final class AtlasShaders {
      * Whether shaders can be rewritten at all: not on macOS, whose OpenGL is too old. The driver is asked later.
      */
     public static boolean possibleHere() {
-        return !Vulkan.active() && !System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
+        return Vulkan.active() ? VulkanShaders.hooked() : !Mods.isLoaded("vulkanmod") && !System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
                 && (Mods.hasClass("com.mojang.blaze3d.opengl.GlStateManager")
                 || Mods.hasClass("com.mojang.renderpearl.backend.opengl.GlStateManager")
                 || Mods.hasClass("com.mojang.blaze3d.platform.GlStateManager"));
+    }
+
+    // What the driver has said it cannot, once it was asked. Any thread.
+
+    /** The shaders stay as they are. */
+    public static boolean refused() {
+        return ShaderUnits.unsupported();
+    }
+
+    /** {@code mipStreaming}. */
+    public static boolean cannotStream() {
+        return ShaderUnits.cannotStream();
+    }
+
+    /** What needs to know where in the world a pixel is: {@code surfaceRelief} and the like. */
+    public static boolean cannotPlace() {
+        return ShaderUnits.cannotPlace();
     }
 
     /** An atlas was created: asks the driver now, before any is laid out on other threads. Render thread. */
     public static void prepare() {
         if (ShaderAnimations.enabled() || TextureFiltering.mode() != null) {
             ShaderUnits.supported();
+            VulkanShaders.prepare();
         }
     }
 

@@ -88,6 +88,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
     private final long started = System.nanoTime();
 
     private int step;
+    private boolean cleared;
     private GpuFrames frames;
     private AtlasPlayer paused;
     private int[] queries;
@@ -139,6 +140,9 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
                     target = known.stored().target();
                     animate();
                     step = 6;
+                } else if (!cleared) {
+                    AtlasGaps.clear(glId, sprites, width, height, mipLevel);
+                    cleared = true;
                 } else if (layout == null) {
                     step = 2;
                 } else {

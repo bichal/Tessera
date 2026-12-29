@@ -118,7 +118,7 @@ public final class CompressedAnimationUploader {
     }
 
     private static boolean wantsFramesInVram() {
-        return Config.get(Config.GPU_COMPRESSION) || Config.get(Config.ANIMATION_FRAMES_IN_VRAM);
+        return Config.get(Config.GPU_COMPRESSION) || Config.get(Config.ANIMATION_FRAMES_IN_VRAM) || Config.get(Config.EVERYTHING_ON_GPU);
     }
 
     /** Whether frames of an atlas in {@code target} would be sent once and copied on the GPU from then on. */

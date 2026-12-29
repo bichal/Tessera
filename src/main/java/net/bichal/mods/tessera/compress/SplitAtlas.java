@@ -59,6 +59,25 @@ record SplitAtlas(CompressedAtlas whole, CompressedAtlas rest, int first, Detail
         return first;
     }
 
+    private static int first(List<TextureAtlasSprite> still, int mipLevel) {
+        return wholeBlocks(firstLevel(still.stream().mapToInt(sprite -> Math.max(sprite.contents().width(), sprite.contents().height())).toArray(),
+                mipLevel), still.stream().mapToInt(SplitAtlas::place).toArray());
+    }
+
+    private static List<TextureAtlasSprite> still(Collection<TextureAtlasSprite> sprites) {
+        return sprites.stream().filter(sprite -> !GameSprites.isAnimated(sprite.contents())).toList();
+    }
+
+    /** Whether an atlas is likely to be split, before it is encoded: with a byte for each texel, the most that a compressed one takes. */
+    static boolean likely(Collection<TextureAtlasSprite> sprites, int width, int height, int mipLevel) {
+        int first = first(still(sprites), mipLevel);
+        long left = 0;
+        for (int level = 0; level < first; level++) {
+            left += (long) (width >> level) * (height >> level);
+        }
+        return left > AtlasStreaming.poolBytes();
+    }
+
     /** What {@link #wholeBlocks} needs to know about a sprite. */
     private static int place(TextureAtlasSprite sprite) {
         int padding = GameSprites.padding(sprite);
@@ -71,9 +90,8 @@ record SplitAtlas(CompressedAtlas whole, CompressedAtlas rest, int first, Detail
      */
     static SplitAtlas of(CompressedAtlas atlas, Collection<TextureAtlasSprite> sprites) {
         Target target = atlas.target();
-        List<TextureAtlasSprite> still = sprites.stream().filter(sprite -> !GameSprites.isAnimated(sprite.contents())).toList();
-        int first = wholeBlocks(firstLevel(still.stream().mapToInt(sprite -> Math.max(sprite.contents().width(), sprite.contents().height())).toArray(),
-                atlas.requestedMaxLevel()), still.stream().mapToInt(SplitAtlas::place).toArray());
+        List<TextureAtlasSprite> still = still(sprites);
+        int first = first(still, atlas.requestedMaxLevel());
         if (first == 0 || target.blockWidth() != 4 || atlas.levels().size() != atlas.requestedMaxLevel() + 1
                 || atlas.levels().stream().anyMatch(level -> level.compressedBlocks() == null || !level.compressedBlocks().isDirect())) {
             TesseraLogs.detail(LOGGER, "{} is not streamed: its textures are not large enough, or it has no mipmaps.", atlas.atlasLocation());

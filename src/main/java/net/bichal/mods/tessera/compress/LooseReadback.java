@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /** A {@link LooseTexture} on its way: read back, encoded in the background, uploaded. Render thread. */
-final class LooseReadback {
+final class LooseReadback implements LooseJob {
 
     private final LooseTexture texture;
     private int buffer;
@@ -50,8 +50,8 @@ final class LooseReadback {
         }
     }
 
-    /** Takes the next step if it is ready; true when there is nothing left to do. */
-    boolean advance() {
+    @Override
+    public boolean advance() {
         if (texture.outdated()) {
             return true;
         }
@@ -113,8 +113,8 @@ final class LooseReadback {
                 texture.width(level), texture.height(level), 0, blocks.get(face + level)));
     }
 
-    /** Deletes the buffer and the fence, if it still has them. */
-    void release() {
+    @Override
+    public void release() {
         if (buffer != 0) {
             GL15.glDeleteBuffers(buffer);
             buffer = 0;

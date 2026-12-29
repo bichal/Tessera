@@ -33,7 +33,7 @@ public enum Module implements Failsafe.Part {
         off.put(Config.EVERYTHING_ON_GPU, false);
         off.put(Config.GPU_COMPRESSION, false);
         off.put(Config.ANIMATION_FRAMES_IN_VRAM, false);
-    }, "GpuPipeline", "GpuEncodeJob", "GpuBlocks", "GpuQuads", "GpuAnimations", "GpuAtlasTask", "GpuStoreTask", "GpuFrames",
+    }, "GpuPipeline", "GpuEncodeJob", "GpuBlocks", "GpuQuads", "GpuAnimations", "GpuAtlasTask", "AtlasGaps", "GpuStoreTask", "GpuFrames",
             "GpuFrameBank", "ShelfPages", "UploadRelay", "GpuBc7Encoder", "ComputeBc7Encoder", "GpuEncoderCheck", "GpuDispatch", "GpuCapabilities", "GpuCompression"),
     LAYOUT(off -> {
         off.put(Config.ARRANGE_ATLASES, false);
@@ -61,11 +61,11 @@ public enum Module implements Failsafe.Part {
         off.put(Config.VARIED_TEXTURES, false);
         off.put(Config.GROUND_TRANSITIONS, false);
     }, "SurfaceShaders", "SurfaceTextures", "TexturePatches", "SceneView", "GroundMap", "AtlasShaders", "ShaderUnits", "ShaderCheck", "ShaderMods",
-            "FilterShaders", "AnimationShaders", "ShaderAnimations", "MovingSprites", "TextureFiltering"),
+            "FilterShaders", "AnimationShaders", "ShaderAnimations", "MovingSprites", "ShaderTexture", "VulkanShaders", "TextureFiltering"),
     STREAMING(off -> off.put(Config.MIP_STREAMING, false), "AtlasStreaming", "StreamedAtlas", "SplitAtlas", "DetailFile"),
     ENTITIES(off -> off.put(Config.ENTITY_MIPMAPS, false), "EntityMipmaps"),
     LOOSE_TEXTURES(off -> off.put(Config.COMPRESS_LOOSE_TEXTURES, false), "LooseTextures", "LooseTexture", "LooseReadback",
-            "LooseGpuTask", "LooseEncoder", "BoundTexture"),
+            "LooseGpuTask", "LooseJob", "VulkanLooseJob", "LooseEncoder", "BoundTexture"),
     MEMORY(off -> {
         off.put(Config.RELEASE_SPRITE_IMAGES, false);
         off.put(Config.RELEASE_SPRITE_MIPMAPS, false);
@@ -76,7 +76,7 @@ public enum Module implements Failsafe.Part {
     VRAM(off -> off.put(Config.VRAM_BUDGET_AUTO, false), "VramBudgetEngine"),
     WORLD(off -> off.put(Config.FASTER_WORLD, false), "WorldDrawing", "KnownSections", "SectionLayers", "RepeatedBinds", "LevelRendererMixin", "RenderSectionMixin",
             "DrawCallsMixin", "VertexArrayCacheMixin", "UberBufferMixin", "TerrainRegions", "RegionUpload", "RegionCommands", "TranslucentCommands",
-            "RegionCheck", "RegionSection", "LayerMesh", "LayerShader", "VertexRanges", "VertexRegion", "RegionSectionMixin", "SectionUploadMixin",
+            "RegionCheck", "RegionSection", "LayerMesh", "LayerShader", "VertexRanges", "VertexRegion", "RegionSectionMixin", "SectionMarkedMixin", "SectionUploadMixin",
             "SectionRebuildMixin", "SectionResortMixin", "VertexBufferMixin",
             "SectionRegions", "RegionArena", "QuadFaces", "RegionalMesh", "RegionalPass", "SectionBuffer", "SectionContent", "SectionMeshes", "SectionDirtyMixin",
             "RegionLevelRendererMixin", "RegionRenderSectionMixin", "RegionDispatcherMixin", "RegionDrawCallsMixin",

@@ -3,6 +3,7 @@ package net.bichal.mods.tessera.compress;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.ShaderMods;
+import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
@@ -16,12 +17,11 @@ import net.bichal.mods.tessera.util.TesseraLogs;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.ShortBuffer;
 import java.util.ArrayList;
@@ -244,7 +244,10 @@ public final class ShaderAnimations {
 
     // ---- playing them ----
 
-    private static final int TABLES = 4;
+    /** With Vulkan the game sees to it that what is being read is not written to. */
+    private static int tables() {
+        return Vulkan.active() ? 1 : 4;
+    }
 
     /**
      * Where in its sequence an animation is that the game only mentions when it shows another frame. Counts the ticks in
@@ -302,7 +305,7 @@ public final class ShaderAnimations {
         final Map<SpriteContents, Integer> indices = new IdentityHashMap<>();
         /** Two rows of four floats per animation: the shifts to its frame and to the next one; how much of that one, and the atlas's size. */
         final FloatBuffer table;
-        final int map;
+        final ShaderTexture map;
         /** {@code splitAnimations}: where the frames are, instead of in the atlas; null without. */
         final MovingSprites moving;
         private final int[] place = new int[2];
@@ -312,17 +315,16 @@ public final class ShaderAnimations {
          * Copies of the table on the GPU, written in turn: the one last written may still be in use for the frame
          * before, and writing to it then would wait for that frame to be drawn.
          */
-        final int[] frames;
+        final ShaderTexture[] frames = new ShaderTexture[tables()];
         int current;
         boolean changed = true;
         boolean released;
 
-        Playing(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int map, int[] frames, int firstLevel,
+        Playing(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, ShaderTexture map, int firstLevel,
                 int mipLevel) {
             super(atlas, layout.strips().stream().map(strip -> strip.sprite().contents()).toList(), spritesByState);
             this.layout = layout;
             this.map = map;
-            this.frames = frames;
             int animations = layout.strips().size();
             boolean split = layout.split();
             this.clocks = new Clock[animations];
@@ -344,6 +346,9 @@ public final class ShaderAnimations {
                 // Until the game says something of it, which may take long: as the atlas was.
                 Timeline timeline = timeline(layout.strips().get(i).sprite().contents());
                 show(i, layout.strips().get(i), timeline == null ? 0 : timeline.indices()[0], -1, 0.0F);
+            }
+            for (int i = 0; i < frames.length; i++) {
+                frames[i] = ShaderTexture.of(ShaderUnits.framesUnit(), ShaderTexture.Kind.RGBA32F, animations, 2, table);
             }
         }
 
@@ -425,14 +430,13 @@ public final class ShaderAnimations {
             if (moving != null) {
                 moving.send();
             }
-            ShaderUnits.bind(ShaderUnits.mapUnit(), map, 0);
+            map.bind();
             if (changed) {
                 changed = false;
-                current = (current + 1) % TABLES;
-                ShaderUnits.update(frames[current], ShaderUnits.framesUnit(), layout.strips().size(), 2, table);
-            } else {
-                ShaderUnits.bind(ShaderUnits.framesUnit(), frames[current], 0);
+                current = (current + 1) % frames.length;
+                frames[current].write(0, 0, 0, layout.strips().size(), 2, MemoryUtil.memAddress0(table), layout.strips().size());
             }
+            frames[current].bind();
         }
 
         @Override
@@ -442,8 +446,10 @@ public final class ShaderAnimations {
             }
             released = true;
             bindEmpty();
-            GL11.glDeleteTextures(map);
-            GL11.glDeleteTextures(frames);
+            map.close();
+            for (ShaderTexture one : frames) {
+                one.close();
+            }
             MemoryUtil.memFree(table);
             if (moving != null) {
                 moving.release();
@@ -455,7 +461,7 @@ public final class ShaderAnimations {
     }
 
     private static Playing playing;
-    private static int emptyMap, emptyFrames, emptyMoving;
+    private static ShaderTexture emptyMap, emptyFrames, emptyMoving;
     /** Cap the R16UI lookup map at 4 MiB (2M cells) so an odd-sized modded sprite never allocates 32-128 MB. */
     private static final long MAX_MAP_CELLS = 2L << 20;
 
@@ -469,8 +475,8 @@ public final class ShaderAnimations {
     public static void register(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int firstLevel, int mipLevel) {
         int cell = cell(layout), columns = layout.width() / cell, rows = layout.height() / cell;
         ShortBuffer cells = MemoryUtil.memCallocShort(columns * rows);
-        Playing now = null;
-        int[] textures = new int[TABLES + 1];
+        ShaderTexture map = null;
+        Playing now;
         try {
             for (int i = 0; i < layout.strips().size(); i++) {
                 Strip strip = layout.strips().get(i);
@@ -480,24 +486,12 @@ public final class ShaderAnimations {
                     }
                 }
             }
-            GL11.glGenTextures(textures);
-            now = new Playing(atlas, layout, spritesByState, textures[TABLES], Arrays.copyOf(textures, TABLES), firstLevel, mipLevel);
-            final Playing created = now;
-            ShaderUnits.fill(created.map, ShaderUnits.mapUnit(), () -> {
-                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 2); // a row of an odd number of cells is not padded
-                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R16UI, columns, rows, 0, GL30.GL_RED_INTEGER,
-                        GL11.GL_UNSIGNED_SHORT, cells);
-                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
-            });
-            for (int table : created.frames) {
-                ShaderUnits.fill(table, ShaderUnits.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, layout.strips().size(), 2, 0,
-                        GL11.GL_RGBA, GL11.GL_FLOAT, created.table));
-            }
+            map = ShaderTexture.of(ShaderUnits.mapUnit(), ShaderTexture.Kind.R16UI, columns, rows, cells);
+            now = new Playing(atlas, layout, spritesByState, map, firstLevel, mipLevel);
         } catch (Throwable t) {
-            if (now != null) {
-                now.release();
-            } else {
-                GL11.glDeleteTextures(textures);
+            if (map != null) {
+                map.close();
+                bindEmpty();
             }
             throw t;
         } finally {
@@ -570,33 +564,23 @@ public final class ShaderAnimations {
         return playing == null ? null : playing.layout;
     }
 
-    // ---- GL ----
+    // ---- while none are played ----
 
     static void bindEmpty() {
-        if (emptyMap == 0) {
-            emptyMap = GL11.glGenTextures();
-            emptyFrames = GL11.glGenTextures();
-            ShortBuffer nothing = MemoryUtil.memCallocShort(1);
-            FloatBuffer nowhere = MemoryUtil.memCallocFloat(8);
+        if (emptyMap == null) {
+            ByteBuffer nothing = MemoryUtil.memCalloc(32);
             try {
-                ShaderUnits.fill(emptyMap, ShaderUnits.mapUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R16UI, 1, 1, 0,
-                        GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_SHORT, nothing));
-                ShaderUnits.fill(emptyFrames, ShaderUnits.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, 1, 2, 0,
-                        GL11.GL_RGBA, GL11.GL_FLOAT, nowhere));
-                if (!ShaderUnits.cannotSplit()) {
-                    emptyMoving = GL11.glGenTextures();
-                    ShaderUnits.fill(emptyMoving, ShaderUnits.movingUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, 1, 1, 0,
-                            GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L));
-                }
+                emptyMap = ShaderTexture.of(ShaderUnits.mapUnit(), ShaderTexture.Kind.R16UI, 1, 1, nothing);
+                emptyFrames = ShaderTexture.of(ShaderUnits.framesUnit(), ShaderTexture.Kind.RGBA32F, 1, 2, nothing);
+                emptyMoving = ShaderUnits.cannotSplit() ? null : ShaderTexture.of(ShaderUnits.movingUnit(), ShaderTexture.Kind.RGBA8, 1, 1, nothing);
             } finally {
                 MemoryUtil.memFree(nothing);
-                MemoryUtil.memFree(nowhere);
             }
         } else {
-            ShaderUnits.bind(ShaderUnits.mapUnit(), emptyMap, 0);
-            ShaderUnits.bind(ShaderUnits.framesUnit(), emptyFrames, 0);
-            if (emptyMoving != 0) {
-                ShaderUnits.bind(ShaderUnits.movingUnit(), emptyMoving, 0);
+            emptyMap.bind();
+            emptyFrames.bind();
+            if (emptyMoving != null) {
+                emptyMoving.bind();
             }
         }
     }

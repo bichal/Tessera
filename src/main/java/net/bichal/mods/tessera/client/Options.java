@@ -4,7 +4,10 @@ import net.bichal.mods.tessera.compat.GameVersions;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.ShaderMods;
 import net.bichal.mods.tessera.compress.AtlasShaders;
+import net.bichal.mods.tessera.compress.GpuTextureSupport;
+import net.bichal.mods.tessera.compress.LooseTextures;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
+import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.MipFilter;
 import net.bichal.mods.tessera.config.TextureFilter;
@@ -39,11 +42,16 @@ final class Options {
                     : value.equals(Config.COMPRESSION_QUALITY.getDefault()) ? note("quality.default") : null);
     private final Option.Bool highQualityOpaque = new Option.Bool(Config.HIGH_QUALITY_OPAQUE, whileCompressing);
     private final Option.Bool arrangeAtlases = new Option.Bool(Config.ARRANGE_ATLASES, whileCompressing);
-    private final Option.Bool compressGui = new Option.Bool(Config.COMPRESS_GUI_ATLAS, whileCompressing);
-    private final Option.Bool looseTextures = new Option.Bool(Config.COMPRESS_LOOSE_TEXTURES,
-            Lock.first(inThisVersion, whileCompressing));
     private final Option.Bool everythingOnGpu = new Option.Bool(Config.EVERYTHING_ON_GPU,
             Lock.first(inThisVersion, whileCompressing));
+    /** What only the native library or the GPU can do in time. */
+    private final Supplier<Lock> withEncoder = () -> everythingOnGpu.isOn() || TesseraRuntime.isNativeActive() ? null
+            : Lock.system(note("needsNativeOrGpu"));
+    private final Option.Bool compressGui = new Option.Bool(Config.COMPRESS_GUI_ATLAS, Lock.first(whileCompressing,
+            () -> everythingOnGpu.isOn() || GpuTextureSupport.BC7.isSupported() || GpuTextureSupport.BC1.isSupported() ? null
+                    : Lock.system(note("notPossibleHere"))));
+    private final Option.Bool looseTextures = new Option.Bool(Config.COMPRESS_LOOSE_TEXTURES,
+            Lock.first(() -> LooseTextures.possibleHere() ? null : Lock.system(note("notPossibleHere")), whileCompressing, withEncoder));
     /** The GPU has all the work already. */
     private final Supplier<Lock> onGpuAnyway = () -> everythingOnGpu.isOn() ? Lock.on(note("includedInGpu")) : null;
     private final Supplier<Lock> withCpu = Lock.first(inThisVersion, whileCompressing, onGpuAnyway);
@@ -55,12 +63,16 @@ final class Options {
             ? Lock.otherMod("locked.otherMod", animationMod) : whileCompressing.get();
     private final Option.Bool compressAnimated = new Option.Bool(Config.COMPRESS_ANIMATED_ATLASES,
             withoutAnimationMod);
-    private final Supplier<Lock> playedByShaders = Lock.first(inThisVersion, withoutAnimationMod,
-            () -> !AtlasShaders.possibleHere() ? Lock.system(note("notPossibleHere")) : !compressAnimated.value ? Lock.off(note("needsAnimated")) : null);
+    private final Supplier<Lock> shadersChange = Lock.first(() -> !AtlasShaders.possibleHere() || AtlasShaders.refused() ? Lock.system(note("notPossibleHere")) : null);
+    /** Another mod draws the blocks with shaders that stay as they are. */
+    private final Supplier<Lock> blocksInReach = () -> ShaderMods.blockShaderMod() == null ? null
+            : Lock.otherMod("locked.shaderMod", ShaderMods.blockShaderMod());
+    private final Supplier<Lock> playedByShaders = Lock.first(shadersChange, withoutAnimationMod, blocksInReach,
+            () -> !compressAnimated.value ? Lock.off(note("needsAnimated")) : null);
     private final Option.Bool splitAnimations = new Option.Bool(Config.SPLIT_ANIMATIONS,
             Lock.first(playedByShaders, () -> ShaderAnimations.splitPossible() ? null : Lock.system(note("notPossibleHere")))).restarts();
     private final Option.Bool animationsInShader = new Option.Bool(Config.ANIMATIONS_IN_SHADER,
-            Lock.first(playedByShaders, () -> splitAnimations.isOn() ? Lock.off(note("notWithSplit")) : null)).restarts();
+            Lock.first(playedByShaders, withEncoder, () -> splitAnimations.isOn() ? Lock.off(note("notWithSplit")) : null)).restarts();
     /** A shader pack plays none of them, so the game's way is used then whatever the option says. */
     private final Supplier<Lock> withoutShaders = Lock.first(withoutAnimationMod, () -> !compressAnimated.value ? Lock.off(note("needsAnimated"))
             : (animationsInShader.isOn() || splitAnimations.isOn()) && !ShaderMods.packInUse() ? Lock.off(note("notWithShader")) : null);
@@ -72,7 +84,7 @@ final class Options {
                     () -> (animationsInShader.isOn() || splitAnimations.isOn()) && !ShaderMods.packInUse() ? Lock.off(note("notWithShader")) : null));
 
     private final Option.Bool smoothAnimations = new Option.Bool(Config.SMOOTH_ANIMATIONS,
-            Lock.first(playedByShaders, () -> !animationsInShader.value && !splitAnimations.isOn() ? Lock.off(note("needsShaderAnimations")) : null));
+            Lock.first(playedByShaders, () -> !animationsInShader.isOn() && !splitAnimations.isOn() ? Lock.off(note("needsShaderAnimations")) : null));
 
     private final Option.Choice<MipFilter> mipmapFilter = new Option.Choice<>(Config.MIPMAP_FILTER, null);
     private final Supplier<Lock> withOwnMips = () -> mipmapFilter.value == MipFilter.GAME ? Lock.off(note("needsMipmapFilter")) : null;
@@ -80,12 +92,16 @@ final class Options {
     private final Option.Bool mipmapCoverage = new Option.Bool(Config.MIPMAP_COVERAGE, withOwnMips);
     private final Option.Number maxResolution = new Option.Number(Config.MAX_TEXTURE_RESOLUTION, SIZES, null,
             value -> value == 0 ? note("noLimit") : Component.literal("x"));
-    private final Supplier<Lock> withOwnShaders = Lock.first(inThisVersion, () -> !AtlasShaders.possibleHere() ? Lock.system(note("notPossibleHere"))
-            : ShaderMods.packInUse() ? Lock.off(note("notWithShaderPack")) : null);
-    private final Option.Choice<TextureFilter> textureFiltering = new Option.Choice<>(Config.TEXTURE_FILTERING, withOwnShaders);
-    private final Option.Number anisotropy = new Option.Number(Config.ANISOTROPIC_FILTERING, List.of(0, 2, 4, 8, 16), withOwnShaders,
+    private final Supplier<Lock> withoutPack = Lock.first(shadersChange, () -> ShaderMods.packInUse() ? Lock.off(note("notWithShaderPack")) : null);
+    private final Supplier<Lock> withOwnShaders = Lock.first(withoutPack, blocksInReach);
+    private final Supplier<Lock> onSurfaces = Lock.first(withOwnShaders, () -> AtlasShaders.cannotPlace() ? Lock.system(note("notPossibleHere")) : null);
+    /** The game's shaders draw the entities, whoever draws the blocks. */
+    private final Option.Bool entityMipmaps = new Option.Bool(Config.ENTITY_MIPMAPS, withoutPack);
+    private final Supplier<Lock> onAnything = Lock.first(withoutPack, () -> entityMipmaps.isOn() ? null : blocksInReach.get());
+    private final Option.Choice<TextureFilter> textureFiltering = new Option.Choice<>(Config.TEXTURE_FILTERING, onAnything);
+    private final Option.Number anisotropy = new Option.Number(Config.ANISOTROPIC_FILTERING, List.of(0, 2, 4, 8, 16), onAnything,
             value -> value == 0 ? note("off") : Component.literal("x"));
-    private final Option.Number mipmapBias = new Option.Number(Config.MIPMAP_BIAS, 1, withOwnShaders,
+    private final Option.Number mipmapBias = new Option.Number(Config.MIPMAP_BIAS, 1, onAnything,
             value -> value == 0 ? null : Component.literal(String.format("(%+.1f)", value / 10.0)));
 
     private final Option.Bool evenSizes = new Option.Bool(Config.EVEN_TEXTURE_SIZES, null);
@@ -93,20 +109,20 @@ final class Options {
     private final Option.Bool fitToBudget = new Option.Bool(Config.FIT_TO_BUDGET, null);
     private final Option.Bool asyncUpload = new Option.Bool(Config.ASYNC_UPLOAD, withCpu);
 
-    private final Option.Number surfaceRelief = new Option.Number(Config.SURFACE_RELIEF, 1, withOwnShaders,
+    private final Option.Number surfaceRelief = new Option.Number(Config.SURFACE_RELIEF, 1, onSurfaces,
             value -> value == 0 ? note("off") : null);
     private final Option.Bool reliefOutlines = new Option.Bool(Config.RELIEF_OUTLINES,
             Lock.first(surfaceRelief::locked, () -> surfaceRelief.value == 0 ? Lock.off(note("needsRelief")) : null));
-    private final Option.Bool variedTextures = new Option.Bool(Config.VARIED_TEXTURES, withOwnShaders);
-    private final Option.Bool groundTransitions = new Option.Bool(Config.GROUND_TRANSITIONS, withOwnShaders);
+    private final Option.Bool variedTextures = new Option.Bool(Config.VARIED_TEXTURES, onSurfaces);
+    private final Option.Bool groundTransitions = new Option.Bool(Config.GROUND_TRANSITIONS, onSurfaces);
     private final Option.Bool fasterFrames = new Option.Bool(Config.FASTER_FRAMES, null);
     private final Option.Bool fasterEntities = new Option.Bool(Config.FASTER_ENTITIES, null);
     private final Option.Bool fasterWorld = new Option.Bool(Config.FASTER_WORLD, () -> ModCompat.worldMod() == null ? null
             : Lock.otherMod("locked.worldMod", ModCompat.worldMod()));
 
-    private final Option.Bool entityMipmaps = new Option.Bool(Config.ENTITY_MIPMAPS, withOwnShaders);
     private final Option.Bool mipStreaming = new Option.Bool(Config.MIP_STREAMING,
-            Lock.first(withOwnShaders, whileCompressing, () -> everythingOnGpu.isOn() ? Lock.off(note("notOnGpu")) : null));
+            Lock.first(withOwnShaders, whileCompressing, () -> AtlasShaders.cannotStream() ? Lock.system(note("notPossibleHere"))
+                    : everythingOnGpu.isOn() && !TesseraRuntime.isNativeActive() ? Lock.off(note("notOnGpu")) : null));
     private final Option.Number streamingPool = new Option.Number(Config.STREAMING_POOL_MB, List.of(8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096),
             Lock.first(mipStreaming::locked, () -> !mipStreaming.value ? Lock.off(note("needsStreaming")) : null),
             value -> Component.literal("MB"));

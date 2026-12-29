@@ -80,11 +80,16 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             return;
         }
         InPlaceAtlasCompressor compressor = new InPlaceAtlasCompressor(atlas, preparations, current);
-        if (GpuPipeline.enabled()) {
+        if (GpuPipeline.enabled() && !compressor.streams()) {
             compressor.onGpu();
         } else {
             compressor.onCpu();
         }
+    }
+
+    /** Whether its detail is to wait in a file: the CPU encodes it then, whatever the settings say. */
+    private boolean streams() {
+        return AtlasShaders.isBlocks(name) && AtlasStreaming.wanted() && AtlasStreaming.ready() && SplitAtlas.likely(sprites, width, height, mipLevel);
     }
 
     // ---- what to do with it ----
@@ -342,6 +347,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                     AtlasStreaming.release();
                 }
                 return;
+            }
+            if (Vulkan.active()) {
+                TextureFiltering.replaced(atlas);
             }
             CompressedAtlases.register(atlas, compressed.target());
             UncompressedAnimationBank.unregister(atlas); // its frames from until now

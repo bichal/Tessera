@@ -51,7 +51,7 @@ All of this is off at first. Turn it on in Tessera's settings, one by one or wit
 - **Smaller textures:** a limit to their size, or whatever fits in your video memory.
 - **More to compress:** mobs and the GUI as well, or all of the work on your graphics card instead of the processor.
 
-Block surfaces, texture filtering and mipmap streaming need OpenGL 4.2, so they do not work on macOS or with Vulkan. They are also off while a shader pack is in use.
+Block surfaces and texture filtering need OpenGL 4.2, or Vulkan on Minecraft 26.3 and later. Mipmap streaming needs OpenGL 4.2. None of them works on macOS, and they are off while a shader pack is in use.
 
 ## Requirements
 

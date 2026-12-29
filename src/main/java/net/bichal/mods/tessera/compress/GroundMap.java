@@ -11,9 +11,6 @@ import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL12;
-import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.IntBuffer;
@@ -51,7 +48,9 @@ public final class GroundMap {
     private static boolean whole;
     private static Map<Block, Ground> grounds = Map.of();
     private static final Map<BlockState, Boolean> OPENINGS = new IdentityHashMap<>();
-    private static int texture;
+    /** Of two dimensions, as the game has no others with Vulkan: the sections in rows of {@link #ACROSS}, and the blocks of each in squares of {@link #SQUARE}. */
+    private static ShaderTexture texture;
+    static final int ACROSS = 16, SQUARE = 64;
     private static boolean filled;
     private static ClientLevel level;
     /** The section of the world each part of the texture has; MIN_VALUE for none. */
@@ -89,13 +88,9 @@ public final class GroundMap {
         grounds = found;
         running = true;
         forget();
-        if (texture == 0) {
-            bindEmpty();
-        }
         if (!filled) {
             filled = true;
-            ShaderUnits.write3D(texture, ShaderUnits.groundUnit(), () -> GL12.glTexImage3D(GL12.GL_TEXTURE_3D, 0, GL30.GL_RG32UI,
-                    SIDE, HEIGHT, SIDE, 0, GL30.GL_RG_INTEGER, GL11.GL_UNSIGNED_INT, 0L));
+            replace(ShaderTexture.of(ShaderUnits.groundUnit(), ShaderTexture.Kind.RG32UI, ACROSS * SQUARE, SECTIONS / ACROSS * SQUARE, 0, false));
         }
     }
 
@@ -125,21 +120,28 @@ public final class GroundMap {
     }
 
     static void bindEmpty() {
-        texture = GL11.glGenTextures();
         empty();
     }
 
     private static void empty() {
-        ShaderUnits.write3D(texture, ShaderUnits.groundUnit(), () -> {
-            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
-            GL12.glTexImage3D(GL12.GL_TEXTURE_3D, 0, GL30.GL_RG32UI, 1, 1, 1, 0, GL30.GL_RG_INTEGER, GL11.GL_UNSIGNED_INT, new int[]{0, 0});
-        });
+        IntBuffer nothing = MemoryUtil.memCallocInt(2);
+        try {
+            replace(ShaderTexture.of(ShaderUnits.groundUnit(), ShaderTexture.Kind.RG32UI, 1, 1, nothing));
+        } finally {
+            MemoryUtil.memFree(nothing);
+        }
+    }
+
+    private static void replace(ShaderTexture by) {
+        if (texture != null) {
+            texture.close();
+        }
+        texture = by;
+        texture.bind();
     }
 
     static void bind() {
-        ShaderUnits.bind3D(ShaderUnits.groundUnit(), texture);
+        texture.bind();
     }
 
     // ---- the world ----
@@ -212,9 +214,9 @@ public final class GroundMap {
 
     private static void write(int x, int y, int z) {
         read(x, y, z);
-        HAS[slot(x, y, z)] = BlockPos.asLong(x, y, z);
-        ShaderUnits.write3D(texture, ShaderUnits.groundUnit(), () -> GL12.glTexSubImage3D(GL12.GL_TEXTURE_3D, 0,
-                (x & COLUMNS - 1) * 16, (y & LAYERS - 1) * 16, (z & COLUMNS - 1) * 16, 16, 16, 16, GL30.GL_RG_INTEGER, GL11.GL_UNSIGNED_INT, DATA));
+        int slot = slot(x, y, z);
+        HAS[slot] = BlockPos.asLong(x, y, z);
+        texture.write(0, slot % ACROSS * SQUARE, slot / ACROSS * SQUARE, SQUARE, SQUARE, MemoryUtil.memAddress0(DATA), SQUARE);
     }
 
     /** A section's blocks: 0 for what is no ground, or is covered, but for {@link #OPEN}. */

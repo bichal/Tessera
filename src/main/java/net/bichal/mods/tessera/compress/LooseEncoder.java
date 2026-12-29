@@ -125,7 +125,7 @@ final class LooseEncoder {
         return encoded == null ? null : encoded.blocks();
     }
 
-    private static ByteBuffer decode(ByteBuffer blocks, int width, int height, Target target) {
+    static ByteBuffer decode(ByteBuffer blocks, int width, int height, Target target) {
         return target == Target.BC7 ? TesseraRuntime.decodeBc7(blocks, width, height)
                 : TesseraRuntime.decodeAstc(blocks, width, height, target.blockWidth(), target.blockHeight());
     }

@@ -181,7 +181,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "Video memory for the detail of what is near. If the detail of everything around you does not fit, some of it stays blurred.");
         add("tessera.configuration.textureView.streaming", "Streaming");
         add("tessera.configuration.textureView.streaming.tooltip", "Streaming: where a pixel needs more detail than the atlas has, green when Mipmap Streaming has it, red until it arrives.");
-        add("tessera.configuration.note.notOnGpu", "Not with Everything on the GPU: the detail is written to a file.");
+        add("tessera.configuration.note.notOnGpu", "With Everything on the GPU it needs Tessera's native library, which is missing.");
         add("tessera.configuration.note.needsRelief", "Texture Relief is off.");
         add("tessera.configuration.note.needsStreaming", "Mipmap Streaming is off.");
 
@@ -228,6 +228,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.clearCache", "Clear Cache (%s MB)");
         add("tessera.configuration.clearCache.tooltip", "Deletes the compressed textures kept on disk. They are made again the next time textures load, which then takes longer. Applies at once.");
         add("tessera.configuration.locked.worldMod", "%s already draws the world its own way, faster still.");
+        add("tessera.configuration.locked.shaderMod", "%s draws the blocks with shaders that Tessera cannot change.");
+        add("tessera.configuration.note.needsNativeOrGpu", "Needs Tessera's native library, which is missing, or Everything on the GPU.");
         add("tessera.configuration.locked.otherMod", "%s already takes care of animated textures, so these options are off and locked.");
         add("tessera.configuration.version.incompatible", "Incompatible with Minecraft %s");
         add("tessera.configuration.version.compatible", "Compatible: %s");

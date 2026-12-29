@@ -8,8 +8,6 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.FloatBuffer;
@@ -25,7 +23,7 @@ public final class SceneView {
     private static final FloatBuffer DATA = MemoryUtil.memCallocFloat(TEXELS * 4);
     private static final Matrix4f PROJECTION = new Matrix4f();
     private static boolean projected;
-    private static int texture;
+    private static ShaderTexture texture;
     private static boolean drawing;
     /** Whether the texture has more than the camera's row. */
     private static boolean patched;
@@ -53,7 +51,7 @@ public final class SceneView {
      * @param rotation   of the camera
      */
     public static void begin(Matrix4fc projection, Matrix4fc rotation, double x, double y, double z) {
-        if (texture == 0 || !TextureFiltering.surfaces()) {
+        if (texture == null || !TextureFiltering.surfaces()) {
             return;
         }
         Health.guard(Module.SHADERS, () -> {
@@ -116,29 +114,35 @@ public final class SceneView {
             for (int i = 0; i < rows.size(); i++) {
                 all.put((i + 1) * width * 4, rows.get(i));
             }
-            ShaderUnits.fill(texture, ShaderUnits.viewUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F,
-                    width, height, 0, GL11.GL_RGBA, GL11.GL_FLOAT, all));
+            replace(width, height, all);
         } finally {
             MemoryUtil.memFree(all);
         }
     }
 
     private static void update() {
-        ShaderUnits.update(texture, ShaderUnits.viewUnit(), TEXELS, 1, DATA);
+        texture.write(0, 0, 0, TEXELS, 1, MemoryUtil.memAddress0(DATA), TEXELS);
+        texture.bind();
     }
 
     /** Until the world is drawn, the shaders read that it is not. */
     static void bindEmpty() {
-        texture = GL11.glGenTextures();
         empty();
     }
 
     private static void empty() {
-        ShaderUnits.fill(texture, ShaderUnits.viewUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F,
-                TEXELS, 1, 0, GL11.GL_RGBA, GL11.GL_FLOAT, DATA));
+        replace(TEXELS, 1, DATA);
+    }
+
+    private static void replace(int width, int height, FloatBuffer data) {
+        ShaderTexture before = texture;
+        texture = ShaderTexture.of(ShaderUnits.viewUnit(), ShaderTexture.Kind.RGBA32F, width, height, data);
+        if (before != null) {
+            before.close();
+        }
     }
 
     static void bind() {
-        ShaderUnits.bind(ShaderUnits.viewUnit(), texture, 0);
+        texture.bind();
     }
 }

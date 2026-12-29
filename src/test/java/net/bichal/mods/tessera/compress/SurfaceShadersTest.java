@@ -42,15 +42,15 @@ class SurfaceShadersTest {
         String relief = patched(new SurfaceShaders.Surface(2, true, false, false));
         assertTrue(relief.contains("#define TESSERA_RELIEF 2") && relief.contains("binding = 24) uniform sampler2D tessera_View"), relief);
         assertTrue(relief.contains("uv = moved ? uv : tessera_enter(uv);") && relief.contains("filtered = moved ? filtered : tessera_leave(filtered);"));
-        assertTrue(relief.contains("binding = 25) uniform usampler3D tessera_Ground") && relief.contains(".y & 16777216u) != 0u"), "what lies next to a block");
+        assertTrue(relief.contains("binding = 25) uniform usampler2D tessera_Ground") && relief.contains(".y & 16777216u) != 0u"), "what lies next to a block");
         String straight = patched(new SurfaceShaders.Surface(2, false, false, false));
-        assertFalse(straight.contains("uniform usampler3D"), "nothing to look up without outlines");
+        assertFalse(straight.contains("tessera_Ground;"), "nothing to look up without outlines");
         assertTrue(straight.contains("#define TESSERA_OUTLINED 0") && relief.contains("#define TESSERA_OUTLINED 1"));
         assertFalse(patched(new SurfaceShaders.Surface(0, false, true, false)).contains("PATCH_"));
         assertFalse(relief.contains("BIT_") || relief.contains("OPEN"), relief);
-        assertFalse(patched(new SurfaceShaders.Surface(0, true, true, false)).contains("uniform usampler3D"));
+        assertFalse(patched(new SurfaceShaders.Surface(0, true, true, false)).contains("tessera_Ground;"));
         assertTrue(relief.indexOf("tessera_look();") < relief.indexOf("if (tessera_measure("), "derivatives before anything depends on the pixel");
-        assertTrue(patched(new SurfaceShaders.Surface(0, true, false, true)).contains("binding = 25) uniform usampler3D tessera_Ground"));
+        assertTrue(patched(new SurfaceShaders.Surface(0, true, false, true)).contains("binding = 25) uniform usampler2D tessera_Ground"));
     }
 
     /** What the shader does with the table: a pixel's place on the screen and clip.w have to give the point it came from. */
