@@ -189,6 +189,19 @@ public final class EntityBatches {
         }
     }
 
+    //? >=1.21 {
+    /** While it is turned off: lets go of the buffers, once nothing waits in them. Before 1.21 the game has no way to free one. */
+    static void release() {
+        if (open > 0) {
+            return;
+        }
+        for (int i = 0; i < MOST && BATCHES[i] != null; i++) {
+            BATCHES[i].memory.close();
+            BATCHES[i] = null;
+        }
+    }
+    //?}
+
     /** Something is being drawn at once. If it is a renderer that goes round the game's buffers, it is not batched any more. */
     public static void drawnAtOnce() {
         if (inside && open > 0 && !drawing && renderer != null) {

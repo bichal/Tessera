@@ -27,6 +27,8 @@ public final class SceneView {
     private static boolean projected;
     private static int texture;
     private static boolean drawing;
+    /** Whether the texture has more than the camera's row. */
+    private static boolean patched;
 
     private SceneView() {
     }
@@ -97,10 +99,19 @@ public final class SceneView {
         data.put(texel * 4, x).put(texel * 4 + 1, y).put(texel * 4 + 2, z).put(texel * 4 + 3, w);
     }
 
+    /** Lets go of what {@link #patches} has put there. */
+    static void stop() {
+        if (patched) {
+            patched = false;
+            empty();
+        }
+    }
+
     /** Puts under the camera's row one for each of these ({@link TexturePatches}). */
     static void patches(List<float[]> rows) {
         int width = Math.max(TEXELS, TexturePatches.FLOATS / 4), height = 1 + rows.size();
         FloatBuffer all = MemoryUtil.memCallocFloat(width * height * 4);
+        patched = true;
         try {
             for (int i = 0; i < rows.size(); i++) {
                 all.put((i + 1) * width * 4, rows.get(i));
@@ -119,6 +130,10 @@ public final class SceneView {
     /** Until the world is drawn, the shaders read that it is not. */
     static void bindEmpty() {
         texture = GL11.glGenTextures();
+        empty();
+    }
+
+    private static void empty() {
         ShaderUnits.fill(texture, ShaderUnits.viewUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F,
                 TEXELS, 1, 0, GL11.GL_RGBA, GL11.GL_FLOAT, DATA));
     }

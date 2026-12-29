@@ -293,6 +293,7 @@ public final class TextureFiltering {
     private static void release() {
         AtlasStreaming.release();
         GroundMap.stop();
+        SceneView.stop();
         surfaces = false;
         if (map != 0) {
             GL11.glDeleteTextures(map);

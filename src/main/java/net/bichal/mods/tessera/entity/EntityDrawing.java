@@ -14,5 +14,10 @@ public final class EntityDrawing {
 
     public static void refresh() {
         fast = Config.get(Config.FASTER_ENTITIES) && Health.ok(Module.FASTER_ENTITIES);
+        //? >=1.21 && <1.21.10 {
+        if (!fast) {
+            EntityBatches.release();
+        }
+        //?}
     }
 }

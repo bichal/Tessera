@@ -20,6 +20,7 @@ import net.minecraft.world.level.biome.Biome;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Computes a full 16x16 layer of blended biome tints in one pass using a separable integer sliding window
@@ -41,11 +42,40 @@ public final class BiomeBlender {
     private BiomeBlender() {
     }
 
-    /** Per-thread cached chunk and Y layer on a {@link net.minecraft.client.color.block.BlockTintCache}. */
+    /**
+     * Chunk and Y layer a thread last used of a {@link net.minecraft.client.color.block.BlockTintCache}. It knows the cache by
+     * number: through the cache itself a thread would keep the world it belongs to.
+     */
     public static final class LayerCursor {
+        private int cache;
         public int chunkX = Integer.MIN_VALUE, chunkZ = Integer.MIN_VALUE, y = Integer.MIN_VALUE;
         public TintChunkData data;
         public int[] layer;
+    }
+
+    /** More than the resolvers of a world, each of which has a cache; two that share a cursor only miss more often. */
+    private static final int CURSORS = 8;
+    private static final AtomicInteger CACHES = new AtomicInteger();
+    private static final ThreadLocal<LayerCursor[]> CURSOR = ThreadLocal.withInitial(() -> {
+        LayerCursor[] cursors = new LayerCursor[CURSORS];
+        Arrays.setAll(cursors, i -> new LayerCursor());
+        return cursors;
+    });
+
+    /** A number for a new cache, never 0. */
+    public static int nextCache() {
+        return CACHES.incrementAndGet();
+    }
+
+    /** This thread's cursor in that cache. Those of the world before give way to it, and so do not stay for good. */
+    public static LayerCursor cursor(int cache) {
+        LayerCursor cursor = CURSOR.get()[cache & CURSORS - 1];
+        if (cursor.cache != cache) {
+            cursor.cache = cache;
+            cursor.data = null;
+            cursor.layer = null;
+        }
+        return cursor;
     }
 
     /** Fills the 16x16 {@code layer} for {@code pos}'s chunk and Y and returns the tint for {@code pos}. */

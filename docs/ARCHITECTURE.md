@@ -184,16 +184,19 @@ it, and one moment when that is called.
 | Frames, queries, jobs of `everythingOnGpu` | the `GpuPipeline.Task` that made them | `release` | Its last slice, or when the pipeline is turned off |
 | Blocks on their way to the disk | `GpuStoreTask` | the store job | Written, or failed |
 | Frame banks, frame table, frame textures | the player or state of that atlas | `CompressedAnimationUploader.unregister`, `AtlasPlayer.stop` | The atlas is uploaded again |
-| PBO ring, relay, caches of encoded blocks | `AnimationPboRing`, `UploadRelay`, `FrameEncoder`, `DeepLevels` | `unregister` | The last compressed atlas goes |
+| RGBA frames of an atlas that is not compressed | `UncompressedAnimationBank` | `unregister` | The same, or it has been compressed |
+| Relay, caches of encoded blocks | `UploadRelay`, `FrameEncoder`, `DeepLevels` | `CompressedAnimationUploader.unregister` | The last compressed atlas goes |
+| PBO ring | `AnimationPboRing` | the same | The last atlas goes that has frames, compressed or not |
 | Pool, tables, feedback buffers and file of streaming | `StreamedAtlas` | `AtlasStreaming.release` | The block atlas is uploaded again |
-| Sprite map | `TextureFiltering` | `unregister` | The same |
+| Sprite map, and the ground and patches for the surfaces | `TextureFiltering`, `GroundMap`, `SceneView` | `unregister` | The same |
+| Buffers of the entities' batches | `EntityBatches` | `release`, from 1.21 on | `fasterEntities` is off |
 | Regions, their buffers, arrays and command lists | `RegionArena`, through `TerrainRegions` or `SectionRegions` | `close` | `allChanged`, `setLevel`, the renderer closes |
 | Mip levels made for a sprite | the game's `SpriteContents` | the game, or `SpriteImages` sooner | Ten seconds after the last atlas |
 | Files of the cache | `AtlasCache` | try-with-resources; written with Celeris's `AtomicFiles` | Each access |
 
 Some things are made once and kept until the game ends, because they are small and always needed: the programs, samplers and
-framebuffer of `GpuBlocks`, the empty textures the shaders read when a feature is off, the lookup tables of `SpriteMips`, up to 64
-buffers of `EntityBatches`, up to four contexts of astcenc. **Such a thing needs a limit, and may not hold a level, a chunk or an atlas.**
+framebuffer of `GpuBlocks`, the empty textures the shaders read when a feature is off, the lookup tables of `SpriteMips`,
+up to four contexts of astcenc. **Such a thing needs a limit, and may not hold a level, a chunk or an atlas.**
 
 ## What happens when something fails
 

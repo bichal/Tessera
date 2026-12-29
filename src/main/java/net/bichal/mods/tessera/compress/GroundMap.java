@@ -113,6 +113,10 @@ public final class GroundMap {
         grounds = Map.of();
         level = null;
         OPENINGS.clear();
+        if (filled) {
+            filled = false;
+            empty(); // 8 MB, which may not be asked for again
+        }
     }
 
     /** Whether nearly all that is around the camera is in the texture; what has been there before may be until then. */
@@ -122,6 +126,10 @@ public final class GroundMap {
 
     static void bindEmpty() {
         texture = GL11.glGenTextures();
+        empty();
+    }
+
+    private static void empty() {
         ShaderUnits.write3D(texture, ShaderUnits.groundUnit(), () -> {
             GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
             GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
@@ -160,12 +168,13 @@ public final class GroundMap {
 
     static void tick() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (!running || minecraft.level == null || minecraft.getCameraEntity() == null) {
-            return;
-        }
-        if (level != minecraft.level) {
-            level = minecraft.level;
+        ClientLevel now = running ? minecraft.level : null;
+        if (level != now) {
+            level = now; // null once a world is left: it would stay in memory for as long as this has it
             forget();
+        }
+        if (level == null || minecraft.getCameraEntity() == null) {
+            return;
         }
         BlockPos camera = minecraft.getCameraEntity().blockPosition();
         int firstX = (camera.getX() >> 4) - COLUMNS / 2 + (camera.getX() >> 3 & 1), firstZ = (camera.getZ() >> 4) - COLUMNS / 2 + (camera.getZ() >> 3 & 1);

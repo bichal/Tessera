@@ -116,50 +116,55 @@ final class StreamedAtlas {
         this.pool = new BuddyPool(width, height, AtlasStreaming.UNIT, largest);
         long bytes = 0;
         int columns = TextureFiltering.columns(), rows = TextureFiltering.rows();
-        poolTexture = GL11.glGenTextures();
         for (int level = 0; level < first; level++) {
             bytes += target.levelBytes(width >> level, height >> level);
         }
         poolBytes = bytes;
-        ShaderUnits.fill(poolTexture, ShaderUnits.poolUnit(), () -> {
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, first - 1);
-            for (int level = 0; level < first; level++) {
-                GL13.nglCompressedTexImage2D(GL11.GL_TEXTURE_2D, level, target.glFormat(), width >> level, height >> level, 0,
-                        (int) target.levelBytes(width >> level, height >> level), 0L);
-            }
-        });
+        poolTexture = GL11.glGenTextures();
         detailTexture = GL11.glGenTextures();
-        ShortBuffer cells = MemoryUtil.memCallocShort(columns * rows * 4);
-        try {
-            for (int i = 0; i < columns * rows; i++) {
-                cells.put(i * 4 + 2, (short) (first << 8 | first * 32));
-            }
-            for (Tile tile : tiles) {
-                for (int y = tile.y() / cell; y < (tile.y() + tile.height()) / cell; y++) {
-                    for (int x = tile.x() / cell; x < (tile.x() + tile.width()) / cell; x++) {
-                        cells.put((y * columns + x) * 4 + 3, (short) tile.id());
-                    }
-                }
-            }
-            ShaderUnits.fill(detailTexture, ShaderUnits.detailUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16UI,
-                    columns, rows, 0, GL30.GL_RGBA_INTEGER, GL11.GL_UNSIGNED_SHORT, cells));
-        } finally {
-            MemoryUtil.memFree(cells);
-        }
-
-        read = MemoryUtil.memCallocInt(tiles.size() + 1);
+        wantedTexture = GL11.glGenTextures();
         wanted = GL15.glGenBuffers();
         copy = GL15.glGenBuffers();
-        GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, wanted);
-        GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, read, GL15.GL_DYNAMIC_COPY);
-        GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, copy);
-        GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, read, GL15.GL_STREAM_READ);
-        GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
-        int before = GL11.glGetInteger(GL31.GL_TEXTURE_BINDING_BUFFER);
-        wantedTexture = GL11.glGenTextures();
-        GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, wantedTexture);
-        GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_R32UI, wanted);
-        GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, before);
+        try {
+            ShaderUnits.fill(poolTexture, ShaderUnits.poolUnit(), () -> {
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, first - 1);
+                for (int level = 0; level < first; level++) {
+                    GL13.nglCompressedTexImage2D(GL11.GL_TEXTURE_2D, level, target.glFormat(), width >> level, height >> level, 0,
+                            (int) target.levelBytes(width >> level, height >> level), 0L);
+                }
+            });
+            ShortBuffer cells = MemoryUtil.memCallocShort(columns * rows * 4);
+            try {
+                for (int i = 0; i < columns * rows; i++) {
+                    cells.put(i * 4 + 2, (short) (first << 8 | first * 32));
+                }
+                for (Tile tile : tiles) {
+                    for (int y = tile.y() / cell; y < (tile.y() + tile.height()) / cell; y++) {
+                        for (int x = tile.x() / cell; x < (tile.x() + tile.width()) / cell; x++) {
+                            cells.put((y * columns + x) * 4 + 3, (short) tile.id());
+                        }
+                    }
+                }
+                ShaderUnits.fill(detailTexture, ShaderUnits.detailUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16UI,
+                        columns, rows, 0, GL30.GL_RGBA_INTEGER, GL11.GL_UNSIGNED_SHORT, cells));
+            } finally {
+                MemoryUtil.memFree(cells);
+            }
+
+            read = MemoryUtil.memCallocInt(tiles.size() + 1);
+            GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, wanted);
+            GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, read, GL15.GL_DYNAMIC_COPY);
+            GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, copy);
+            GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, read, GL15.GL_STREAM_READ);
+            GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
+            int before = GL11.glGetInteger(GL31.GL_TEXTURE_BINDING_BUFFER);
+            GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, wantedTexture);
+            GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_R32UI, wanted);
+            GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, before);
+        } catch (Throwable e) {
+            release();
+            throw e;
+        }
         // The game's own textures and buffers count less than without Tessera; the pool is what it costs.
         DebugOverlay.recordCompression(STATS_KEY, -poolBytes, poolBytes);
         VramBudgetEngine.recordResident(STATS_KEY, poolBytes);

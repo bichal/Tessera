@@ -36,7 +36,7 @@ public abstract class BlockTintCacheMixin implements FastTintCache {
     public abstract int getColor(BlockPos pos);
 
     @Unique
-    private final ThreadLocal<BiomeBlender.LayerCursor> tessera$cursor = ThreadLocal.withInitial(BiomeBlender.LayerCursor::new);
+    private final int tessera$number = BiomeBlender.nextCache();
 
     @Unique
     private TintChunkData tessera$peekChunk(int chunkX, int chunkZ) {
@@ -60,7 +60,7 @@ public abstract class BlockTintCacheMixin implements FastTintCache {
         int z = pos.getZ();
         int cx = x >> 4;
         int cz = z >> 4;
-        BiomeBlender.LayerCursor cursor = this.tessera$cursor.get();
+        BiomeBlender.LayerCursor cursor = BiomeBlender.cursor(this.tessera$number);
         TintChunkData data = cursor.data;
         if (data == null || cursor.chunkX != cx || cursor.chunkZ != cz || data.tessera$isInvalidated()) {
             data = tessera$peekChunk(cx, cz);

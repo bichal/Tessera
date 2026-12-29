@@ -339,6 +339,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 return;
             }
             CompressedAtlases.register(atlas, compressed.target());
+            UncompressedAnimationBank.unregister(atlas); // its frames from until now
             if (frames != null) {
                 ShaderAnimations.register(atlas, frames, GameSprites.animatedSprites(atlas), streamed == null ? 0 : streamed.first());
                 SpriteImages.uploaded(atlas); // the animated ones' are not needed any more either

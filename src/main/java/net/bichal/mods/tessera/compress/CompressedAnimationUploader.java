@@ -163,8 +163,10 @@ public final class CompressedAnimationUploader {
                 FrameEncoder.forget();
                 DeepLevels.forget();
                 UploadRelay.release();
-                AnimationPboRing.release();
             }
+        }
+        if (COMPRESSED_ATLASES.isEmpty() && UncompressedAnimationBank.none()) {
+            AnimationPboRing.release(); // both write through it
         }
     }
 

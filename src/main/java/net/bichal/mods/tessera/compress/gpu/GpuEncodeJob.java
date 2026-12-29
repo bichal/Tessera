@@ -74,6 +74,10 @@ public final class GpuEncodeJob {
      */
     public GpuEncodeJob(int texture, int width, int height, int levels, Target target, boolean exact, int effort, double minPsnr,
                         double minMipPsnr) {
+        // First, as it may fail, and nothing has to be deleted yet. It also has them compiling.
+        GpuBlocks.levels(target);
+        GpuBlocks.check();
+        GpuBlocks.sum();
         this.minMipPsnr = minMipPsnr;
         this.mipsAsSeen = !Double.isNaN(minMipPsnr);
         this.texture = texture;
@@ -101,9 +105,6 @@ public final class GpuEncodeJob {
         decoded = GpuBlocks.texture(0, 0, 0, 1, 0, 0);
         errors = GpuBlocks.floatTexture(across, BAND);
         sums = GpuBlocks.floatTexture((across + 7) / 8, BAND / 8);
-        GpuBlocks.levels(target); // starts compiling
-        GpuBlocks.check();
-        GpuBlocks.sum();
     }
 
     public static int buffer(long bytes, int usage) {

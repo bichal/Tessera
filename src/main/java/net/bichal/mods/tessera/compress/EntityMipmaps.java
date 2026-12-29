@@ -182,12 +182,22 @@ public final class EntityMipmaps {
             GpuDevice device = RenderSystem.getDevice();
             GpuTexture texture = device.createTexture(label, GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, GpuFormat.RGBA8_UNORM,
                     image.getWidth(), image.getHeight(), 1, levels.length);
-            TextureResources loaded = new TextureResources(texture, device.createTextureView(texture), sampler);
-            for (int level = 0; level < levels.length; level++) {
-                (level == 0 ? image : levels[level]).writeToGpuTexture(device.createCommandEncoder(), texture, level, 0, 0, 0);
+            TextureResources loaded = null;
+            try {
+                loaded = new TextureResources(texture, device.createTextureView(texture), sampler);
+                for (int level = 0; level < levels.length; level++) {
+                    (level == 0 ? image : levels[level]).writeToGpuTexture(device.createCommandEncoder(), texture, level, 0, 0, 0);
+                }
+                OURS.put(GlTextures.gpuTexture(loaded), GlTextures.glId(loaded));
+            } catch (Throwable e) {
+                if (loaded != null) {
+                    loaded.close();
+                } else {
+                    texture.close();
+                }
+                throw e; // the game makes its own
             }
             made++;
-            OURS.put(GlTextures.gpuTexture(loaded), GlTextures.glId(loaded));
             return loaded;
         } finally {
             close(levels);

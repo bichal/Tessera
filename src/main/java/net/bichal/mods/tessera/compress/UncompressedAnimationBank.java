@@ -17,9 +17,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -45,7 +47,7 @@ final class UncompressedAnimationBank {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/RgbaFrameBank");
 
-    private static final int DEFAULT_PAGE_SIZE = 2048;
+    private static final int LEAST_PAGE_SIZE = 128, MOST_PAGE_SIZE = 2048;
     private static final long MIN_LIMIT_BYTES = 64L << 20;
     private static final int MAX_EVICTIONS = 8;
 
@@ -92,6 +94,11 @@ final class UncompressedAnimationBank {
         }
     }
 
+    /** Whether no atlas has one. */
+    static boolean none() {
+        return BANKS.isEmpty();
+    }
+
     private static boolean active() {
         return !GlTextures.GPU_ANIMATION && !Vulkan.active() && !ModCompat.isKerriaLoaded()
                 && !GpuCapabilities.softwareRenderer() && Config.get(Config.ANIMATION_FRAMES_IN_VRAM);
@@ -100,10 +107,42 @@ final class UncompressedAnimationBank {
     private static AtlasBank bankOf(TextureAtlas atlas) {
         AtlasBank bank = BANKS.get(atlas);
         if (bank == null) {
-            bank = new AtlasBank(atlas.location().toString());
+            bank = new AtlasBank(atlas.location().toString(), pageSize(atlas));
             BANKS.put(atlas, bank);
         }
         return bank;
+    }
+
+    /** Side of a page with room for all that the animations of an atlas show: 16 MB are too many for the few of the particles. */
+    private static int pageSize(TextureAtlas atlas) {
+        long texels = 0;
+        int side = LEAST_PAGE_SIZE;
+        for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
+            SpriteContents contents = sprite.contents();
+            if (!GameSprites.isAnimated(contents)) {
+                continue;
+            }
+            AnimationReader.Timeline timeline = AnimationReader.legacyTimeline(contents);
+            long shown = timeline != null && timeline.interpolated() ? Arrays.stream(timeline.times()).asLongStream().sum()
+                    : GameSprites.uniqueFrames(contents).length;
+            texels += shown * contents.width() * contents.height();
+            side = Math.max(side, Math.max(contents.width(), contents.height()));
+        }
+        return pageSize(texels, side, Math.min(MOST_PAGE_SIZE, GpuCapabilities.maxTextureSize()));
+    }
+
+    /**
+     * A power of two, up to {@code most}.
+     *
+     * @param texels at the first mip level; the others take a third more, and the shelves leave gaps
+     * @param side   of the largest sprite
+     */
+    static int pageSize(long texels, int side, int most) {
+        int size = LEAST_PAGE_SIZE;
+        while (size < most && (size < side || (long) size * size < texels * 3 / 2)) {
+            size *= 2;
+        }
+        return Math.min(size, most);
     }
 
     private static int atlasId(TextureAtlas atlas) {
@@ -399,9 +438,9 @@ final class UncompressedAnimationBank {
         private record SlotKey(SpriteContents sprite, long key) {
         }
 
-        AtlasBank(String atlasName) {
+        AtlasBank(String atlasName, int pageSize) {
             this.atlasName = atlasName;
-            this.pageSize = Math.min(DEFAULT_PAGE_SIZE, GpuCapabilities.maxTextureSize());
+            this.pageSize = pageSize;
             this.pageBytes = 4L * pageSize * pageSize;
             this.maxBytes = Math.max(MIN_LIMIT_BYTES, 2L * Config.get(Config.ANIMATION_MEMORY_MB) << 20);
             this.copyEnabled = GpuCapabilities.supportsCopyImage();

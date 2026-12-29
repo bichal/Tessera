@@ -112,7 +112,11 @@ final class GpuAnimations extends AtlasPlayer {
         deepShown = new int[places.size()];
         Arrays.fill(deepNext, -1);
         Arrays.fill(deepShown, -1);
-        GpuBlocks.frames(target); // starts compiling
+    }
+
+    /** Has its shaders compiling. Before the frames are given a texture: this may fail. */
+    static void compile(Target target) {
+        GpuBlocks.frames(target);
         GpuBlocks.copy();
     }
 

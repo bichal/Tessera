@@ -215,6 +215,12 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 - A reload while animations were being compressed could clear a list that the background thread was still using.
 - `everythingOnGpu`: the edges of animated textures could darken from afar, as parts of a frame without anything visible were
   black instead of the colour that the mip levels give them.
+- Up to Minecraft 1.21.10, atlases with animations that stay uncompressed took 16 MB of video memory each for their frames,
+  however few they had. It is as much as they need now: for vanilla's particles and GUI 0.1 MB instead of 32.
+- Memory that was not given back: up to Minecraft 1.21.10, the frames kept in video memory while an atlas was still being
+  compressed stayed there after it was; `groundTransitions` kept the last world in memory after it was left, and its 8 MB of
+  video memory after it was turned off, as `variedTextures` and `fasterEntities` did with theirs; the threads that build the world kept
+  colours of worlds before; and what the GPU encoders, `mipStreaming` and `entityMipmaps` had made was lost when they failed to start.
 
 ## [0.5.0] - 2026-12-22
 

@@ -62,8 +62,9 @@ public abstract class EntityTextureMixin {
     private net.minecraft.resources.ResourceLocation resourceId;
     *///?}
 
+    /** Of the texture being loaded, on the render thread: one at a time, so that a load that fails leaves them to the next one. */
     @Unique
-    private NativeImage[] tessera$levels;
+    private static NativeImage[] tessera$levels;
 
     /** While the image is open: up to 1.21.3 the upload closes it. */
     //? >=1.21.11 {

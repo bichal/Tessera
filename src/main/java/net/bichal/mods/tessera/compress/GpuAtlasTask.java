@@ -242,6 +242,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
     /** Starts on the frames of the animations, unless the shaders play them or there are none. */
     private void animate() {
         if (plan.animations() != null && animations == null) {
+            GpuAnimations.compile(target);
             Map<SpriteContents, AnimationReader.Timeline> timelines = new IdentityHashMap<>();
             plan.animations().forEach((state, sprite) -> timelines.put(sprite.contents(), AnimationReader.timeline(state)));
             GpuFrames own = GpuFrames.of(sprites, mipLevel,
