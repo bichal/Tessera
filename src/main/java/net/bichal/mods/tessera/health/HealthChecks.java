@@ -4,11 +4,9 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compat.GameSprites;
-import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
-import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.MipFilter;
 import org.lwjgl.system.MemoryUtil;
 
@@ -30,7 +28,7 @@ final class HealthChecks {
             case MIPMAPS -> mipmaps();
             case SIZES -> sizes();
             case STREAMING -> AtlasStreaming.check();
-            case CACHE -> new AtlasCache(Platform.gameDir().resolve(Config.get(Config.CACHE_DIRECTORY))).check();
+            case CACHE -> new AtlasCache(AtlasCache.configuredDirectory()).check();
             default -> null;
         };
     }
@@ -48,11 +46,14 @@ final class HealthChecks {
         }
         ByteBuffer back = TesseraRuntime.decodeBc7(blocks, SIZE, SIZE);
         if (back == null) {
-            return null; // only the native library can tell
+            return "the encoder's blocks of a test image are none";
         }
         long squared = 0;
         for (int i = 0; i < SIZE * SIZE; i++) {
             int a = image.getInt(i * 4), b = back.getInt(i * 4);
+            if (a >>> 24 == 255 && b >>> 24 != 255) {
+                return "the encoder lets one see through an opaque texel";
+            }
             for (int shift = a >>> 24 == 0 ? 24 : 0; shift < 32; shift += 8) {
                 int d = (a >>> shift & 255) - (b >>> shift & 255);
                 squared += d * d;

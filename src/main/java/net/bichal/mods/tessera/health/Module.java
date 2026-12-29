@@ -22,10 +22,12 @@ public enum Module {
         off.put(Config.COMPRESS_LOOSE_TEXTURES, false);
         off.put(Config.MIP_STREAMING, false);
     }, "InPlaceAtlasCompressor", "AtlasPixels", "Fingerprint", "AtlasEncoder", "AtlasUpload", "CompressionPipeline",
-            "JniCompressionBackend", "SoftwareCompressionBackend", "AtlasKernel", "TesseraRuntime", "StreamedUpload", "VulkanTextures", "AtlasFormats", "MipChainBuilder"),
+            "JniCompressionBackend", "SoftwareCompressionBackend", "AtlasKernel", "TesseraRuntime", "StreamedUpload", "VulkanTextures", "AtlasFormats", "MipChainBuilder",
+            "CompressedAtlas", "CompressedLevel", "CompressedAtlases", "ReusedBlocks", "BoxFilter", "TransparentTexelBleed", "ExactTransparency", "BlockMath",
+            "Bc1PunchThrough", "Bc7Decoder", "SoftwareBc1Encoder", "SoftwareBc7Encoder", "SoftwareAstcEncoder"),
     ANIMATIONS(off -> off.put(Config.COMPRESS_ANIMATED_ATLASES, false), "CompressedAnimationUploader", "DeepLevels", "FrameEncoder",
             "AnimationWorker", "AnimationPrecode", "AnimationFrames", "AnimationReader", "AnimationPrecoder", "AtlasPlayer",
-            "AnimationPboRing", "UncompressedAnimationBank"),
+            "AnimationPboRing", "UncompressedAnimationBank", "BlockCache"),
     GPU(off -> {
         off.put(Config.EVERYTHING_ON_GPU, false);
         off.put(Config.GPU_COMPRESSION, false);
@@ -80,8 +82,9 @@ public enum Module {
             "MeshBuilding", "BiomeBlender", "BlockTintCacheMixin", "BlockTintCacheDataMixin", "BiomeTintLevelMixin", "BiomeManagerAccessor",
             "SectionMesher", "SectionBlockCache", "FastModelRenderer", "BlockQuadWriter", "FastRenderChunk", "FastTintCache", "PalettedData",
             "TintChunkData", "MeshCompatibility", "SectionCompilerMixin", "MeshTargetsMixin", "RenderChunkMixin", "PalettedDataMixin",
-            "TerrainDraws", "TerrainDrawsMixin", "TerrainAllocationMixin"),
-    FASTER_ENTITIES(off -> off.put(Config.FASTER_ENTITIES, false), "EntityBatches", "EntityBatchesMixin", "BatchedTypeMixin", "EntityLoopMixin",
+            "TerrainDraws", "TerrainDrawsMixin", "TerrainAllocationMixin", "NearbyBiomes", "LevelBiomesMixin", "SkyColorMixin", "FogColorMixin",
+            "AmbientParticles", "AmbientParticlesMixin", "EmptySpace", "ParticleMixin"),
+    FASTER_ENTITIES(off -> off.put(Config.FASTER_ENTITIES, false), "EntityDrawing", "EntityBatches", "EntityBatchesMixin", "BatchedTypeMixin", "EntityLoopMixin",
             "QuadCompiler", "ModelVertices", "CubeCompiler", "DirectVertexWriter", "DirectBufferBuilderMixin", "VertexConsumerBulkMixin",
             "NeoForgeBulkMixin", "ModelPartCubeMixin", "BatchedType", "DrawnAtOnceMixin", "GlyphCompiler", "BakedGlyphMixin", "FontManagerMixin",
             "StringRenderOutputMixin", "ParticleCompiler", "SingleQuadParticleMixin", "QuadParticleStateMixin", "QuadIndices", "SortedBatchMixin", "SortedBatchesMixin"),

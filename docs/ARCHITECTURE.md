@@ -201,6 +201,7 @@ up to four contexts of astcenc. **Such a thing needs a limit, and may not hold a
 ## What happens when something fails
 
 Every module has an entry in `health/Module`: the settings that count as off without it, and the classes whose fault a crash would be.
+A class that belongs to none cannot be turned off, so `ModuleTest` has a list of those and fails when a new one is on neither.
 
 1. **Before its first use** a module is tried, if `HealthChecks` has a test for it. If that fails, it stays off.
 2. **While it runs**, `Health.guard` catches what it throws, turns off the module the stack trace points to, and loads the resources again
@@ -221,7 +222,7 @@ Below that, each part has a way of its own to go on:
 | Animation frames | see [above](#the-way-of-an-animation-frame) | | the game's own way |
 | Rewritten shaders | compiled by `ShaderCheck` | the game's source | |
 | Streaming | pool and file | a tile that cannot be read is tried again | the whole atlas, after three failures or an error of OpenGL |
-| Regions | tried off screen by `RegionCheck` | one vertex array for all sections | the game's own way |
+| Regions | tried off screen by `RegionCheck` | one vertex array for all sections | the game's own way, with every section built again |
 | Building sections | `SectionMesher` | the game's code, for that block or for all | |
 | Disk cache | the stored chain | encoding again | no cache |
 | Splitting work | Celeris's workers | one thread | |

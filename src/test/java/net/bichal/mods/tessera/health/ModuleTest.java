@@ -57,6 +57,31 @@ class ModuleTest {
         }
     }
 
+    /**
+     * What has no module cannot be turned off when it does not work. A new class goes into one, or here: these are what the modules
+     * are made with, have no code to fail, or are only for tests. Those of the game's own classes ({@code mixin}) do not show in
+     * a crash by their name.
+     */
+    @Test
+    void aClassWithoutAModuleIsOneOnPurpose() throws IOException {
+        Set<String> packages = Set.of("api", "client", "compat", "config", "datagen", "health", "keybinds", "mixin", "selftest", "util");
+        Set<String> classes = Set.of("Tessera", "TesseraEntry", "TesseraFabric", "AtlasPolicy", "Encoding", "ResizableSprite", "GpuTextureSupport",
+                "CompressionBackend", "AnimationStats", "AtlasDump", "KnownEngineBugLogFilter", "ClientTicks",
+                "QuadOrder"); // for the world and for entities
+        Path sources = Path.of(System.getProperty("user.dir"));
+        while (!Files.isDirectory(sources.resolve("src/main/java"))) {
+            sources = sources.getParent();
+        }
+        Path root = sources.resolve("src/main/java/net/bichal/mods/tessera");
+        try (var files = Files.walk(root)) {
+            Set<String> without = files.filter(file -> file.toString().endsWith(".java"))
+                    .filter(file -> !packages.contains(root.relativize(file).getName(0).toString()))
+                    .map(file -> file.getFileName().toString().replace(".java", ""))
+                    .filter(name -> Module.owner(name) == null).collect(Collectors.toSet());
+            assertEquals(classes, without);
+        }
+    }
+
     @Test
     void everyModuleHasANameInTheSettings() throws IOException {
         Path sources = Path.of(System.getProperty("user.dir"));

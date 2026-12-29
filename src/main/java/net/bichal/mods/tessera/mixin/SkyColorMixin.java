@@ -4,6 +4,7 @@ package net.bichal.mods.tessera.mixin;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.bichal.mods.tessera.world.ClientTicks;
 import net.bichal.mods.tessera.world.NearbyBiomes;
+import net.bichal.mods.tessera.world.WorldDrawing;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,7 +25,7 @@ public abstract class SkyColorMixin {
     // method_23777: the same on Fabric 1.21.2 to 1.21.4, where it returns something else than in the build for 1.21.1.
     @Inject(method = {"getSkyColor", "method_23777"}, at = @At("HEAD"), cancellable = true, require = 0)
     private void tessera$begin(Vec3 place, float partialTick, CallbackInfoReturnable<Object> cir) {
-        if (tessera$frame == ClientTicks.frame && tessera$partialTick == partialTick && place.equals(tessera$place) && RenderSystem.isOnRenderThread()) {
+        if (WorldDrawing.fast && tessera$frame == ClientTicks.frame && tessera$partialTick == partialTick && place.equals(tessera$place) && RenderSystem.isOnRenderThread()) {
             cir.setReturnValue(tessera$color);
             return;
         }

@@ -15,12 +15,19 @@ public final class WorldDrawing {
     /** Whether it is in use in what is being drawn now: a field, as it is read for every section. */
     private static boolean on;
     private static Boolean available;
+    /** Whether the parts that also work with a mod that draws the world are in use: read once per tick. Any thread. */
+    public static volatile boolean fast;
 
     private WorldDrawing() {
     }
 
+    public static void refresh() {
+        fast = Config.get(Config.FASTER_WORLD) && !Health.failed(Module.WORLD);
+    }
+
     /** The game is about to draw sections, or to list those it will draw. Render thread. */
     public static void begin() {
+        RepeatedBinds.end(); // should an error have left it in the middle
         on = wanted();
     }
 

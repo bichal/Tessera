@@ -1,8 +1,10 @@
 package net.bichal.mods.tessera.health;
 
+import net.bichal.mods.celeris.util.AtomicFiles;
 import net.bichal.mods.tessera.compat.Platform;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -80,10 +82,10 @@ final class CrashReports {
     }
 
     private static void save() throws IOException {
+        var out = new ByteArrayOutputStream();
+        KNOWN.store(out, "What crashed the game and stays off until it is turned on in Tessera's settings");
         Files.createDirectories(file.getParent());
-        try (var out = Files.newOutputStream(file)) {
-            KNOWN.store(out, "What crashed the game and stays off until it is turned on in Tessera's settings");
-        }
+        AtomicFiles.write(file, out.toByteArray()); // whole or not at all, as the game may be about to crash again
     }
 
     private static List<Path> list(Path directory, String glob) throws IOException {

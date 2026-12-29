@@ -2,6 +2,7 @@ package net.bichal.mods.tessera.mixin;
 
 import net.bichal.mods.tessera.world.ClientTicks;
 import net.bichal.mods.tessera.world.EmptySpace;
+import net.bichal.mods.tessera.world.WorldDrawing;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.world.phys.AABB;
@@ -30,7 +31,7 @@ public abstract class ParticleMixin {
     /** A particle moves once per tick, but the game looks for the light where it is in every frame. */
     @Inject(method = /*? if >=26.1 {*//*"getLightCoords"*//*?} else {*/ "getLightColor" /*?}*/, at = @At("HEAD"), cancellable = true)
     private void tessera$known(float partialTick, CallbackInfoReturnable<Integer> cir) {
-        if (tessera$since == ClientTicks.now) {
+        if (WorldDrawing.fast && tessera$since == ClientTicks.now) {
             cir.setReturnValue(tessera$light);
         }
     }
@@ -45,6 +46,6 @@ public abstract class ParticleMixin {
     @Redirect(method = "move(DDD)V", require = 0, at = @At(value = "FIELD", opcode = Opcodes.GETFIELD, ordinal = 0,
             target = "Lnet/minecraft/client/particle/Particle;hasPhysics:Z"))
     private boolean tessera$collides(Particle self, double x, double y, double z) {
-        return hasPhysics && !EmptySpace.around(level, getBoundingBox(), x, y, z);
+        return hasPhysics && !(WorldDrawing.fast && EmptySpace.around(level, getBoundingBox(), x, y, z));
     }
 }

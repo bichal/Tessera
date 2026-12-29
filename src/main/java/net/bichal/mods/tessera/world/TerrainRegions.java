@@ -312,6 +312,8 @@ public final class TerrainRegions {
                 slice.build.translate(data, -1);
             }, slice.sorted() ? slice.indexBytes : 0,
                     slice.sorted() ? sorted -> slice.region.readIndices(slice.indexFirst, sorted) : null);
+        } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
+            RegionArena.failed(failure); // the game builds every section again before the next frame
         } finally {
             GL15C.glBindBuffer(GL15C.GL_ARRAY_BUFFER, previous);
         }

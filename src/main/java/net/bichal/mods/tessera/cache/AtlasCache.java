@@ -1,7 +1,9 @@
 package net.bichal.mods.tessera.cache;
 
 import net.bichal.mods.celeris.util.AtomicFiles;
+import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.config.Config;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
@@ -10,6 +12,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -335,6 +338,17 @@ public final class AtlasCache {
             return total; // no folder yet, or an entry just deleted
         }
         return total;
+    }
+
+    /** The directory the settings say, or the usual one if that is empty (it would be the game's own) or no name for one. */
+    public static Path configuredDirectory() {
+        String name = Config.get(Config.CACHE_DIRECTORY), usual = Config.CACHE_DIRECTORY.getDefault();
+        try {
+            return Platform.gameDir().resolve(name.isBlank() ? usual : name);
+        } catch (InvalidPathException e) {
+            LoggerFactory.getLogger("Tessera/Cache").warn("\"{}\" cannot be a directory: \"{}\" is used", name, usual);
+            return Platform.gameDir().resolve(usual);
+        }
     }
 
     public static long configuredMaxBytes() {

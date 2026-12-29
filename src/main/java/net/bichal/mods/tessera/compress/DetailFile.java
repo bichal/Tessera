@@ -1,9 +1,8 @@
 package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.atlas.CompressedAtlas;
+import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.atlas.CompressedLevel;
-import net.bichal.mods.tessera.compat.Platform;
-import net.bichal.mods.tessera.config.Config;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,7 +68,7 @@ final class DetailFile {
     }
 
     private static FileChannel open() throws IOException {
-        Path directory = Platform.gameDir().resolve(Config.get(Config.CACHE_DIRECTORY)).resolve("streaming");
+        Path directory = AtlasCache.configuredDirectory().resolve("streaming");
         Files.createDirectories(directory);
         try (DirectoryStream<Path> old = Files.newDirectoryStream(directory, "*.blocks")) {
             for (Path path : old) {

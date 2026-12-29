@@ -687,21 +687,28 @@ public final class SectionRegions {
     //? <26.1 {
     public static SectionBuffers materialize(RegionalMesh mesh, ChunkSectionLayer layer, Slice slice) {
         if (!RenderSystem.isOnRenderThread()) return null;
-        RegionArena.withUploadArray(() -> readBack(mesh, slice, (vertices, indices) -> {
-            GpuDevice device = RenderSystem.getDevice();
-            GpuBuffer vb = device.createBuffer(() -> "Section vertex buffer", 40, vertices);
-            GpuBuffer ib = null;
-            try {
-                if (indices != null) ib = device.createBuffer(() -> "Section index buffer", 72, indices);
-                VertexFormat.IndexType type = slice.indexType == GL32C.GL_UNSIGNED_SHORT ? VertexFormat.IndexType.SHORT : VertexFormat.IndexType.INT;
-                mesh.tessera$putBuffers(layer, new SectionBuffers(vb, ib, slice.vertices / 4 * 6, type));
-            } catch (RuntimeException | Error failure) {
-                vb.close();
-                if (ib != null) ib.close();
-                throw failure;
-            }
-        }));
+        try {
+            RegionArena.withUploadArray(() -> readBack(mesh, slice, (vertices, indices) -> store(mesh, layer, slice, vertices, indices)));
+        } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
+            RegionArena.failed(failure); // the game builds every section again before the next frame
+        }
         return mesh.tessera$rawBuffers(layer);
+    }
+
+    /^* Into buffers of the section's own. ^/
+    private static void store(RegionalMesh mesh, ChunkSectionLayer layer, Slice slice, ByteBuffer vertices, ByteBuffer indices) {
+        GpuDevice device = RenderSystem.getDevice();
+        GpuBuffer vb = device.createBuffer(() -> "Section vertex buffer", 40, vertices);
+        GpuBuffer ib = null;
+        try {
+            if (indices != null) ib = device.createBuffer(() -> "Section index buffer", 72, indices);
+            VertexFormat.IndexType type = slice.indexType == GL32C.GL_UNSIGNED_SHORT ? VertexFormat.IndexType.SHORT : VertexFormat.IndexType.INT;
+            mesh.tessera$putBuffers(layer, new SectionBuffers(vb, ib, slice.vertices / 4 * 6, type));
+        } catch (RuntimeException | Error failure) {
+            vb.close();
+            if (ib != null) ib.close();
+            throw failure;
+        }
     }
     //?} else {
     /^public static void ensureAllocation(SectionRenderDispatcher dispatcher, SectionMesh mesh, ChunkSectionLayer layer) {
@@ -721,8 +728,12 @@ public final class SectionRegions {
     }
 
     private static void materializeToUber(RenderSection section, CompiledSectionMesh mesh, ChunkSectionLayer layer, Slice slice) {
-        readBack((RegionalMesh) mesh, slice, (vertices, indices) ->
-                uploadVanilla((RegionSection) section, layer, mesh, vertices, indices));
+        try {
+            readBack((RegionalMesh) mesh, slice, (vertices, indices) ->
+                    uploadVanilla((RegionSection) section, layer, mesh, vertices, indices));
+        } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
+            RegionArena.failed(failure); // the game builds every section again before the next frame
+        }
     }^/
     //?}
 

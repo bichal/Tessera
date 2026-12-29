@@ -25,7 +25,7 @@ public final class AmbientParticles {
 
     /** The game is about to choose blocks around this one. */
     public static void begin(ClientLevel level, int x, int y, int z) {
-        none = !near(level, x, y, z);
+        none = WorldDrawing.fast && !near(level, x, y, z);
     }
 
     public static void end() {

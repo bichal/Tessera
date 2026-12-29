@@ -1,9 +1,7 @@
 package net.bichal.mods.tessera.atlas;
 
 import net.bichal.mods.tessera.cache.AtlasCache;
-import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
-import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
@@ -35,9 +33,7 @@ public final class AtlasChains {
     /** The disk cache, in the directory configured now. */
     public static synchronized AtlasCache cache() {
         if (cache == null) {
-            String directory = Config.get(Config.CACHE_DIRECTORY);
-            // An empty name, which only the file can have, would put it in the game directory itself.
-            cache = new AtlasCache(Platform.gameDir().resolve(directory.isBlank() ? Config.CACHE_DIRECTORY.getDefault() : directory), Health.ok(Module.CACHE));
+            cache = new AtlasCache(AtlasCache.configuredDirectory(), Health.ok(Module.CACHE));
             // Once per session, or when the directory setting changes; a directory listing, negligible next to encoding.
             cache.prune(AtlasCache.configuredMaxBytes());
         }

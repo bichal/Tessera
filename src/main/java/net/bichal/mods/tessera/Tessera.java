@@ -23,6 +23,7 @@ import net.bichal.mods.tessera.requiredmods.RequiredMods;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.bichal.mods.tessera.world.ClientTicks;
+import net.bichal.mods.tessera.world.WorldDrawing;
 import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -101,6 +102,7 @@ public final class Tessera {
         ClientTicks.next();
         Health.tick();
         EntityDrawing.refresh();
+        WorldDrawing.refresh();
         MeshBuilding.refresh();
         // Whatever has been turned off finishes what it had begun.
         Health.always(Module.ANIMATIONS, CompressedAnimationUploader::tick);

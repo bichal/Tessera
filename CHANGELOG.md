@@ -230,6 +230,12 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   animations and the textures of `mipStreaming` are now looked at once there, and go the simpler way if the driver did not take them.
 - `mipStreaming` asked for a part of a texture that could not be read again and again, with a line in the log each time. After three it
   goes back to whole textures. An entity texture that could not be read back was given up at once; it is tried once more.
+- `fasterWorld` turned off left on what it does for particles, for the ambient particles of biomes and for the colours of the sky and
+  the fog. A crash in these also turned nothing off.
+- An error while another mod asked for the buffers of a section could end the game. The sections are drawn the game's own way now.
+- A `cacheDirectory` that is no name for a directory, as `a?b` on Windows, ended in an error with every atlas. The usual one is used.
+- Another mod that keeps the game going after an error in the middle of a frame could leave the next one with the buffers or biomes
+  of the last.
 
 ## [0.5.0] - 2026-12-22
 

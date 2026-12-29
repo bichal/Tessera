@@ -20,8 +20,8 @@ public final class NearbyBiomes extends BiomeManager {
     private static final int SIZE = 8;
 
     /**
-     * How many of the methods that mix a colour are running: that of the fog calls that of the sky. If another mod leaves one of them
-     * halfway this stays above zero, and other questions get their answers from the table as well, which are the same. Render thread.
+     * How many of the methods that mix a colour are running: that of the fog calls that of the sky. Should one of them end halfway,
+     * for an error or another mod, the next frame starts from none again. Render thread.
      */
     private static int mixing;
 
@@ -35,6 +35,11 @@ public final class NearbyBiomes extends BiomeManager {
     public NearbyBiomes(BiomeManager all) {
         super(all::getNoiseBiomeAtQuart, 0);
         this.all = all;
+    }
+
+    /** A frame begins, and nothing is being mixed. */
+    public static void frame() {
+        mixing = 0;
     }
 
     /** A colour is about to be mixed. */
@@ -52,7 +57,7 @@ public final class NearbyBiomes extends BiomeManager {
 
     /** Whether who asks for the biomes of the world does it to mix a colour. */
     public static boolean wanted() {
-        return mixing > 0 && RenderSystem.isOnRenderThread();
+        return mixing > 0 && WorldDrawing.fast && RenderSystem.isOnRenderThread();
     }
 
     @Override

@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.Palette;
 import net.minecraft.world.level.chunk.PalettedContainer;
+import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -20,6 +21,7 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Per-thread 18x18x18 cache covering {@code [-1..16]^3} around the section being compiled.
@@ -48,6 +50,7 @@ public final class SectionBlockCache {
         }
     }
 
+    private static final AtomicBoolean TOLD = new AtomicBoolean();
     private static final MethodHandle CHUNKS_GETTER = findArrayField(RenderChunkRegion.class);
     private static final MethodHandle DATA_GETTER = findRecordField(PalettedContainer.class);
 
@@ -122,8 +125,8 @@ public final class SectionBlockCache {
                         unpacked = true;
                     }
                 }
-            } catch (Throwable ignored) {
-                // Fall back to lazy region.getBlockState.
+            } catch (Throwable e) {
+                slower(e); // each block is asked of the region
             }
         }
         if (!unpacked) {
@@ -249,6 +252,13 @@ public final class SectionBlockCache {
     }*/
     //?}
 
+    /** Once per game: sections are built all the time. */
+    private static void slower(Throwable why) {
+        if (TOLD.compareAndSet(false, true)) {
+            LoggerFactory.getLogger("Tessera/World").warn("The blocks of a section are read one by one, which is slower", why);
+        }
+    }
+
     private static MethodHandle findArrayField(Class<?> owner) {
         try {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
@@ -258,8 +268,11 @@ public final class SectionBlockCache {
                     return lookup.unreflectGetter(f).asType(MethodType.methodType(Object[].class, owner));
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            slower(e);
+            return null;
         }
+        slower(new NoSuchFieldException(owner.getName()));
         return null;
     }
 
@@ -272,8 +285,11 @@ public final class SectionBlockCache {
                     return lookup.unreflectGetter(f).asType(MethodType.methodType(Object.class, owner));
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            slower(e);
+            return null;
         }
+        slower(new NoSuchFieldException(owner.getName()));
         return null;
     }
 }
