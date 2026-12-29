@@ -183,12 +183,19 @@ public final class VulkanTextures {
             for (CompressedLevel level : compressed.levels()) {
                 write(texture, level.level(), 0, 0, level.width(), level.height(), level.compressedBlocks());
             }
-            List<Object> before = new ArrayList<>(Arrays.asList((Object[]) mipViews.get(atlas)));
+            Object[] frameViews = (Object[]) mipViews.get(atlas);
+            List<Object> before = new ArrayList<>(Arrays.asList(frameViews));
             before.add(held.view());
             before.add(held.texture()); // closed once the frames that use it are drawn
             // The game draws the frames of animations through these: never into a compressed atlas.
             mipViews.set(atlas, Array.newInstance(mipViews.getType().getComponentType(), 0));
-            held.replace(texture, view);
+            try {
+                held.replace(texture, view);
+            } catch (Exception e) {
+                mipViews.set(atlas, frameViews); // all as it was, or the atlas is left with a view of what is closed below
+                held.replace(held.texture(), held.view());
+                throw e;
+            }
             before.forEach(VulkanTextures::close);
             TEXTURES.values().removeIf(VulkanTextures::isClosed);
             TEXTURES.put(--lastHandle, texture);

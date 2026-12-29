@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress.backend;
 
+import net.bichal.mods.tessera.compress.software.Bc7Decoder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,12 +41,12 @@ public final class TesseraRuntime {
     }
 
     /**
-     * Decodes BC7 blocks with the native decoder, for checks (the GPU encoder's startup check), not
-     * rendering. {@code null} without the native bridge or when the decoder rejects the blocks.
+     * Decodes BC7 blocks for checks, not rendering: with the native decoder, or the one in Java without it.
+     * {@code null} when they are rejected.
      */
     public static ByteBuffer decodeBc7(ByteBuffer blocks, int width, int height) {
         if (!isNativeActive()) {
-            return null;
+            return Bc7Decoder.decode(blocks, width, height);
         }
         ByteBuffer direct = blocks;
         if (!blocks.isDirect()) {

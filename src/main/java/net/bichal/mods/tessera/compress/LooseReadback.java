@@ -62,6 +62,7 @@ final class LooseReadback {
             }
             ByteBuffer pixels = state == GL32.GL_WAIT_FAILED ? null : read();
             if (pixels == null) {
+                LooseTextures.unread(texture);
                 return true;
             }
             release();

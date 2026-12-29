@@ -65,7 +65,7 @@ public final class LooseTextures {
     static final class Seen {
         final boolean wanted;
         int glId, since, lastSweep;
-        boolean handled;
+        boolean handled, unread;
         long savedBytes, residentBytes;
 
         Seen(boolean wanted) {
@@ -75,7 +75,7 @@ public final class LooseTextures {
         void loadedAs(int newGlId) {
             glId = newGlId;
             since = tick;
-            handled = false;
+            handled = unread = false;
             savedBytes = residentBytes = 0;
         }
     }
@@ -338,6 +338,14 @@ public final class LooseTextures {
         seen.residentBytes = texture.compressedBytes();
         seen.savedBytes = texture.plainBytes() - seen.residentBytes;
         updateStats();
+    }
+
+    /** The GPU did not give its pixels: it is asked once more, and then the texture stays as it is. */
+    static void unread(LooseTexture texture) {
+        Seen seen = texture.candidate().seen();
+        seen.handled = seen.unread;
+        seen.unread = true;
+        LOGGER.debug("{} could not be read back{}", texture.name(), seen.handled ? " again; it stays as it is" : "");
     }
 
     /** One that would not have looked the same. */

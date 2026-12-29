@@ -99,10 +99,18 @@ public final class GpuPipeline {
     private static void fail(Task task, String why) {
         try (GlState state = new GlState()) {
             task.release();
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
             LOGGER.debug("releasing a failed task", e);
         }
-        task.failed(why);
+        tell(task, why);
+    }
+
+    private static void tell(Task task, String why) {
+        try {
+            task.failed(why);
+        } catch (Throwable e) {
+            LOGGER.warn("What the GPU could not do is not done", e); // the others still have to be told
+        }
     }
 
     /** Textures compressed by the pipeline so far, and those left alone because they came out too poor. */
@@ -150,8 +158,8 @@ public final class GpuPipeline {
                 game.execute(() -> {
                     try {
                         step.complete(step());
-                    } catch (RuntimeException | LinkageError e) {
-                        // Not from a task, whose errors step() deals with.
+                    } catch (Throwable e) {
+                        // Not from a task, whose errors step() deals with. Whatever it is, the pump has to hear of it.
                         LOGGER.warn("GPU pipeline", e);
                         pumping = false;
                         step.complete(false);
@@ -215,7 +223,7 @@ public final class GpuPipeline {
             } catch (Unsuitable e) {
                 unsuitable = true;
                 wrong = e.getMessage();
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Throwable e) { // no memory is one of them, and must not end the game
                 LOGGER.debug("GPU pipeline", e);
                 wrong = String.valueOf(e.getMessage() != null ? e.getMessage() : e);
             }
@@ -230,10 +238,10 @@ public final class GpuPipeline {
                 TASKS.poll();
                 try {
                     task.finished();
-                } catch (RuntimeException | LinkageError e) {
+                } catch (Throwable e) {
                     LOGGER.warn("Using what the GPU has compressed failed", e);
                     disable(String.valueOf(e.getMessage()));
-                    task.failed(String.valueOf(e.getMessage()));
+                    tell(task, String.valueOf(e.getMessage())); // it has been released
                 }
             }
         }

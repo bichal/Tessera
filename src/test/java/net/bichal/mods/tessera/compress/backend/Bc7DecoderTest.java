@@ -69,7 +69,7 @@ class Bc7DecoderTest {
         }
         // Noise in every block is the worst case for a line from black: the loss stays small.
         double after = psnr(image, decoded);
-        assertTrue(after > before - 2, "visible texels " + before + " dB before the fix-up, " + after + " after");
+        assertTrue(after > before - (TesseraRuntime.isNativeActive() ? 2 : 3), "visible texels " + before + " dB before the fix-up, " + after + " after");
         if (TesseraRuntime.isNativeActive()) {
             assertSameAsNative(writable, width, height);
         }

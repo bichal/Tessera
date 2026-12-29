@@ -30,6 +30,7 @@ final class GpuStoreTask implements GpuPipeline.Task {
     private final boolean refused;
     private final Encoding encoding;
     private int buffer;
+    /** Null once it is handed on, and when there is no memory for them: then they are encoded again the next time. */
     private ByteBuffer blocks;
     private int done;
 
@@ -46,11 +47,15 @@ final class GpuStoreTask implements GpuPipeline.Task {
         this.encoding = encoding;
         this.buffer = atlas.levels().get(0).buffer();
         CompressedLevel last = atlas.levels().get(atlas.levels().size() - 1);
-        this.blocks = MemoryUtil.memAlloc(Math.toIntExact(last.offset() + last.bytes()));
+        long bytes = last.offset() + last.bytes(), address = bytes > Integer.MAX_VALUE ? MemoryUtil.NULL : MemoryUtil.nmemAlloc(bytes);
+        this.blocks = address == MemoryUtil.NULL ? null : MemoryUtil.memByteBuffer(address, (int) bytes);
     }
 
     @Override
     public boolean advance(int budget) {
+        if (blocks == null) {
+            return true;
+        }
         int bytes = Math.min(PIECE, blocks.capacity() - done);
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, buffer);
         GL15.glGetBufferSubData(GL21.GL_PIXEL_PACK_BUFFER, done, blocks.slice(done, bytes));

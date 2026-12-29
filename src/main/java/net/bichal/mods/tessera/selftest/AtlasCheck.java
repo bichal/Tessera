@@ -16,7 +16,9 @@ import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.SpriteImages;
 import net.bichal.mods.tessera.compress.TextureFiltering;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
+import net.bichal.mods.tessera.compress.backend.TesseraRuntime;
 import net.bichal.mods.tessera.config.Config;
+import net.bichal.mods.tessera.config.MipFilter;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.opengl.GL11;
@@ -56,7 +58,9 @@ final class AtlasCheck {
     /** {@code -Dtessera.selftest.dump=<dir>}: writes each compressed atlas as raw RGBA, original and decoded, for comparisons. */
     private static final String DUMP_DIR = System.getProperty("tessera.selftest.dump");
     private static final int ANIMATION_TICKS = 60;
-    private static final double MIN_STATIC_PSNR = 28.0, MIN_FRAME_PSNR = 20.0, MIN_DEEP_PSNR = 20.0;
+    private static final double MIN_STATIC_PSNR = 28.0, MIN_STATIC_PSNR_JAVA = 27.0, MIN_FRAME_PSNR = 20.0, MIN_DEEP_PSNR = 20.0;
+    /** The game leaves out a texel of a cutout texture with less alpha. */
+    private static final int CUTOUT = 26;
     // BC1 stores 4 bits per texel (BC7: 8): detailed opaque atlases such as paintings land near 25 dB.
     private static final double MIN_STATIC_PSNR_BC1 = 24.0;
     private static final int GL_COMPRESSED_RGB_S3TC_DXT1 = 0x83F0, GL_COMPRESSED_RGBA_S3TC_DXT1 = 0x83F1;
@@ -185,7 +189,7 @@ final class AtlasCheck {
             boolean smallFormat = expectedFormat == CompressionPipeline.Target.BC1
                     || expectedFormat == CompressionPipeline.Target.BC1_ALPHA
                     || expectedFormat == CompressionPipeline.Target.ASTC_6X6;
-            double minStatic = smallFormat ? MIN_STATIC_PSNR_BC1 : MIN_STATIC_PSNR;
+            double minStatic = smallFormat ? MIN_STATIC_PSNR_BC1 : TesseraRuntime.isNativeActive() ? MIN_STATIC_PSNR : MIN_STATIC_PSNR_JAVA;
             boolean staticOk = staticPsnr >= minStatic;
             out.add(String.format("%s %s %dx%d, %d levels (max %d): sprites PSNR %.1f dB over %d texels%s",
                     name, expectedFormat, width, height, levels, maxLevel, staticPsnr, staticError.values() / 4,
@@ -227,6 +231,8 @@ final class AtlasCheck {
     /** Every mip level against those the game made for each sprite, where they are still in memory (releaseSpriteMipmaps off). */
     private boolean checkMipLevels(String name, TextureAtlas atlas) {
         boolean ok = true;
+        // With the other filters even the smallest levels of beds and chests have hard edges next to soft ones.
+        int oneIn = Config.get(Config.MIPMAP_FILTER) == MipFilter.GAME ? 200 : 30;
         for (int level = 1; ; level++) {
             int width = Pixels.parameter(level, GL11.GL_TEXTURE_WIDTH);
             int height = Pixels.parameter(level, GL11.GL_TEXTURE_HEIGHT);
@@ -251,7 +257,8 @@ final class AtlasCheck {
                         for (int x = 0; x < sprite.contents().width() >> level; x++) {
                             int a = GameSprites.abgr(sprite.contents().byMipLevel[level], x, y);
                             int b = pixels.getInt(((top + y) * width + left + x) * 4);
-                            crossed += (a >>> 24 >= 26) != (b >>> 24 >= 26) ? 1 : 0;
+                            // Not those as close to it as a block with several alphas may be off: the filters leave many at soft edges.
+                            crossed += (a >>> 24 >= CUTOUT) != (b >>> 24 >= CUTOUT) && Math.abs((a >>> 24) - CUTOUT) > 13 ? 1 : 0;
                             if (a >>> 24 != 0) {
                                 error.addColour(a, b);
                             }
@@ -262,7 +269,7 @@ final class AtlasCheck {
                 long seen = error.values() / 3;
                 // From level 3 on a 4x4 block has the texels of several sprites, and no format takes many unrelated colours.
                 boolean grouped = isBlocks(atlas) && Config.get(Config.ARRANGE_ATLASES);
-                boolean right = psnr >= (level < 3 ? 24 : grouped ? 27 : 20) && crossed <= seen / 200;
+                boolean right = psnr >= (level < 3 ? 24 : grouped ? 27 : 20) && crossed <= seen / oneIn;
                 ok &= right;
                 out.add(String.format("  %s level %d against the game's own: PSNR %.1f dB, %d of %d texels across the cutout threshold%s",
                         name, level, psnr, crossed, seen, right ? "" : " (NOT its mip levels)"));

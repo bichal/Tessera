@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -139,6 +140,7 @@ public final class CompressionPipeline {
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/CompressionPipeline");
 
     private static final AtomicLong ENCODES = new AtomicLong();
+    private static final AtomicBoolean NATIVE_FAILED = new AtomicBoolean();
 
     private CompressionPipeline() {
     }
@@ -185,27 +187,20 @@ public final class CompressionPipeline {
         } else if (!bleedInEncoder) {
             bleed(input, width, height);
         }
-        CompressionBackend backend = TesseraRuntime.backend();
-        Encoder encoder = TesseraRuntime.isNativeActive() ? Encoder.NATIVE : Encoder.SOFTWARE;
-        ByteBuffer compressed;
-        try {
-            // null means the CPU.
-            ByteBuffer gpu = tryGpu ? GpuDispatch.encodeBc7(input, width, height, qualityPreset) : null;
-            encoder = gpu != null ? Encoder.GPU : encoder;
-            compressed = gpu != null ? gpu : encode(backend, target, input, width, height, qualityPreset, bleedInEncoder);
-        } catch (Throwable t) {
-            LOGGER.warn("Backend {} threw while compressing atlas '{}' -- retrying with software encoder",
-                    backend.name(), atlasKey, t);
-            compressed = null;
+        ByteBuffer gpu = null;
+        if (tryGpu) {
+            try {
+                gpu = GpuDispatch.encodeBc7(input, width, height, qualityPreset); // null: the CPU has to
+            } catch (RuntimeException | LinkageError e) {
+                LOGGER.warn("The GPU failed to compress '{}'; the CPU does it", atlasKey, e);
+            }
         }
-        if (compressed == null && TesseraRuntime.isNativeActive()) {
-            encoder = Encoder.SOFTWARE;
-            compressed = encode(TesseraRuntime.softwareBackend(), target, input, width, height, qualityPreset, bleedInEncoder);
-        }
-        if (compressed == null) {
+        Encoded encoded = gpu != null ? new Encoded(gpu, Encoder.GPU) : onCpu(atlasKey, target, input, width, height, qualityPreset, bleedInEncoder);
+        if (encoded == null) {
             LOGGER.warn("Compression failed for atlas '{}' ({} path) on every backend", atlasKey, target);
             return null;
         }
+        ByteBuffer compressed = encoded.blocks();
         if (target == Target.BC1_ALPHA) {
             // null when the result would look worse than the floor: the caller encodes BC7 instead.
             compressed = punchThrough(atlasKey, toDirect(compressed), input, width, height);
@@ -219,7 +214,7 @@ public final class CompressionPipeline {
             net.bichal.mods.tessera.util.TesseraLogs.detail(LOGGER, "Atlas '{}' ({}x{}): {} block(s) re-encoded so transparent texels decode as exactly 0.",
                     atlasKey, width, height, fixed);
         }
-        return new Encoded(toDirect(compressed), encoder);
+        return new Encoded(toDirect(compressed), encoded.encoder());
     }
 
     /** Gives the invisible texels of each 4x4 block the mean colour of its visible ones, in place. */
@@ -227,6 +222,41 @@ public final class CompressionPipeline {
         if (!AtlasKernel.bleed(rgba, width, height)) {
             TransparentTexelBleed.apply(rgba, width, height);
         }
+    }
+
+    /**
+     * Blocks of an image as it is, made on this thread: by the native encoder, and in Java without it or where it fails.
+     *
+     * @param what  the image is of, for the log
+     * @param input a direct buffer; with {@code bleed} an encoder may change it
+     * @param bleed see {@link #encode(CompressionBackend, Target, ByteBuffer, int, int, int, boolean)}
+     * @return null when neither can
+     */
+    static Encoded onCpu(String what, Target target, ByteBuffer input, int width, int height, int quality, boolean bleed) {
+        if (TesseraRuntime.isNativeActive() && input.isDirect()) {
+            try {
+                ByteBuffer blocks = encode(TesseraRuntime.backend(), target, input, width, height, quality, bleed);
+                if (blocks != null) {
+                    return new Encoded(blocks, Encoder.NATIVE);
+                }
+                nativeFailed(what, null);
+            } catch (RuntimeException | LinkageError e) {
+                nativeFailed(what, e);
+            }
+        }
+        ByteBuffer blocks = encode(TesseraRuntime.softwareBackend(), target, input, width, height, quality, bleed);
+        return blocks == null ? null : new Encoded(blocks, Encoder.SOFTWARE);
+    }
+
+    private static void nativeFailed(String what, Throwable why) {
+        if (NATIVE_FAILED.compareAndSet(false, true)) { // it may be every frame of an animation
+            LOGGER.warn("The native encoder failed on '{}'; the one in Java does what it cannot", what, why);
+        }
+    }
+
+    /** Whether some blocks may be from Java although there is a native encoder: not to be kept as if they were its own. */
+    static boolean nativeFailed() {
+        return NATIVE_FAILED.get();
     }
 
     private static ByteBuffer writableCopy(ByteBuffer buffer) {

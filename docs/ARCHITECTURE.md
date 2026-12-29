@@ -212,7 +212,7 @@ Below that, each part has a way of its own to go on:
 
 | Part | First | Then | At last |
 |---|---|---|---|
-| Encoding on the CPU | native library | Java encoder | the atlas stays RGBA |
+| Encoding on the CPU (`CompressionPipeline.onCpu`) | native library | Java encoder, for that image | the texture stays RGBA |
 | `everythingOnGpu` | GPU, every band checked | the CPU, for that atlas and the rest | the atlas stays RGBA |
 | `gpuCompression` | compute shader | the CPU | |
 | Format | the smallest for the content | the next larger one (`AtlasFormats.fallback`) | RGBA |
@@ -220,7 +220,7 @@ Below that, each part has a way of its own to go on:
 | Upload of an atlas | memory the driver keeps mapped | a piece per frame | all at once |
 | Animation frames | see [above](#the-way-of-an-animation-frame) | | the game's own way |
 | Rewritten shaders | compiled by `ShaderCheck` | the game's source | |
-| Streaming | pool and file | the whole atlas | |
+| Streaming | pool and file | a tile that cannot be read is tried again | the whole atlas, after three failures or an error of OpenGL |
 | Regions | tried off screen by `RegionCheck` | one vertex array for all sections | the game's own way |
 | Building sections | `SectionMesher` | the game's code, for that block or for all | |
 | Disk cache | the stored chain | encoding again | no cache |

@@ -239,8 +239,11 @@ public final class GlTextures {
         GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
         GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, 0);
         GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
-        read.run();
-        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, packBuffer);
+        try {
+            read.run();
+        } finally {
+            GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, packBuffer);
+        }
     }
 
     /** Every texture the game has loaded, by location; from 26.4 on, also those it only knows how to load. */

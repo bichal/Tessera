@@ -22,8 +22,9 @@ import java.nio.ByteBuffer;
  * per-segment {@code glFenceSync} preventing GPU read/write hazards). On OpenGL 3.2–4.3 (including macOS), falls back
  * to buffer orphaning with {@code GL_MAP_UNSYNCHRONIZED_BIT}.
  *
- * <p>Render thread only. Automatically disables itself and returns {@code false} on any GL error so callers fall back
- * cleanly to direct uploads.
+ * <p>Render thread only. Where the driver cannot, it returns {@code false} and the callers upload directly. It asks for errors
+ * as it is made and at the first upload of each kind, which tells whether the driver takes any; then never again, as asking may
+ * have the game wait for the GPU.
  */
 final class AnimationPboRing {
 
@@ -36,6 +37,8 @@ final class AnimationPboRing {
     private static boolean initialized;
     private static boolean persistent;
     private static boolean disabled;
+    /** Whether an upload of blocks, or of texels, has worked. */
+    private static boolean blocksWork, texelsWork;
     private static int buffer;
     private static long mappedAddress;
     private static int segment;
@@ -63,14 +66,13 @@ final class AnimationPboRing {
         if (offset < 0L) {
             return false;
         }
-        // Callers guarantee unpack PBO is 0 (via resetUnpackState); avoid glGetInteger stalls on NVIDIA threaded GL.
-        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+        begin(blocksWork);
         try {
             GL13.glCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, glFormat, bytes, offset);
         } finally {
             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
         }
-        return true;
+        return blocksWork = worked(blocksWork);
     }
 
     /**
@@ -85,13 +87,28 @@ final class AnimationPboRing {
         if (offset < 0L) {
             return false;
         }
-        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+        begin(texelsWork);
         try {
             GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, offset);
         } finally {
             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
         }
-        return true;
+        return texelsWork = worked(texelsWork);
+    }
+
+    /** @param known whether an upload of this kind has worked before */
+    private static void begin(boolean known) {
+        if (!known) {
+            GpuCapabilities.clearGlErrors();
+        }
+        // Callers guarantee unpack PBO is 0 (via resetUnpackState); avoid glGetInteger stalls on NVIDIA threaded GL.
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+    }
+
+    /** Whether the upload did, which only the first one of a kind is asked. */
+    private static boolean worked(boolean known) {
+        disabled = !known && GL11.glGetError() != GL11.GL_NO_ERROR;
+        return !disabled;
     }
 
     private static long stage(long srcAddress, int bytes) {
@@ -197,6 +214,7 @@ final class AnimationPboRing {
             ByteBuffer mapped = GL30.glMapBufferRange(GL21.GL_PIXEL_UNPACK_BUFFER, 0, bytes,
                     GL30.GL_MAP_WRITE_BIT | GL30.GL_MAP_INVALIDATE_BUFFER_BIT | GL30.GL_MAP_UNSYNCHRONIZED_BIT);
             if (mapped == null) {
+                disabled = true; // and it would not be the next time
                 return -1L;
             }
             MemoryUtil.memCopy(srcAddress, MemoryUtil.memAddress(mapped), bytes);
@@ -229,6 +247,8 @@ final class AnimationPboRing {
         persistent = false;
         initialized = false;
         disabled = false;
+        blocksWork = false;
+        texelsWork = false;
         segment = 0;
         cursor = 0;
         late = false;

@@ -1,7 +1,5 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.celeris.framework.async.AsyncResultQueue;
-
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -19,12 +17,8 @@ final class AnimationWorker {
     private static final int IDLE_SECONDS = 30;
     private static final ExecutorService THREAD = thread();
 
-    /**
-     * Celeris's lock-free single-consumer queue: the render thread drains it without blocking and without a
-     * node allocation per item. If it is ever full, the overflow queue keeps the work.
-     */
-    private static final AsyncResultQueue<Runnable> FINISHED = new AsyncResultQueue<>(4096);
-    private static final ConcurrentLinkedQueue<Runnable> OVERFLOW = new ConcurrentLinkedQueue<>();
+    /** In the order it was finished: a later patch may lie over an earlier one. */
+    private static final ConcurrentLinkedQueue<Runnable> FINISHED = new ConcurrentLinkedQueue<>();
     private static final AtomicInteger ENCODING = new AtomicInteger();
 
     private AnimationWorker() {
@@ -64,15 +58,12 @@ final class AnimationWorker {
 
     /** Queues work for the render thread, which does it before it draws the next frame of an animation. */
     static void handOff(Runnable work) {
-        if (!FINISHED.offer(work)) {
-            OVERFLOW.add(work);
-        }
+        FINISHED.add(work);
     }
 
     /** Render thread: does what has been handed off. */
     static void applyFinished() {
-        FINISHED.drainTo(Runnable::run, FINISHED.capacity());
-        for (Runnable work; (work = OVERFLOW.poll()) != null; ) {
+        for (Runnable work; (work = FINISHED.poll()) != null; ) {
             work.run();
         }
     }

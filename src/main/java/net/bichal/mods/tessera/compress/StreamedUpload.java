@@ -183,11 +183,13 @@ final class StreamedUpload {
         }
         int to = Math.min(bytes, done + PIECE);
         ByteBuffer part = MemoryUtil.memAlloc(to - done);
+        boolean taken;
         try {
             copy(done, to, MemoryUtil.memAddress(part));
-            bound(() -> {
+            taken = bound(() -> {
+                GpuCapabilities.clearGlErrors();
                 GL15.glBufferSubData(TARGET, done, part);
-                return null;
+                return GL11.glGetError() == GL11.GL_NO_ERROR;
             });
         } catch (Throwable e) {
             release();
@@ -195,8 +197,8 @@ final class StreamedUpload {
         } finally {
             MemoryUtil.memFree(part);
         }
-        if (to == bytes) {
-            finish(true);
+        if (to == bytes || !taken) {
+            finish(taken); // the driver may only find now that it has no memory: then without the buffer
         } else {
             // Not at once: the game goes on with its queue until it is empty, within the same frame.
             CompletableFuture.delayedExecutor(8, TimeUnit.MILLISECONDS)

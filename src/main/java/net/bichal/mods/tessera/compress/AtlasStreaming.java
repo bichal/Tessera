@@ -111,7 +111,7 @@ public final class AtlasStreaming {
         }
         try {
             streamed = new StreamedAtlas(split, glId, gpuTexture);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | OutOfMemoryError e) {
             Health.report(Module.STREAMING, "it cannot start", e); // the atlas is uploaded whole
             split.detail().close();
             return false;

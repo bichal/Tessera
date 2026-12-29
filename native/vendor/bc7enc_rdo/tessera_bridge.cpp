@@ -575,7 +575,8 @@ Java_net_bichal_mods_tessera_compress_backend_JniCompressionBackend_nativeBuildF
     for (size_t i = 0; i < c_n; ++i) {
         const jint* c = &corner[i * 4u];
         const double w = static_cast<double>(weight[i]);
-        if (!std::isfinite(w) || !inside(c[0], c[1]) || (w >= 0.0 && (w > 1.0 || !inside(c[2], c[3])))) {
+        // What is no number is none for BuildFrames, which can tell: this file is compiled with -ffast-math.
+        if (!inside(c[0], c[1]) || (w >= 0.0 && (w > 1.0 || !inside(c[2], c[3])))) {
             return -1;
         }
         frames[i] = {static_cast<int32_t>(c[0]), static_cast<int32_t>(c[1]),

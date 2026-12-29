@@ -13,8 +13,7 @@ import org.slf4j.LoggerFactory;
  * {@link State#ACTIVE}; in every other state they are encoded on the CPU as usual.
  *
  * <p>{@link #refresh()} runs on the render thread (at startup and when the setting changes): it detects
- * the capabilities and runs {@link GpuEncoderCheck} once per session. The check needs the native BC7
- * decoder, so without the native bridge the GPU path stays off.
+ * the capabilities and runs {@link GpuEncoderCheck} once per session.
  */
 public final class GpuCompression {
 
@@ -23,8 +22,6 @@ public final class GpuCompression {
         OFF,
         /** The context lacks something the encoder needs (macOS, old drivers). */
         UNSUPPORTED,
-        /** The native BC7 decoder the startup check needs did not load. */
-        UNVERIFIABLE,
         /** The encoder failed its startup check this session. */
         FAILED,
         /** Encoding atlases on the GPU. */
@@ -98,9 +95,6 @@ public final class GpuCompression {
         if (!caps.supported()) {
             return new Status(State.UNSUPPORTED, caps.reason() + " on " + caps.renderer());
         }
-        if (!TesseraRuntime.isNativeActive()) {
-            return new Status(State.UNVERIFIABLE, "the native bridge (needed to check the GPU encoder) did not load");
-        }
         if (status.state() == State.FAILED && checkResult != null && checkResult.passed()) {
             return status; // turned off this session after a failure while encoding
         }
@@ -123,7 +117,6 @@ public final class GpuCompression {
             case OFF -> cpu;
             case ACTIVE -> "§eGPU (experimental)§r";
             case UNSUPPORTED -> cpu + " §7(GPU unsupported)§r";
-            case UNVERIFIABLE -> cpu + " §7(GPU: cannot check)§r";
             case FAILED -> cpu + " §c(GPU check failed)§r";
         };
     }

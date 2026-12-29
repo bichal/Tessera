@@ -62,8 +62,10 @@ public:
 
     void Give(Context context, uint32_t block_w, uint32_t block_h, int preset) {
         const std::lock_guard<std::mutex> lock(mutex_);
-        Entry& entry = entries_[next_++ % kKept];
-        entry.context.swap(context); // the one that was there longest goes
+        Entry* const empty = std::find_if(entries_, entries_ + kKept, [](const Entry& kept) { return !kept.context; });
+        // Where all are taken, the one that was there longest goes.
+        Entry& entry = empty != entries_ + kKept ? *empty : entries_[next_++ % kKept];
+        entry.context.swap(context);
         entry.block_w = block_w;
         entry.block_h = block_h;
         entry.preset = preset;

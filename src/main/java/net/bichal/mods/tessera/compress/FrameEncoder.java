@@ -52,17 +52,8 @@ final class FrameEncoder {
         if (target.isAstc()) {
             CompressionPipeline.bleed(rgba, width, height); // the other encoders do it block by block
         }
-        if (TesseraRuntime.isNativeActive() && rgba.isDirect()) {
-            try {
-                ByteBuffer blocks = CompressionPipeline.encode(TesseraRuntime.backend(), target, rgba, width, height, quality, true);
-                if (blocks != null) {
-                    return blocks;
-                }
-            } catch (RuntimeException | UnsatisfiedLinkError ignored) {
-                // pure Java below
-            }
-        }
-        return CompressionPipeline.encode(TesseraRuntime.softwareBackend(), target, rgba, width, height, 0, true);
+        CompressionPipeline.Encoded encoded = CompressionPipeline.onCpu("animation", target, rgba, width, height, quality, true);
+        return encoded == null ? null : encoded.blocks();
     }
 
     /**

@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.DetailFile.Tile;
+import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
@@ -53,6 +54,8 @@ final class StreamedAtlas {
     private static final int KEEP_TICKS = 40;
     /** Of a mip level, in 32nds, per tick: how fast new detail fades in. */
     private static final int FADE = 16;
+    /** Reads of the file that may fail before it is given up: what cannot be read is asked for again and again. */
+    private static final int MOST_FAILURES = 3;
     /** From asking what is near until it is there and has faded in. */
     private static final int LEAD_TICKS = 15;
     /** Sprites are asked for from this much further away than they show their first texels. */
@@ -83,7 +86,7 @@ final class StreamedAtlas {
     private final ConcurrentLinkedQueue<Loaded> arrived = new ConcurrentLinkedQueue<>();
     private final List<Tile> fading = new ArrayList<>();
     private volatile boolean closed;
-    private int loading, now;
+    private int loading, now, failures;
     int resident;
     long residentBytes;
 
@@ -125,6 +128,7 @@ final class StreamedAtlas {
         wantedTexture = GL11.glGenTextures();
         wanted = GL15.glGenBuffers();
         copy = GL15.glGenBuffers();
+        GpuCapabilities.clearGlErrors();
         try {
             ShaderUnits.fill(poolTexture, ShaderUnits.poolUnit(), () -> {
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, first - 1);
@@ -161,6 +165,10 @@ final class StreamedAtlas {
             GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, wantedTexture);
             GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_R32UI, wanted);
             GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, before);
+            int error = GL11.glGetError();
+            if (error != GL11.GL_NO_ERROR) {
+                throw new IllegalStateException("the driver does not take the pool (OpenGL error 0x" + Integer.toHexString(error) + ")");
+            }
         } catch (Throwable e) {
             release();
             throw e;
@@ -280,7 +288,7 @@ final class StreamedAtlas {
             if (place.square >= 0) {
                 continue;
             }
-            if (loading >= MAX_LOADS) {
+            if (loading >= MAX_LOADS || failures >= MOST_FAILURES) {
                 return;
             }
             place.square = room(tile.size());
@@ -358,6 +366,9 @@ final class StreamedAtlas {
             if (loaded.blocks() == null) {
                 pool.give(place.square, tile.size());
                 place.square = -1;
+                if (++failures == MOST_FAILURES) {
+                    Health.fail(Module.STREAMING, "its file cannot be read", null);
+                }
                 continue;
             }
             most -= tile.bytes();

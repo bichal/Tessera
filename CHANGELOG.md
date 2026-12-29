@@ -143,6 +143,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   state access.
 - A 4x4 block without a visible texel keeps its mean colour instead of turning black, so that a filter that reaches into it
   finds the colour around. The disk cache is filled again once for that.
+- `gpuCompression` no longer needs the native library: its blocks are checked with the decoder in Java without it.
 
 ### Removed
 
@@ -221,6 +222,14 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   compressed stayed there after it was; `groundTransitions` kept the last world in memory after it was left, and its 8 MB of
   video memory after it was turned off, as `variedTextures` and `fasterEntities` did with theirs; the threads that build the world kept
   colours of worlds before; and what the GPU encoders, `mipStreaming` and `entityMipmaps` had made was lost when they failed to start.
+- A native encoder that failed on one entity texture (`compressLooseTextures`) turned off the compression of everything. That texture
+  is encoded in Java now, as atlases and frames were already.
+- `everythingOnGpu`: without memory for the copy that goes to the disk cache, the game ended in its "Out of Memory" screen and nothing
+  was compressed on the GPU any more. The atlas is used and only not kept on disk.
+- Some graphics drivers only find out that they have no memory when it is written to. Atlases uploaded in pieces, the frames of
+  animations and the textures of `mipStreaming` are now looked at once there, and go the simpler way if the driver did not take them.
+- `mipStreaming` asked for a part of a texture that could not be read again and again, with a line in the log each time. After three it
+  goes back to whole textures. An entity texture that could not be read back was given up at once; it is tried once more.
 
 ## [0.5.0] - 2026-12-22
 

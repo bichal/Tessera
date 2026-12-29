@@ -14,6 +14,7 @@ public final class NativeBridge {
      * (CI's release build, {@code -Pbichal.native.strict=true}) it fails instead: a release must not pass without them.
      */
     public static void assumeLoaded() {
+        assumeTrue(!TesseraRuntime.isCompatModeForced(), "the native bridge is turned off (-Dtessera.compatMode=true)");
         try {
             JniCompressionBackend.abiVersion();
         } catch (LinkageError e) {
