@@ -51,14 +51,6 @@ public abstract class RenderSectionMixin implements SectionContent {
         tessera$empty = false;
     }
 
-    //? <26.4 {
-    // Required: without it, no section would be built again.
-    @Inject(method = {"reset", "setDirty"}, at = @At("RETURN"), require = 2)
-    private void tessera$marked(CallbackInfo ci) {
-        KnownSections.marked();
-    }
-    //?}
-
     // Any thread.
     @Inject(method = "setSectionMesh", at = @At("RETURN"), require = 0)
     //? <26.1 {

@@ -1,7 +1,9 @@
 package net.bichal.mods.tessera.mesh;
 
-//? <26.4
+//? <26.4 {
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.mixin.BiomeManagerAccessor;
+//?}
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -41,6 +43,13 @@ public final class BiomeBlender {
 
     private BiomeBlender() {
     }
+
+    //? <26.4 {
+    /** Whether {@link BiomeManagerAccessor} was applied, see OptionalMixins. In a class of its own: unit tests have no game to ask. */
+    private static final class Quarts {
+        static final boolean READABLE = Mods.compareVersions(Mods.gameVersion(), "26.3") < 0;
+    }
+    //?}
 
     /**
      * Chunk and Y layer a thread last used of a {@link net.minecraft.client.color.block.BlockTintCache}. It knows the cache by
@@ -126,13 +135,13 @@ public final class BiomeBlender {
         int baseX = x & ~15, baseZ = z & ~15;
         //? <26.4 {
         BiomeManager manager = level.getBiomeManager();
-        if (manager.getClass() == BiomeManager.class) {
+        if (Quarts.READABLE && manager.getClass() == BiomeManager.class) {
             BiomeManagerAccessor acc = (BiomeManagerAccessor) manager;
             blendFromQuarts(level, acc.tessera$noiseBiomeSource(), acc.tessera$biomeZoomSeed(),
                     resolver, baseX, y, baseZ, radius, layer, s);
             return layer[idx];
         }
-        // Custom BiomeManager subclass: still blend the whole 16x16 layer with a sliding window.
+        // 26.3, or a BiomeManager of another mod: still blend the whole 16x16 layer with a sliding window.
         int minX = baseX - radius, minZ = baseZ - radius, side = 16 + 2 * radius, w = 2 * radius + 1;
         BlockPos.MutableBlockPos cursor = s.cursor;
         for (int rz = 0; rz < side; rz++) {

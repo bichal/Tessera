@@ -17,6 +17,13 @@ import java.util.Set;
  */
 public final class OptionalMixins implements IMixinConfigPlugin {
 
+    private static volatile Set<String> targets = Set.of();
+
+    /** The classes that Tessera's mixins are for, those that are not there included. */
+    public static Set<String> targets() {
+        return targets;
+    }
+
     //? >=1.21.10 && <26.4 {
     /*private static final List<String> REGION_MIXIN_NAMES = List.of(
             //? >=26.1
@@ -77,10 +84,18 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         boolean worldMod = ModCompat.drawsWorld();
         if (!worldMod) {
             mixins.addAll(List.of("BlockTintCacheDataMixin", "BlockTintCacheMixin", "BiomeTintLevelMixin"));
-            //? <26.4
-            mixins.add("BiomeManagerAccessor");
+            //? <26.4 {
+            if (Mods.compareVersions(game, "26.3") < 0) { // from there on the field has another type, and BiomeBlender goes another way
+                mixins.add("BiomeManagerAccessor");
+            }
+            //?}
             //? >=1.21.10 && <26.4
             /*mixins.addAll(List.of("DrawCallsMixin", "VertexArrayCacheMixin"));*/
+            //? >=1.21.10 && <26.4 {
+            /*if (Mods.compareVersions(game, "26.2") < 0) { // from there on sections do not know it, and the game's own way is used
+                mixins.add("SectionMarkedMixin");
+            }
+            *///?}
             //? >=26.4
             /*mixins.addAll(List.of("LevelExtractorMixin", "SectionDirtyMixin"));*/
             //? >=1.21 && <1.21.10 {
@@ -184,6 +199,7 @@ public final class OptionalMixins implements IMixinConfigPlugin {
 
     @Override
     public void acceptTargets(Set<String> mine, Set<String> others) {
+        targets = Set.copyOf(mine);
     }
 
     @Override
