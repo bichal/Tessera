@@ -1,7 +1,8 @@
 package net.bichal.mods.tessera.world;
 
-import net.bichal.mods.tessera.compress.gpu.GlState;
-import net.bichal.mods.tessera.compress.gpu.GpuProgram;
+import net.bichal.mods.celeris.client.gl.GlProgram;
+import net.bichal.mods.celeris.client.gl.GlState;
+
 import org.lwjgl.opengl.GL32C;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -41,7 +42,7 @@ public final class RegionCheck {
         int read = GL32C.glGetInteger(GL32C.GL_COPY_READ_BUFFER);
         int write = GL32C.glGetInteger(GL32C.GL_COPY_WRITE_BUFFER);
         int texture = 0, target = 0, staging = 0, indices = 0;
-        GpuProgram program = null;
+        GlProgram program = null;
         VertexRegion region = null;
         try (GlState state = new GlState(false); MemoryStack stack = MemoryStack.stackPush()) {
             VertexRegion.check();
@@ -81,7 +82,7 @@ public final class RegionCheck {
             VertexRegion.check();
             GL32C.glViewport(0, 0, SIZE, SIZE);
             GL32C.glClearBufferfv(GL32C.GL_COLOR, 0, stack.floats(0, 0, 0, 0));
-            program = new GpuProgram("terrain check", VERTEX, FRAGMENT, "color", "Position");
+            program = new GlProgram("terrain check", VERTEX, FRAGMENT, "color", "Position");
             program.use();
             program.set("Offset", -1f, -1f);
             region.draw(commands.get(0), GL32C.GL_UNSIGNED_SHORT);

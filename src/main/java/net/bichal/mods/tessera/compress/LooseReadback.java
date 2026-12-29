@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.celeris.client.gl.GlFence;
 import net.bichal.mods.tessera.compat.TesseraCompat;
-import net.bichal.mods.tessera.compress.gpu.GlFence;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
 import org.lwjgl.opengl.GL11;

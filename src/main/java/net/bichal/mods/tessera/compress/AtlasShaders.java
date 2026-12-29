@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.compat.ShaderMods;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.TextureFilter;
@@ -17,7 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * What {@code animationsInShader} ({@link ShaderAnimations}) and {@code textureFiltering} ({@link TextureFiltering})
+ * What {@code animationsInShader} and {@code splitAnimations} ({@link ShaderAnimations}) and {@code textureFiltering} ({@link TextureFiltering})
  * share: the shaders that draw the block atlas are rewritten as text when the game or Sodium compiles them
  * ({@link AnimationShaders}), and read what they need from texture units the game does not use ({@link ShaderUnits}).
  */
@@ -137,7 +137,7 @@ public final class AtlasShaders {
     private static AnimationShaders.Setup setup(boolean animations, FilterShaders.Mode filter) {
         return new AnimationShaders.Setup(animations ? ShaderUnits.mapUnit() : -1, ShaderUnits.framesUnit(), filter,
                 ShaderUnits.spritesUnit(), ShaderUnits.atlasUnit(), ShaderUnits.detailUnit(), ShaderUnits.poolUnit(),
-                ShaderUnits.viewUnit(), ShaderUnits.groundUnit());
+                ShaderUnits.viewUnit(), ShaderUnits.groundUnit(), animations && ShaderAnimations.split() ? ShaderUnits.movingUnit() : -1);
     }
 
     /** With this filter, whatever the settings say; null for none (self-test). */
@@ -165,10 +165,10 @@ public final class AtlasShaders {
     }
 
     private static String rewrite(String source, FilterShaders.Mode filter, String sampler) {
-        boolean animations = ShaderAnimations.enabled();
-        if (!animations && filter == null || !ShaderUnits.supported()) {
+        if (!ShaderAnimations.enabled() && filter == null || !ShaderUnits.supported()) {
             return source;
         }
+        boolean animations = ShaderAnimations.enabled();
         if (filter != null) {
             filter = filter.where(ShaderUnits.streaming(), EntityMipmaps.supported(), ShaderUnits.places());
         }
@@ -189,9 +189,9 @@ public final class AtlasShaders {
      */
     public static boolean possibleHere() {
         return !Vulkan.active() && !System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
-                && (TesseraCompat.hasClass("com.mojang.blaze3d.opengl.GlStateManager")
-                || TesseraCompat.hasClass("com.mojang.renderpearl.backend.opengl.GlStateManager")
-                || TesseraCompat.hasClass("com.mojang.blaze3d.platform.GlStateManager"));
+                && (Mods.hasClass("com.mojang.blaze3d.opengl.GlStateManager")
+                || Mods.hasClass("com.mojang.renderpearl.backend.opengl.GlStateManager")
+                || Mods.hasClass("com.mojang.blaze3d.platform.GlStateManager"));
     }
 
     /** An atlas was created: asks the driver now, before any is laid out on other threads. Render thread. */

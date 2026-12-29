@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress.software;
 
-import net.bichal.mods.tessera.util.ParallelWork;
+
+import net.bichal.mods.celeris.util.Parallel;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -101,7 +102,7 @@ final class BlockMath {
     static ByteBuffer encodeBlocks(ByteBuffer rgba8, int width, int height, int bytesPerBlock, Supplier<BlockEncoder> encoders) {
         int blocksX = blocksAcross(width), blocks = blocksX * blocksAcross(height);
         ByteBuffer out = ByteBuffer.allocateDirect(blocks * bytesPerBlock).order(ByteOrder.LITTLE_ENDIAN);
-        ParallelWork.forEach((blocks + CHUNK - 1) / CHUNK, chunk -> {
+        Parallel.forEach((blocks + CHUNK - 1) / CHUNK, chunk -> {
             BlockEncoder encoder = encoders.get();
             int[] texels = encoder.texels();
             for (int i = chunk * CHUNK, end = Math.min(blocks, i + CHUNK); i < end; i++) {

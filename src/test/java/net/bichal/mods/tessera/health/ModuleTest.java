@@ -39,7 +39,7 @@ class ModuleTest {
         }
         try (var files = Files.list(sources.resolve("src/main/java/net/bichal/mods/tessera/compress/gpu"))) {
             files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(".java"))
-                    .forEach(name -> assertEquals(Module.GPU, Module.owner(name.replace(".java", "")), name));
+                    .forEach(name -> assertEquals(Module.GPU, Health.owner(name.replace(".java", "")), name));
         }
     }
 
@@ -53,7 +53,7 @@ class ModuleTest {
             files.filter(file -> file.toString().endsWith(".java")).filter(file -> file.getParent().endsWith("mesh")
                     || file.getFileName().toString().matches("(Region|Terrain|Section(Mesh|Compiler|Upload|Re)).*"))
                     .map(file -> file.getFileName().toString().replace(".java", ""))
-                    .forEach(name -> assertEquals(Module.WORLD, Module.owner(name), name));
+                    .forEach(name -> assertEquals(Module.WORLD, Health.owner(name), name));
         }
     }
 
@@ -64,7 +64,7 @@ class ModuleTest {
      */
     @Test
     void aClassWithoutAModuleIsOneOnPurpose() throws IOException {
-        Set<String> packages = Set.of("api", "client", "compat", "config", "datagen", "health", "keybinds", "mixin", "selftest", "util");
+        Set<String> packages = Set.of("api", "client", "compat", "config", "datagen", "health", "keybinds", "mixin", "requiredmods", "selftest", "util");
         Set<String> classes = Set.of("Tessera", "TesseraEntry", "TesseraFabric", "AtlasPolicy", "Encoding", "ResizableSprite", "GpuTextureSupport",
                 "CompressionBackend", "AnimationStats", "AtlasDump", "KnownEngineBugLogFilter", "ClientTicks",
                 "QuadOrder"); // for the world and for entities
@@ -77,7 +77,7 @@ class ModuleTest {
             Set<String> without = files.filter(file -> file.toString().endsWith(".java"))
                     .filter(file -> !packages.contains(root.relativize(file).getName(0).toString()))
                     .map(file -> file.getFileName().toString().replace(".java", ""))
-                    .filter(name -> Module.owner(name) == null).collect(Collectors.toSet());
+                    .filter(name -> Health.owner(name) == null).collect(Collectors.toSet());
             assertEquals(classes, without);
         }
     }

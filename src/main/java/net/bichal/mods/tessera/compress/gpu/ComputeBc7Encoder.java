@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.compress.gpu;
 
+import net.bichal.mods.celeris.client.gl.GlFence;
+import net.bichal.mods.celeris.client.gl.GlState;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
@@ -243,8 +245,8 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
         if (program != 0) {
             return;
         }
-        String source = GpuProgram.source(SHADER)
-                .replace("//#include bc7.glsl", GpuProgram.source("block.glsl") + GpuProgram.source("bc7.glsl"));
+        String source = GpuBlocks.source(SHADER)
+                .replace("//#include bc7.glsl", GpuBlocks.source("block.glsl") + GpuBlocks.source("bc7.glsl"));
         int shader = GL20.glCreateShader(GL43.GL_COMPUTE_SHADER);
         GL20.glShaderSource(shader, source);
         GL20.glCompileShader(shader);

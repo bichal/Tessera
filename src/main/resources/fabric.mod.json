@@ -5,6 +5,12 @@
   "name": "${mod_name}",
   "description": "${mod_description}",
   "authors": ["${mod_authors}"],
+  "contributors": [
+    "Richard Geldreich, Jr. (bc7enc_rdo)",
+    "Ignacio Castaño (ICBC)",
+    "Arm Limited (ASTC Encoder)",
+    "Binomial LLC (Basis Universal)"
+  ],
   "contact": {
     "sources": "https://github.com/bichal/Tessera",
     "issues": "${mod_issues}"

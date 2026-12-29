@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compat;
 
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.Tessera;
 import net.bichal.mods.tessera.mixin.TextureManagerAccessor;
 import org.lwjgl.opengl.GL11;
@@ -77,13 +78,13 @@ public final class GlTextures {
     public static boolean canHideLevels() {
         //? >=1.21.10 {
         /*try {
-            Class.forName(TesseraCompat.hasClass(LATER_VIEW) ? LATER_VIEW : "com.mojang.blaze3d.textures.GpuTextureView", false, GlTextures.class.getClassLoader())
+            Class.forName(Mods.hasClass(LATER_VIEW) ? LATER_VIEW : "com.mojang.blaze3d.textures.GpuTextureView", false, GlTextures.class.getClassLoader())
                     .getDeclaredField("tessera$HIDES");
             return true;
         } catch (NoSuchFieldException | LinkageError e) {
             return false; // the mixin did not apply
         } catch (ClassNotFoundException e) {
-            return TesseraCompat.hasClass("com.mojang.blaze3d.textures.GpuTexture"); // 1.21.5: a texture is bound as it is
+            return Mods.hasClass("com.mojang.blaze3d.textures.GpuTexture"); // 1.21.5: a texture is bound as it is
         }
         *///?} else
         return true;
@@ -97,7 +98,7 @@ public final class GlTextures {
     public static Object textureOf(Object view) {
         try {
             if (textureOf == null) {
-                textureOf = java.lang.invoke.MethodHandles.publicLookup().unreflect(Class.forName(TesseraCompat.hasClass(LATER_VIEW) ? LATER_VIEW
+                textureOf = java.lang.invoke.MethodHandles.publicLookup().unreflect(Class.forName(Mods.hasClass(LATER_VIEW) ? LATER_VIEW
                         : "com.mojang.blaze3d.textures.GpuTextureView").getMethod("texture"))
                         .asType(java.lang.invoke.MethodType.methodType(Object.class, Object.class));
             }
@@ -191,7 +192,7 @@ public final class GlTextures {
                 return lookup.unreflect(bind).bindTo(state).asType(type);
                 ^///?} else {
                 String later = "com.mojang.renderpearl.backend.opengl.GlStateManager";
-                return lookup.findStatic(Class.forName(TesseraCompat.hasClass(later) ? later : "com.mojang.blaze3d.opengl.GlStateManager"),
+                return lookup.findStatic(Class.forName(Mods.hasClass(later) ? later : "com.mojang.blaze3d.opengl.GlStateManager"),
                         "_bindTexture", type);
                 //?}
             } catch (ReflectiveOperationException | RuntimeException e) {

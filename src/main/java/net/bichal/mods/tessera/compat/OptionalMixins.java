@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compat;
 
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.requiredmods.RequiredMods;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.MixinEnvironment;
@@ -59,11 +60,11 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             return mixins;
         }
         //? <=1.21.10 {
-        if (ModCompat.isLoaded("sodium") || ModCompat.isLoaded("embeddium")) {
+        if (Mods.isLoaded("sodium") || Mods.isLoaded("embeddium")) {
             mixins.add("LegacySodiumOptionsMixin");
         }
         //?}
-        String game = ModCompat.gameVersion();
+        String game = Mods.gameVersion();
         boolean optifine = ModCompat.optifine();
         // Sodium and its forks sort quads in a way of their own. The file for 1.21.10 also loads on 1.21.5 to 1.21.8, where the
         // points to sort come in another form.
@@ -83,7 +84,7 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             //? >=26.4
             /*mixins.addAll(List.of("LevelExtractorMixin", "SectionDirtyMixin"));*/
             //? >=1.21 && <1.21.10 {
-            if ((game.equals("1.21.1") || game.equals("1.21")) /*? if fabric {*//*&& !ModCompat.isLoaded("fabric-renderer-indigo")*//*?}*/) {
+            if ((game.equals("1.21.1") || game.equals("1.21")) /*? if fabric {*//*&& !Mods.isLoaded("fabric-renderer-indigo")*//*?}*/) {
                 mixins.addAll(List.of("SectionCompilerMixin", "MeshTargetsMixin", "WeightedBakedModelAccessor",
                         "RenderChunkMixin", "PalettedDataMixin", "SimpleBakedModelAccessor", "ModelBlockRendererAccessor"));
                 //? if neoforge

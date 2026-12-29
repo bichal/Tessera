@@ -1,8 +1,8 @@
 package net.bichal.mods.tessera.client;
 
+import net.bichal.mods.celeris.client.ClientGame;
 import net.bichal.mods.tessera.Tessera;
 import net.bichal.mods.tessera.atlas.AtlasChains;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.health.Health;
 import net.minecraft.ChatFormatting;
@@ -74,7 +74,7 @@ public final class TesseraConfigScreen extends Screen {
         y += 32;
         if (failed > 0) {
             addRenderableWidget(Button.builder(text("problems", failed).withStyle(ChatFormatting.RED),
-                            button -> TesseraCompat.setScreen(new ProblemsScreen(this)))
+                            button -> ClientGame.setScreen(new ProblemsScreen(this)))
                     .bounds(x, y, WIDTH, 20)
                     .tooltip(Tooltip.create(text("problems.tooltip")))
                     .build());
@@ -93,14 +93,14 @@ public final class TesseraConfigScreen extends Screen {
             Component label = broken ? text(section.key()).withStyle(ChatFormatting.RED)
                     : section.options().stream().anyMatch(Option::changed)
                     ? text(section.key()).append(" *").withStyle(ChatFormatting.YELLOW) : text(section.key());
-            Button open = Button.builder(label, button -> TesseraCompat.setScreen(new SectionScreen(section)))
+            Button open = Button.builder(label, button -> ClientGame.setScreen(new SectionScreen(section)))
                     .bounds(x + i % 2 * (half + 10), y + i / 2 * ROW, half, 20)
                     .tooltip(Tooltip.create(broken ? section.options().get(0).reason() : text(section.key() + ".tooltip")))
                     .build();
             open.active = !broken;
             addRenderableWidget(open);
         }
-        addRenderableWidget(Button.builder(text("about"), button -> TesseraCompat.setScreen(new AboutScreen(this)))
+        addRenderableWidget(Button.builder(text("about"), button -> ClientGame.setScreen(new AboutScreen(this)))
                 .bounds(x + options.sections.size() % 2 * (half + 10), y + options.sections.size() / 2 * ROW, half, 20)
                 .tooltip(Tooltip.create(text("about.tooltip")))
                 .build());
@@ -149,7 +149,7 @@ public final class TesseraConfigScreen extends Screen {
     }
 
     private void leave() {
-        TesseraCompat.setScreen(this.parent);
+        ClientGame.setScreen(this.parent);
     }
 
     /** Every screen that opens from this one, without going through its button: the sections, the problems, the credits and a notice. */
@@ -259,7 +259,7 @@ public final class TesseraConfigScreen extends Screen {
 
         @Override
         public void onClose() {
-            TesseraCompat.setScreen(TesseraConfigScreen.this);
+            ClientGame.setScreen(TesseraConfigScreen.this);
         }
     }
 }

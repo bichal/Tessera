@@ -4,7 +4,9 @@ import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.ShaderMods;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
+import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
+import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
@@ -41,36 +43,64 @@ import java.util.Map;
  * <p>The game's coordinates still point at the sprite's own place, which holds its first frame. A shader
  * that was not rewritten shows that one, still.
  *
+ * <p>With {@code splitAnimations} the frames are not in the atlas: what is shown now is in a small texture of its own
+ * ({@link MovingSprites}), where the shaders read it.
+ *
  * <p>Off with Kerria, which draws frames into the atlas itself, and while a shader pack is in use, whose
- * shaders are its own. The setting is read once: the shaders are rewritten when they are compiled.
+ * shaders are its own. The settings are read once: the shaders are rewritten when they are compiled.
  */
 public final class ShaderAnimations {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/ShaderAnimations");
 
-    private static volatile Boolean enabled;
+    /** How the shaders play them. */
+    enum Way {
+        NONE,
+        /** {@code animationsInShader}: every frame is in the atlas. */
+        ATLAS,
+        /** {@code splitAnimations}: those that are shown are in {@link MovingSprites}. */
+        SPLIT
+    }
+
+    private static volatile Way way;
 
     private ShaderAnimations() {
     }
 
-    /** Whether the setting was on when the game started, and nothing speaks against it. Any thread. */
+    /** Whether one of the two settings was on when the game started, and nothing speaks against it. Any thread. */
     public static boolean enabled() {
-        Boolean known = enabled;
-        if (known == null) {
-            boolean on = Config.atStartup(Config.ANIMATIONS_IN_SHADER);
-            String against = !on ? null : ModCompat.isKerriaLoaded() ? "Kerria draws the animations"
-                    : !AtlasShaders.possibleHere() ? "not possible on this system or in this version of Minecraft" : null;
-            if (against != null) {
-                LOGGER.info("animationsInShader stays off: {}.", against);
-            }
-            enabled = known = on && against == null;
-        }
-        return known && !Health.failed(Module.SHADERS);
+        return way() != Way.NONE;
     }
 
-    /** Reads the setting again. Only right before everything is loaded again, shaders and textures alike. */
+    static boolean split() {
+        return way() == Way.SPLIT;
+    }
+
+    /** Whether the driver has a texture unit left for {@code splitAnimations}, as far as is known. Any thread. */
+    public static boolean splitPossible() {
+        return !ShaderUnits.cannotSplit();
+    }
+
+    private static Way way() {
+        Way known = way;
+        if (known == null) {
+            Way wanted = Config.atStartup(Config.SPLIT_ANIMATIONS) ? Way.SPLIT : Config.atStartup(Config.ANIMATIONS_IN_SHADER) ? Way.ATLAS : Way.NONE;
+            String against = wanted == Way.NONE ? null : ModCompat.isKerriaLoaded() ? "Kerria draws the animations"
+                    : !AtlasShaders.possibleHere() ? "not possible on this system or in this version of Minecraft" : null;
+            if (against != null) {
+                LOGGER.info("{} stays off: {}.", wanted == Way.SPLIT ? "splitAnimations" : "animationsInShader", against);
+            }
+            way = known = against == null ? wanted : Way.NONE;
+        }
+        if (known == Way.SPLIT && ShaderUnits.cannotSplit()) { // which is only known once the driver was asked
+            known = Config.atStartup(Config.ANIMATIONS_IN_SHADER) ? Way.ATLAS : Way.NONE;
+        }
+        return known != Way.NONE && Health.failed(Module.SHADERS) ? Way.NONE : known;
+    }
+
+    /** Reads the settings again. Only right before everything is loaded again, shaders and textures alike. */
     public static void settingChanged() {
-        enabled = null;
+        way = null;
     }
 
     // ---- where the frames go ----
@@ -89,18 +119,18 @@ public final class ShaderAnimations {
     public record Strip(Placed sprite, int width, int height, int columns, int[] frames, int[] at) {
     }
 
-    /** The atlas with every frame: its height, and where they are. */
+    /** The atlas with every frame: its height, and where they are. With {@code splitAnimations}, without any of them. */
     public record Layout(int width, int height, List<Strip> strips) {
     }
 
     /** The height the atlas being laid out on this thread needs for its frames, or 0 to leave it alone. */
     public static int extendedHeight(Collection<Placed> sprites, int width, int mipLevel, int maxHeight) {
         String atlas = AtlasShaders.stitchedAtlas();
-        if (atlas == null || !AtlasShaders.isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasKernel.available() && !GpuPipeline.enabled()
+        if (atlas == null || !AtlasShaders.isBlocks(atlas) || !enabled() || !compressesAnimated() || !split() && !AtlasKernel.available() && !GpuPipeline.enabled()
                 || ShaderUnits.unsupported() || ShaderMods.packInUse() || !ShaderMods.gameShadersDrawTheBlocks()) {
             return 0;
         }
-        Layout layout = layout(sprites, width, mipLevel);
+        Layout layout = layout(sprites, width, mipLevel, !split());
         if (layout != null && layout.height() > maxHeight) {
             TesseraLogs.detail(LOGGER, "animationsInShader is off with these resource packs: the atlas would be {} texels high, over the {} allowed.",
                     layout.height(), maxHeight);
@@ -111,22 +141,39 @@ public final class ShaderAnimations {
 
     /** Where the frames of an atlas the game is uploading are; null when it was not laid out for them. */
     public static Layout layoutOf(String atlas, Collection<TextureAtlasSprite> sprites, int width, int height, int mipLevel) {
-        if (!AtlasShaders.isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasShaders.rewritten() || ShaderMods.packInUse()
-                || !ShaderMods.gameShadersDrawTheBlocks()) {
+        if (!AtlasShaders.isBlocks(atlas) || !enabled() || !compressesAnimated() || !AtlasShaders.rewritten()
+                || ShaderMods.packInUse() || !ShaderMods.gameShadersDrawTheBlocks()) {
             return null;
         }
         List<Placed> placed = new ArrayList<>(sprites.size());
         for (TextureAtlasSprite sprite : sprites) {
             placed.add(new Placed(sprite.contents(), sprite.getX(), sprite.getY(), GameSprites.padding(sprite)));
         }
-        Layout layout = layout(placed, width, mipLevel);
+        Layout layout = layout(placed, width, mipLevel, !split());
         // It may be higher: up to 1.21.10 an atlas never gets smaller than it was before a reload.
         if (layout == null || layout.height() > height || !AtlasShaders.tellsApart(width, height)) {
             TesseraLogs.detail(LOGGER, "The shaders do not play {}: it was not laid out for its frames ({} texels high, {} with them).", atlas, height,
                     layout == null ? "none" : layout.height());
             return null;
         }
-        return new Layout(width, height, layout.strips());
+        layout = new Layout(width, height, layout.strips());
+        if (cell(layout) == 0 || split() && !MovingSprites.possible(layout.strips(), mipLevel)) {
+            LOGGER.warn("The shaders do not play the {} animations of {}: too many or too large for this graphics card, or their images cannot be read.",
+                    layout.strips().size(), atlas);
+            return null;
+        }
+        return layout;
+    }
+
+    /** The side of the squares that the map has a number for each of, or 0 when it or the table would be too large. Before the atlas is compressed. */
+    private static int cell(Layout layout) {
+        int cell = AtlasShaders.gcd(layout.width(), layout.height());
+        for (Strip strip : layout.strips()) {
+            cell = AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(cell, strip.sprite().x()), strip.sprite().y()),
+                    strip.width()), strip.height());
+        }
+        return cell <= 0 || (long) (layout.width() / cell) * (layout.height() / cell) > MAX_MAP_CELLS
+                || layout.strips().size() > Math.min(65535, GpuCapabilities.maxTextureSize()) ? 0 : cell;
     }
 
     /**
@@ -137,8 +184,12 @@ public final class ShaderAnimations {
         return Config.get(Config.COMPRESS_ANIMATED_ATLASES) && !Config.get(Config.DISABLE_NATIVE_COMPRESSION);
     }
 
-    /** The same for the same sprites, whatever their order: once while laying out, once while uploading. */
-    static Layout layout(Collection<Placed> sprites, int width, int mipLevel) {
+    /**
+     * The same for the same sprites, whatever their order: once while laying out, once while uploading.
+     *
+     * @param withFrames whether the frames go into the atlas
+     */
+    static Layout layout(Collection<Placed> sprites, int width, int mipLevel, boolean withFrames) {
         int bottom = 0;
         List<Placed> animated = new ArrayList<>();
         for (Placed sprite : sprites) {
@@ -159,7 +210,7 @@ public final class ShaderAnimations {
         List<Strip> strips = new ArrayList<>();
         for (Placed sprite : animated) {
             SpriteContents contents = sprite.contents();
-            int[] frames = Arrays.stream(GameSprites.uniqueFrames(contents)).filter(frame -> frame != 0)
+            int[] frames = !withFrames ? new int[0] : Arrays.stream(GameSprites.uniqueFrames(contents)).filter(frame -> frame != 0)
                     .sorted().distinct().toArray();
             int w = contents.width() + 2 * sprite.padding(), h = contents.height() + 2 * sprite.padding();
             int[] at = new int[frames.length * 2];
@@ -248,6 +299,9 @@ public final class ShaderAnimations {
         /** Two rows of four floats per animation: the shifts to its frame and to the next one; how much of that one, and the atlas's size. */
         final FloatBuffer table;
         final int map;
+        /** {@code splitAnimations}: where the frames are, instead of in the atlas; null without. */
+        final MovingSprites moving;
+        private final int[] place = new int[2];
         /** {@code smoothAnimations}: per animation the game does not blend, where in its sequence it is; null for others. */
         final Clock[] clocks;
         /**
@@ -259,25 +313,39 @@ public final class ShaderAnimations {
         boolean changed = true;
         boolean released;
 
-        Playing(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int map, int[] frames, int firstLevel) {
+        Playing(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int map, int[] frames, int firstLevel,
+                int mipLevel, boolean split) {
             super(atlas, layout.strips().stream().map(strip -> strip.sprite().contents()).toList(), spritesByState);
             this.layout = layout;
             this.map = map;
             this.frames = frames;
             int animations = layout.strips().size();
-            this.table = MemoryUtil.memCallocFloat(animations * 8);
             this.clocks = new Clock[animations];
+            boolean[] blended = new boolean[animations];
             for (int i = 0; i < animations; i++) {
                 Timeline timeline = Config.get(Config.SMOOTH_ANIMATIONS) ? timeline(layout.strips().get(i).sprite().contents()) : null;
                 clocks[i] = timeline == null || timeline.interpolated() ? null : new Clock(timeline);
+                Timeline own = split ? timeline(layout.strips().get(i).sprite().contents()) : null;
+                blended[i] = clocks[i] != null || own != null && own.interpolated();
                 indices.put(layout.strips().get(i).sprite().contents(), i);
-                table.put((animations + i) * 4 + 1, layout.width() >> firstLevel).put((animations + i) * 4 + 2, layout.height() >> firstLevel);
+            }
+            this.moving = split ? new MovingSprites(layout.strips(), blended, mipLevel) : null;
+            this.table = MemoryUtil.memCallocFloat(animations * 8);
+            for (int i = 0; i < animations; i++) {
+                table.put((animations + i) * 4 + 1, layout.width() >> firstLevel).put((animations + i) * 4 + 2, layout.height() >> firstLevel)
+                        .put((animations + i) * 4 + 3, 1 << firstLevel);
+            }
+            for (int i = 0; split && i < animations; i++) {
+                // Until the game says something of it, which may take long: as the atlas was.
+                Timeline timeline = timeline(layout.strips().get(i).sprite().contents());
+                show(i, layout.strips().get(i), timeline == null ? 0 : timeline.indices()[0], -1, 0.0F);
             }
         }
 
+        /** Not when they are sent as they come up: then the images are needed. */
         @Override
         boolean has(SpriteContents contents) {
-            return indices.containsKey(contents);
+            return moving == null && indices.containsKey(contents);
         }
 
         @Override
@@ -292,10 +360,36 @@ public final class ShaderAnimations {
                 return; // flush() places it
             }
             boolean blended = frame.interpolated() && frame.progress() > 0.0;
+            show(index, strip, frame.row() * strip.columns() + frame.column(),
+                    blended ? frame.nextRow() * strip.columns() + frame.nextColumn() : -1, blended ? (float) frame.progress() : 0.0F);
+        }
+
+        /**
+         * @param next     the frame it is blended with, or -1
+         * @param progress how much of that one
+         */
+        private void show(int index, Strip strip, int frame, int next, float progress) {
             int at = index * 4, below = layout.strips().size() * 4 + at;
-            place(strip, frame.row() * strip.columns() + frame.column(), at);
-            place(strip, blended ? frame.nextRow() * strip.columns() + frame.nextColumn() : 0, at + 2);
-            put(below, blended ? (float) frame.progress() : 0.0F);
+            if (moving == null) {
+                place(strip, frame, at);
+                place(strip, Math.max(next, 0), at + 2);
+                put(below, progress);
+                return;
+            }
+            boolean blended = next >= 0 && moving.blends(index);
+            moving.place(index, frame, blended ? next : -1, place);
+            move(strip, at);
+            if (blended) {
+                moving.place(index, next, frame, place);
+                move(strip, at + 2);
+            }
+            put(below, blended ? progress : 0.0F);
+        }
+
+        /** The shift from where a sprite would be if its atlas began where the texture of the moving ones does, as a part of that one's size. */
+        private void move(Strip strip, int at) {
+            put(at, (float) (place[0] - strip.sprite().x()) / moving.width());
+            put(at + 1, (float) (place[1] - strip.sprite().y()) / moving.height());
         }
 
         /** The shift from a sprite's place to one of its frames, as a part of the atlas's size. */
@@ -320,10 +414,11 @@ public final class ShaderAnimations {
                 if (clocks[i] != null) {
                     clocks[i].tick();
                     float progress = clocks[i].progress();
-                    place(layout.strips().get(i), clocks[i].frame(), i * 4);
-                    place(layout.strips().get(i), progress > 0 ? clocks[i].next() : 0, i * 4 + 2);
-                    put((clocks.length + i) * 4, progress);
+                    show(i, layout.strips().get(i), clocks[i].frame(), progress > 0 ? clocks[i].next() : -1, progress);
                 }
+            }
+            if (moving != null) {
+                moving.send();
             }
             ShaderUnits.bind(ShaderUnits.mapUnit(), map, 0);
             if (changed) {
@@ -345,6 +440,9 @@ public final class ShaderAnimations {
             GL11.glDeleteTextures(map);
             GL11.glDeleteTextures(frames);
             MemoryUtil.memFree(table);
+            if (moving != null) {
+                moving.release();
+            }
             if (playing == this) {
                 playing = null;
             }
@@ -352,37 +450,22 @@ public final class ShaderAnimations {
     }
 
     private static Playing playing;
-    private static int emptyMap, emptyFrames;
+    private static int emptyMap, emptyFrames, emptyMoving;
     /** Cap the R16UI lookup map at 4 MiB (2M cells) so an odd-sized modded sprite never allocates 32-128 MB. */
     private static final long MAX_MAP_CELLS = 2L << 20;
 
     /**
-     * {@code atlas} now holds {@code layout}'s frames, compressed. Render thread.
+     * {@code atlas} now holds {@code layout}'s frames, compressed, or with {@code splitAnimations} what does not move. Render thread.
      *
      * @param spritesByState 1.21.11+: {@link GameSprites#animatedSprites}
+     * @param firstLevel     the mip level the atlas's texture begins with: what the shaders see as its size
+     * @param mipLevel       the last one of the atlas
      */
-    /** @param firstLevel the mip level the atlas's texture begins with: what the shaders see as its size */
-    public static void register(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int firstLevel) {
-        if (layout.strips().isEmpty() || layout.strips().size() > 65535) {
-            LOGGER.warn("Shader animations skipped for {}: {} strips cannot be indexed in R16UI", atlas.location(), layout.strips().size());
-            return;
-        }
-        int cell = 0;
-        for (Strip strip : layout.strips()) {
-            cell = AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(AtlasShaders.gcd(cell, strip.sprite().x()), strip.sprite().y()),
-                    strip.width()), strip.height());
-        }
-        cell = AtlasShaders.gcd(AtlasShaders.gcd(cell, layout.width()), layout.height());
-        if (cell <= 0) {
-            return;
-        }
-        int columns = layout.width() / cell, rows = layout.height() / cell;
-        if ((long) columns * rows > MAX_MAP_CELLS) {
-            LOGGER.warn("Shader animations skipped for {}: lookup map {}x{} (cell {}) exceeds limit", atlas.location(), columns, rows, cell);
-            return;
-        }
+    public static void register(TextureAtlas atlas, Layout layout, Map<Object, TextureAtlasSprite> spritesByState, int firstLevel, int mipLevel) {
+        int cell = cell(layout), columns = layout.width() / cell, rows = layout.height() / cell;
         ShortBuffer cells = MemoryUtil.memCallocShort(columns * rows);
         Playing now = null;
+        int[] textures = new int[TABLES + 1];
         try {
             for (int i = 0; i < layout.strips().size(); i++) {
                 Strip strip = layout.strips().get(i);
@@ -392,9 +475,8 @@ public final class ShaderAnimations {
                     }
                 }
             }
-            int[] frames = new int[TABLES];
-            GL11.glGenTextures(frames);
-            now = new Playing(atlas, layout, spritesByState, GL11.glGenTextures(), frames, firstLevel);
+            GL11.glGenTextures(textures);
+            now = new Playing(atlas, layout, spritesByState, textures[TABLES], Arrays.copyOf(textures, TABLES), firstLevel, mipLevel, split());
             final Playing created = now;
             ShaderUnits.fill(created.map, ShaderUnits.mapUnit(), () -> {
                 GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 2); // a row of an odd number of cells is not padded
@@ -409,6 +491,8 @@ public final class ShaderAnimations {
         } catch (Throwable t) {
             if (now != null) {
                 now.release();
+            } else {
+                GL11.glDeleteTextures(textures);
             }
             throw t;
         } finally {
@@ -416,7 +500,14 @@ public final class ShaderAnimations {
         }
         AtlasPlayer.start(now); // which frees the one before
         playing = now;
-        now.flush();
+        if (!GlTextures.GPU_ANIMATION) {
+            now.flush(); // later versions have just done it
+        }
+        if (now.moving != null) {
+            TesseraLogs.detail(LOGGER, "The shaders play {} animations of {} from a texture of their own, of {}x{} ({} KB).", layout.strips().size(),
+                    atlas.location(), now.moving.width(), now.moving.height(), now.moving.bytes() / 1024);
+            return;
+        }
         TesseraLogs.detail(LOGGER, "The shaders play {} animations of {}: {} frames in {} rows of texels below its sprites.",
                 layout.strips().size(), atlas.location(),
                 layout.strips().stream().mapToInt(strip -> strip.frames().length + 1).sum(),
@@ -443,6 +534,32 @@ public final class ShaderAnimations {
                 playing.table.get(playing.layout.strips().size() * 4 + at)};
     }
 
+    /**
+     * {@code splitAnimations}: the frame of a sprite that the shaders show now, the next one, or -1, and how much of that; null without
+     * (self-test).
+     */
+    public static float[] shownFrames(TextureAtlasSprite sprite) {
+        Integer index = playing == null || playing.moving == null ? null : playing.indices.get(sprite.contents());
+        if (index == null) {
+            return null;
+        }
+        float[] shown = new float[3];
+        for (int i = 0; i < 2; i++) {
+            shown[i] = playing.moving.heldAt(Math.round(playing.table.get(index * 4 + i * 2) * playing.moving.width()) + sprite.getX(),
+                    Math.round(playing.table.get(index * 4 + i * 2 + 1) * playing.moving.height()) + sprite.getY());
+        }
+        shown[2] = playing.table.get((playing.layout.strips().size() + index) * 4);
+        if (shown[2] == 0.0F) {
+            shown[1] = -1; // what the table has there was never set, or is of an earlier frame
+        }
+        return shown;
+    }
+
+    /** For F3: the VRAM that the texture of the moving sprites takes. */
+    static long movingBytes() {
+        return playing == null || playing.moving == null ? 0 : playing.moving.bytes();
+    }
+
     /** The layout being played (self-test). */
     public static Layout playingLayout() {
         return playing == null ? null : playing.layout;
@@ -461,6 +578,11 @@ public final class ShaderAnimations {
                         GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_SHORT, nothing));
                 ShaderUnits.fill(emptyFrames, ShaderUnits.framesUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, 1, 2, 0,
                         GL11.GL_RGBA, GL11.GL_FLOAT, nowhere));
+                if (!ShaderUnits.cannotSplit()) {
+                    emptyMoving = GL11.glGenTextures();
+                    ShaderUnits.fill(emptyMoving, ShaderUnits.movingUnit(), () -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, 1, 1, 0,
+                            GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L));
+                }
             } finally {
                 MemoryUtil.memFree(nothing);
                 MemoryUtil.memFree(nowhere);
@@ -468,6 +590,9 @@ public final class ShaderAnimations {
         } else {
             ShaderUnits.bind(ShaderUnits.mapUnit(), emptyMap, 0);
             ShaderUnits.bind(ShaderUnits.framesUnit(), emptyFrames, 0);
+            if (emptyMoving != 0) {
+                ShaderUnits.bind(ShaderUnits.movingUnit(), emptyMoving, 0);
+            }
         }
     }
 }

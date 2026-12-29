@@ -1,9 +1,9 @@
 package net.bichal.mods.tessera.atlas;
 
+import net.bichal.mods.celeris.util.Parallel;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
-import net.bichal.mods.tessera.util.ParallelWork;
 import net.bichal.mods.tessera.util.TesseraHasher;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
@@ -60,7 +60,7 @@ public record Fingerprint(String digest, AtlasFormats.Alpha alpha, int width, in
         byte[][] spriteDigests = new byte[sprites.length][];
         AtlasFormats.Alpha[] alphas = new AtlasFormats.Alpha[sprites.length];
         int[] chunks = AtlasPixels.spriteChunks(sprites);
-        ParallelWork.forEach(chunks.length - 1, group -> {
+        Parallel.forEach(chunks.length - 1, group -> {
             MessageDigest spriteDigest = TesseraHasher.newDigest();
             byte[] row = new byte[0];
             IntBuffer rowInts = null;

@@ -96,9 +96,9 @@ final class AtlasCheck {
         if (Config.get(Config.TRIM_ATLASES)) {
             ok &= checkTrimmed(compressed.keySet());
         }
-        if (Config.get(Config.ANIMATIONS_IN_SHADER) && AtlasShaders.possibleHere() && !ModCompat.isKerriaLoaded()
+        if ((Config.get(Config.ANIMATIONS_IN_SHADER) || Config.get(Config.SPLIT_ANIMATIONS)) && AtlasShaders.possibleHere() && !ModCompat.isKerriaLoaded()
                 && !ShaderMods.packInUse() && !shadersPlay) {
-            out.add("animationsInShader is on, but the shaders do not play the block atlas");
+            out.add("animationsInShader or splitAnimations is on, but the shaders do not play the block atlas");
             ok = false;
         }
         // Some animations are slow (a GUI icon may hold a frame for seconds), but

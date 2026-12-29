@@ -1,11 +1,12 @@
 package net.bichal.mods.tessera.selftest;
 
+import net.bichal.mods.celeris.client.ClientGame;
+import net.bichal.mods.celeris.health.Failsafe;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.compat.GameVersions;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.ModCompat;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.AnimationStats;
 import net.bichal.mods.tessera.compress.AtlasShaders;
 import net.bichal.mods.tessera.compress.AtlasStreaming;
@@ -22,6 +23,7 @@ import net.bichal.mods.tessera.compress.gpu.GpuDispatch;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11;
 
@@ -69,7 +71,7 @@ final class OpenGlRun implements TesseraSelfTest.Run {
             lastCompressed = tick;
             AnimationStats.reset();
         }
-        if (looseTextures == null && !TesseraCompat.isLoading() && (Config.get(Config.COMPRESS_LOOSE_TEXTURES) || Config.get(Config.ENTITY_MIPMAPS))) {
+        if (looseTextures == null && !ClientGame.isLoading() && (Config.get(Config.COMPRESS_LOOSE_TEXTURES) || Config.get(Config.ENTITY_MIPMAPS))) {
             looseTextures = new LooseTexturesCheck();
             looseTextures.load(mc);
         }
@@ -111,7 +113,7 @@ final class OpenGlRun implements TesseraSelfTest.Run {
         boolean blocksDone = Stream.concat(CompressedAtlases.all().keySet().stream(), CompressedAtlases.keptForAnimations().stream())
                 .anyMatch(AtlasCheck::isBlocks);
         Map<String, Boolean> waits = new LinkedHashMap<>();
-        waits.put("the game is loading", TesseraCompat.isLoading());
+        waits.put("the game is loading", ClientGame.isLoading());
         waits.put("no block atlas", !blocksDone);
         waits.put("no atlas since the reload", CompressedAtlases.registrations() <= registrationsAtReload);
         waits.put("atlases or animation frames being compressed", tick - lastCompressed < SETTLE_TICKS);
@@ -206,8 +208,8 @@ final class OpenGlRun implements TesseraSelfTest.Run {
     /** Only what {@code tessera.health.break} or {@code fail} breaks is turned off, and the settings screen is right about the version. */
     private static boolean checkHealth(List<String> out) {
         boolean ok = true, broken = System.getProperty("tessera.health.break") != null || System.getProperty("tessera.health.fail") != null;
-        List<Health.Failure> failures = Health.failures();
-        failures.forEach(failure -> out.add("turned off: " + failure.module() + ", " + failure.why()));
+        List<Failsafe.Failure<Module>> failures = Health.failures();
+        failures.forEach(failure -> out.add("turned off: " + failure.part() + ", " + failure.why()));
         if (failures.isEmpty() == broken) {
             out.add("NOT what was expected to be turned off");
             ok = false;

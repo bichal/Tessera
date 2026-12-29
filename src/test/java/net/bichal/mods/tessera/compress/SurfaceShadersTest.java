@@ -32,7 +32,7 @@ class SurfaceShadersTest {
 
     private static String patched(SurfaceShaders.Surface surface) {
         return AnimationShaders.patch(FRAGMENT, new AnimationShaders.Setup(-1, 31,
-                new FilterShaders.Mode(TextureFilter.GAME, 1, 0, TextureView.OFF, true, false, false, surface), 20, 21, 22, 23, 24, 25));
+                new FilterShaders.Mode(TextureFilter.GAME, 1, 0, TextureView.OFF, true, false, false, surface), 20, 21, 22, 23, 24, 25, -1));
     }
 
     @Test

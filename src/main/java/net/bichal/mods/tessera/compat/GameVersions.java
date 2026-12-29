@@ -1,7 +1,8 @@
 package net.bichal.mods.tessera.compat;
 
+import net.bichal.mods.celeris.platform.Mods;
+
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -29,11 +30,7 @@ public final class GameVersions {
     /** The version that is running, as the loader has it. */
     public static String current() {
         if (current == null) {
-            //? if fabric {
-            /*current = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getMetadata()
-                    .getVersion().getFriendlyString();
-            *///?} else
-            current = net.neoforged.fml.ModList.get().getModContainerById("minecraft").orElseThrow().getModInfo().getVersion().toString();
+            current = Mods.gameVersion();
         }
         return current;
     }
@@ -58,7 +55,7 @@ public final class GameVersions {
         boolean worksOn(String version) {
             String known = ALL.get(0);
             for (String one : ALL) {
-                known = compare(one, version) <= 0 ? one : known;
+                known = Mods.compareVersions(one, version) <= 0 ? one : known;
             }
             return !excluded.contains(known);
         }
@@ -113,22 +110,5 @@ public final class GameVersions {
 
     private static String major(String version) {
         return version.split("\\.")[0];
-    }
-
-    /** By their numbers; a suffix, such as that of a snapshot, does not count. */
-    static int compare(String a, String b) {
-        int[] x = numbers(a), y = numbers(b);
-        for (int i = 0; i < Math.max(x.length, y.length); i++) {
-            int c = Integer.compare(i < x.length ? x[i] : 0, i < y.length ? y[i] : 0);
-            if (c != 0) {
-                return c;
-            }
-        }
-        return 0;
-    }
-
-    private static int[] numbers(String version) {
-        String plain = version.replaceFirst("[^0-9.].*", "");
-        return Arrays.stream(plain.split("\\.")).filter(part -> !part.isEmpty()).mapToInt(Integer::parseInt).toArray();
     }
 }

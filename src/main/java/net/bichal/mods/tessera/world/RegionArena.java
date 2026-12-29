@@ -2,8 +2,8 @@ package net.bichal.mods.tessera.world;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import net.bichal.mods.tessera.compat.ModCompat;
-import net.bichal.mods.tessera.compress.gpu.GlState;
+import net.bichal.mods.celeris.client.gl.GlState;
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
 import net.bichal.mods.tessera.util.TesseraLogs;
@@ -98,7 +98,7 @@ final class RegionArena<F> {
 
     static boolean allowed(BooleanSupplier deviceOk, BooleanSupplier stockShaders) {
         if (possible == null) {
-            possible = OTHER_WORLDS.stream().noneMatch(ModCompat::isLoaded);
+            possible = OTHER_WORLDS.stream().noneMatch(Mods::isLoaded);
         }
         if (!possible || !WorldDrawing.wanted() || !deviceOk.getAsBoolean()) {
             return false;

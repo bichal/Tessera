@@ -97,12 +97,14 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "EXPERIMENTAL: cuts the empty part off atlases. The game only doubles their size, so up to half of one can be empty: with a 128x pack this saves half of the block atlas's video memory. A mod or shader pack may not expect an atlas whose size is no power of two.");
 
         // Animation Options
+        addConfigOption("splitAnimations", "Split Animations (Experimental)",
+                "EXPERIMENTAL: splits the block atlas in two. What does not move is compressed on its own and never written to again. What moves is in a small texture beside it, uncompressed, with only the frame shown now. No frame is encoded or kept anywhere: the least video memory, the fastest first launch, and nothing for slow drivers, such as those of Intel's integrated graphics, to wait for. Off while a shader pack is in use. A mod that draws blocks with shaders of its own shows them without movement. Restart the game after changing it.");
         addConfigOption("animationsInShader", "Shader Animations (Very Experimental)",
                 "VERY EXPERIMENTAL: the shaders that draw the blocks play their animations, as Godot, Unreal and Unity play flipbooks. Every frame waits in video memory, compressed, and each tick only says which one to show: nothing is uploaded or copied. Off while a shader pack is in use. A mod that draws blocks with shaders of its own shows them without movement. Restart the game after changing it.");
         addConfigOption("animationMemoryMb", "Animation Memory",
                 "Memory the blended steps of an atlas's animated textures may take. Vanilla's textures keep every step at any value. High-resolution packs blend in fewer steps to stay within it: a 128x pack needs about 100 to keep them all. More takes that much more RAM and a longer first launch.");
-        addConfigOption("animationFramesInVram", "Animation Frames in VRAM (Experimental)",
-                "EXPERIMENTAL: keeps animation frames in video memory and copies them on the GPU instead of uploading them every tick. Without OpenGL 4.3, as on macOS, they are uploaded through a buffer instead. Takes up to 64 MB of VRAM per atlas, or twice the animation memory if that is more. Whether it is faster depends on the driver. On Intel's integrated graphics the blocks are compressed only with this, or with the shaders playing the animations.");
+        addConfigOption("animationFramesInVram", "Animation Frames in VRAM",
+                "Keeps animation frames in video memory and copies them on the GPU instead of uploading them every tick. Without OpenGL 4.3, as on macOS, they are uploaded through a buffer instead. Takes up to 64 MB of VRAM per atlas, or twice the animation memory if that is more. Whether it is faster depends on the driver. On Intel's integrated graphics the blocks are compressed only with this, with Split Animations, or with the shaders playing the animations.");
 
         // Mipmap and Filtering Options
         addConfigOption("mipmapFilter", "Mipmap Filter",
@@ -140,7 +142,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
         addConfigOption("mipmapBias", "Mipmap Bias (Experimental)",
                 "EXPERIMENTAL: tenths of a mipmap level. Below 0, textures are sharper from afar and shimmer more; above, the opposite. Off while a shader pack is in use.");
         addConfigOption("smoothAnimations", "Smooth Animations (Experimental)",
-                "EXPERIMENTAL: with Shader Animations, blends the frames of every animation into each other, not only of those that ask for it: water and lava flow instead of ticking. It costs one more sample per animated pixel, and no memory.");
+                "EXPERIMENTAL: with Split Animations or Shader Animations, blends the frames of every animation into each other, not only of those that ask for it: water and lava flow instead of ticking. It costs one more sample per animated pixel, and no memory.");
 
         addConfigOption("evenTextureSizes", "Keep Mipmaps With Odd Textures",
                 "The game gives an atlas no more mipmaps than its worst texture allows: a single one of 17x17, from any mod, leaves every block without any, and everything far away flickers. This enlarges such textures by a whole factor, which looks the same.");
@@ -282,7 +284,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.note.includedInGpu", "Everything on the GPU does this already.");
         add("tessera.configuration.note.onWithGpu", "Always on while the GPU encodes.");
         add("tessera.configuration.note.includedInImages", "Included in Free Sprite Images.");
-        add("tessera.configuration.note.needsShaderAnimations", "Needs Shader Animations on.");
+        add("tessera.configuration.note.needsShaderAnimations", "Needs Split Animations or Shader Animations on.");
+        add("tessera.configuration.note.notWithSplit", "Split Animations plays them already.");
         add("tessera.configuration.note.needsMipmapFilter", "Needs a mipmap filter other than Minecraft's.");
         add("tessera.configuration.note.notWithShaderPack", "A shader pack is in use: it reads the textures its own way.");
         add("tessera.configuration.note.noLimit", "(no limit)");

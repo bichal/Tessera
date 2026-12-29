@@ -1,7 +1,9 @@
 package net.bichal.mods.tessera.client;
 
+import net.bichal.mods.celeris.health.Failsafe;
 import net.bichal.mods.tessera.compat.GameVersions;
 import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
@@ -50,7 +52,7 @@ record Lock(Component reason, boolean on, Kind kind) {
                 .append(line("excluded", feature.doesNotWorkOn(), ChatFormatting.RED)), false, Kind.VERSION);
     }
 
-    static Lock failed(Health.Failure failure) {
+    static Lock failed(Failsafe.Failure<Module> failure) {
         return new Lock(Component.empty()
                 .append(text("failed", ProblemsScreen.module(failure)).withStyle(ChatFormatting.RED)).append("\n")
                 .append(ProblemsScreen.why(failure).copy().withStyle(ChatFormatting.GRAY)).append("\n")

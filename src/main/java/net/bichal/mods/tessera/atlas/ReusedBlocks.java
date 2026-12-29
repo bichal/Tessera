@@ -1,9 +1,9 @@
 package net.bichal.mods.tessera.atlas;
 
+import net.bichal.mods.celeris.util.Parallel;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compress.CompressionPipeline;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
-import net.bichal.mods.tessera.util.ParallelWork;
 import net.bichal.mods.tessera.util.TesseraLogs;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
@@ -106,7 +106,7 @@ public final class ReusedBlocks {
         int count = places.length / AtlasKernel.PLACE_INTS;
         Part[] found = new Part[count];
         int chunk = 32;
-        ParallelWork.forEach((count + chunk - 1) / chunk, group -> {
+        Parallel.forEach((count + chunk - 1) / chunk, group -> {
             for (int i = group * chunk; i < Math.min(count, (group + 1) * chunk); i++) {
                 int at = i * AtlasKernel.PLACE_INTS, padding = places[at + 4];
                 found[i] = part(levels, places[at], places[at + 1], places[at + 2] + 2 * padding, places[at + 3] + 2 * padding);

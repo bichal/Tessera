@@ -220,6 +220,32 @@ compressed blocks. `animationsInShader` does it as game engines such as Godot, U
 - The game's own coordinates still point at the sprite's place, which holds its first frame. A shader Tessera does not
   see, from another mod, draws that one.
 
+## Split animations
+
+With compressed blocks, what moves is what costs: every frame has to be encoded, kept somewhere, and copied into the atlas in each tick.
+`splitAnimations` takes it out of the way. The block atlas becomes two textures:
+
+- **What stands still**, compressed as if nothing in it moved, in the smallest format its content allows. It is never written to again.
+- **What moves**, in a small texture of its own, uncompressed, as the game has it. It has only what is shown now: one place
+  per animated texture, and a second one for the next frame of those that are blended. In vanilla the 51 animations of the blocks take
+  0.16 MB this way, beside 0.7 for the rest of the atlas, however many frames they have.
+
+The shaders tell which of the two to read, as with `animationsInShader`, and blend the frames. When a frame comes up it is sent once, straight
+from the image the game keeps of it. So:
+
+- No frame is encoded, on the CPU or the GPU, nor kept in VRAM, in the disk cache, or in RAM beyond the image the game itself keeps. The first launch with a new pack has less to do.
+- No frame is ever written into a compressed texture. That is what the driver of Intel's integrated GPUs stalls at.
+- Animated textures have their exact colours.
+
+| | Frames in VRAM | Per tick | Encoding |
+|---|---|---|---|
+| Neither | with `animationFramesInVram`, as they come up | Blocks uploaded or copied for each new frame | Every frame, once |
+| `animationsInShader` | All of them, compressed, in the atlas | A table of some hundred bytes | Every frame, with the atlas |
+| `splitAnimations` | The one shown, and the next if it is blended, uncompressed | That table, and each new frame's texels | None |
+
+It needs what `animationsInShader` needs and has its limits: a shader Tessera does not see draws the first frame. If both are on, this one is used.
+Filters such as `textureFiltering` leave the animated textures as the game draws them, as they are no longer in the atlas.
+
 ## Everything on the GPU
 
 With `everythingOnGpu` textures are compressed where they already are:

@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.client;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.celeris.client.ClientGame;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.PlainTextButton;
@@ -91,7 +92,7 @@ final class NoticeScreen extends ScrollScreen {
     private void follow(String target) {
         if (target.startsWith(LinkedText.FILE)) {
             String file = target.substring(LinkedText.FILE.length());
-            TesseraCompat.setScreen(new NoticeScreen(this, file, Notices.read(file), Links.file(file), Map.of()));
+            ClientGame.setScreen(new NoticeScreen(this, file, Notices.read(file), Links.file(file), Map.of()));
         } else {
             Links.open(this, URI.create(target));
         }
@@ -99,6 +100,6 @@ final class NoticeScreen extends ScrollScreen {
 
     @Override
     public void onClose() {
-        TesseraCompat.setScreen(parent);
+        ClientGame.setScreen(parent);
     }
 }

@@ -97,12 +97,14 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "EXPERIMENTAL: recorta la parte vacía de los atlas. El juego solo duplica su tamaño, así que hasta la mitad puede estar vacía: con un paquete de 128x esto ahorra la mitad de la memoria de vídeo del atlas de bloques. Puede que un mod o un shader no espere un atlas cuyo tamaño no es potencia de dos.");
 
         // Opciones de Animaciones
+        addConfigOption("splitAnimations", "Separar Animaciones (Experimental)",
+                "EXPERIMENTAL: divide en dos el atlas de bloques. Lo que no se mueve se comprime por su cuenta y no se vuelve a tocar. Lo que se mueve va en una textura pequeña aparte, sin comprimir, solo con el frame que se ve en ese momento. Ningún frame se codifica ni se guarda en ningún sitio: es lo que menos memoria de vídeo gasta, el primer arranque más rápido, y no hace esperar a los drivers lentos, como los de las gráficas integradas de Intel. Se desactiva mientras uses un paquete de shaders. Un mod que dibuje bloques con sus propios shaders los mostrará sin movimiento. Reinicia el juego después de cambiarlo.");
         addConfigOption("animationsInShader", "Animaciones en el Shader (Muy Experimental)",
                 "MUY EXPERIMENTAL: los shaders que dibujan los bloques reproducen sus animaciones, como hacen Godot, Unreal y Unity con los flipbooks. Todos los frames esperan en la memoria de vídeo, comprimidos, y en cada tick solo se indica cuál mostrar: no se sube ni se copia nada. Se desactiva mientras uses un paquete de shaders. Un mod que dibuje bloques con sus propios shaders los mostrará sin movimiento. Reinicia el juego después de cambiarlo.");
         addConfigOption("animationMemoryMb", "Memoria de Animaciones",
                 "Memoria que pueden ocupar los pasos de mezcla de las texturas animadas de un atlas. Las texturas vanilla conservan todos los pasos con cualquier valor. Los paquetes de alta resolución se mezclan en menos pasos para no pasarse: uno de 128x necesita unos 100 para conservarlos todos. Un valor mayor gasta esa RAM de más y alarga el primer arranque.");
-        addConfigOption("animationFramesInVram", "Frames de Animación en VRAM (Experimental)",
-                "EXPERIMENTAL: guarda los frames de las animaciones en la memoria de vídeo y los copia en la GPU en vez de subirlos en cada tick. Sin OpenGL 4.3, como en macOS, se suben a través de un búfer. Ocupa hasta 64 MB de VRAM por atlas, o el doble de la memoria de animaciones si es más. Que sea más rápido depende del driver. En las gráficas integradas de Intel los bloques solo se comprimen con esto, o si los shaders reproducen las animaciones.");
+        addConfigOption("animationFramesInVram", "Frames de Animación en VRAM",
+                "Guarda los frames de las animaciones en la memoria de vídeo y los copia en la GPU en vez de subirlos en cada tick. Sin OpenGL 4.3, como en macOS, se suben a través de un búfer. Ocupa hasta 64 MB de VRAM por atlas, o el doble de la memoria de animaciones si es más. Que sea más rápido depende del driver. En las gráficas integradas de Intel los bloques solo se comprimen con esto, con Separar Animaciones, o si los shaders reproducen las animaciones.");
 
         // Opciones de Mipmaps y Filtrado
         addConfigOption("mipmapFilter", "Filtro de Mipmaps",
@@ -140,7 +142,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         addConfigOption("mipmapBias", "Sesgo de Mipmaps (Experimental)",
                 "EXPERIMENTAL: décimas de nivel de mipmap. Por debajo de 0, las texturas son más nítidas de lejos y parpadean más; por encima, lo contrario. Se desactiva mientras uses un paquete de shaders.");
         addConfigOption("smoothAnimations", "Animaciones Suaves (Experimental)",
-                "EXPERIMENTAL: con Animaciones en el Shader, mezcla los frames de todas las animaciones, no solo de las que lo piden: el agua y la lava fluyen en vez de ir a saltos. Cuesta una muestra más por píxel animado y nada de memoria.");
+                "EXPERIMENTAL: con Separar Animaciones o Animaciones en el Shader, mezcla los frames de todas las animaciones, no solo de las que lo piden: el agua y la lava fluyen en vez de ir a saltos. Cuesta una muestra más por píxel animado y nada de memoria.");
 
         addConfigOption("evenTextureSizes", "Conservar Mipmaps con Texturas Irregulares",
                 "El juego no da a un atlas más mipmaps de los que permite su peor textura: una sola de 17x17, de cualquier mod, deja sin ellos a todos los bloques, y todo lo lejano parpadea. Esto amplía esas texturas por un factor entero, así que se ven igual.");
@@ -283,7 +285,8 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.note.includedInGpu", "Todo en la GPU ya incluye esto.");
         add("tessera.configuration.note.onWithGpu", "Siempre activado mientras codifica la GPU.");
         add("tessera.configuration.note.includedInImages", "Incluido en Liberar Imágenes de Sprites.");
-        add("tessera.configuration.note.needsShaderAnimations", "Necesita las Animaciones en el Shader activadas.");
+        add("tessera.configuration.note.needsShaderAnimations", "Necesita Separar Animaciones o las Animaciones en el Shader.");
+        add("tessera.configuration.note.notWithSplit", "Ya las reproduce Separar Animaciones.");
         add("tessera.configuration.note.needsMipmapFilter", "Necesita un filtro de mipmaps que no sea el de Minecraft.");
         add("tessera.configuration.note.notWithShaderPack", "Hay un paquete de shaders en uso: lee las texturas a su manera.");
         add("tessera.configuration.note.noLimit", "(sin límite)");

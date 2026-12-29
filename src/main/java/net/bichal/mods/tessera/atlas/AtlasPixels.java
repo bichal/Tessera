@@ -1,10 +1,10 @@
 package net.bichal.mods.tessera.atlas;
 
+import net.bichal.mods.celeris.util.Parallel;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
 import net.bichal.mods.tessera.config.Config;
-import net.bichal.mods.tessera.util.ParallelWork;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.system.MemoryUtil;
 
@@ -213,7 +213,7 @@ public final class AtlasPixels implements AutoCloseable {
         // Each sprite writes its own rectangle of the atlas, so groups of sprites are copied in
         // parallel. A rectangle that does not fit is left out.
         int[] chunks = spriteChunks(sprites);
-        ParallelWork.forEach(chunks.length - 1, group -> {
+        Parallel.forEach(chunks.length - 1, group -> {
             int[] row = new int[0];
             // Rows go in with one bulk copy each: no per-texel stores, which are slow before the JIT compiles them.
             IntBuffer atlasInts = ByteBuffer.wrap(pixels, offset, atlasWidth * atlasHeight * 4).slice().order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();

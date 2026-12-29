@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress.software;
 
-import net.bichal.mods.tessera.util.ParallelWork;
+
+import net.bichal.mods.celeris.util.Parallel;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -41,7 +42,7 @@ public final class TransparentTexelBleed {
             return;
         }
         // Each 4x4 block reads and writes only its own texels: bands of block rows are independent.
-        ParallelWork.forEach((blockRows + BAND_BLOCK_ROWS - 1) / BAND_BLOCK_ROWS, band -> bleedRows(px, base, width,
+        Parallel.forEach((blockRows + BAND_BLOCK_ROWS - 1) / BAND_BLOCK_ROWS, band -> bleedRows(px, base, width,
                 height, band * BAND_BLOCK_ROWS, Math.min(blockRows, (band + 1) * BAND_BLOCK_ROWS)));
     }
 

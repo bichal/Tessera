@@ -26,6 +26,8 @@ final class ShaderUnits {
     private static final int STREAMING = 2;
     /** With those of {@link SceneView} and {@link GroundMap}. */
     private static final int PLACES = 2;
+    /** With that of {@link MovingSprites}. */
+    private static final int MOVING = 1;
     /** For the buffer the vertex shaders of a streamed atlas write to: OpenGL has eight at least, and the game uses none. */
     static final int IMAGE_UNIT = 7;
 
@@ -35,6 +37,7 @@ final class ShaderUnits {
     private static boolean directAccess;
     private static volatile boolean streaming;
     private static volatile boolean places;
+    private static volatile boolean splits;
 
     private ShaderUnits() {
     }
@@ -74,7 +77,8 @@ final class ShaderUnits {
             streaming = (caps.OpenGL42 || caps.GL_ARB_shader_image_load_store) && units >= GAME + OURS + STREAMING
                     && GL11.glGetInteger(GL42.GL_MAX_VERTEX_IMAGE_UNIFORMS) > 0 && GlTextures.canHideLevels();
             places = units >= GAME + OURS + STREAMING + PLACES;
-            ours = OURS + (streaming ? STREAMING : 0) + (places ? PLACES : 0);
+            splits = units >= GAME + OURS + (streaming ? STREAMING : 0) + (places ? PLACES : 0) + MOVING;
+            ours = OURS + (streaming ? STREAMING : 0) + (places ? PLACES : 0) + (splits ? MOVING : 0);
             first = Math.min(units, 32) - ours;
         } else {
             LOGGER.info("The shaders stay as they are: this driver cannot (GL_ARB_shading_language_420pack {}, GL_ARB_sampler_objects {}, {} texture units).",
@@ -98,6 +102,16 @@ final class ShaderUnits {
 
     static int framesUnit() {
         return first + ours - 1;
+    }
+
+    /** Only where there is one for it ({@link #splits}). */
+    static int movingUnit() {
+        return mapUnit() - 1;
+    }
+
+    /** What the driver has said it cannot, once it was asked. Any thread. */
+    static boolean cannotSplit() {
+        return known && !splits;
     }
 
     /** These two only for a {@link #streaming} atlas. */
@@ -196,10 +210,13 @@ final class ShaderUnits {
         int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
         GL11.glBindTexture(kind, texture);
-        if (then != null) {
-            then.run();
+        try {
+            if (then != null) {
+                then.run();
+            }
+        } finally {
+            GL13.glActiveTexture(active);
         }
-        GL13.glActiveTexture(active);
     }
 
     /** Whether there are units for a streamed atlas. */

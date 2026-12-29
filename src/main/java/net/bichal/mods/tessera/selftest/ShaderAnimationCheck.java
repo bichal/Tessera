@@ -21,13 +21,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * {@code animationsInShader}: every frame is where the layout says, and a shader that samples the atlas the way
+ * {@code animationsInShader} and {@code splitAnimations}: every frame is where the layout says, and a shader that samples the atlas the way
  * the game's do, rewritten like them, draws each animated sprite with the frame it should show and the rest of
  * the atlas exactly as it does without being rewritten.
  */
 final class ShaderAnimationCheck {
 
     private static final double MIN_FRAME_PSNR = 20.0;
+    /** Those that are not compressed: only the blending is another one. */
+    private static final double MIN_SPLIT_PSNR = 45.0;
     private static final int TICKS = 60;
 
     private static final String VERTEX = """
@@ -97,7 +99,7 @@ final class ShaderAnimationCheck {
                 name, layout.strips().size(), animated.size(), frames, bottom, height, worst));
 
         Map<TextureAtlasSprite, float[]> before = new IdentityHashMap<>();
-        animated.forEach(sprite -> before.put(sprite, ShaderAnimations.shown(sprite)));
+        animated.forEach(sprite -> before.put(sprite, shown(sprite)));
         for (int i = 0; i < TICKS; i++) {
             atlas.cycleAnimationFrames();
         }
@@ -111,6 +113,7 @@ final class ShaderAnimationCheck {
                                       ShaderAnimations.Layout layout, Map<Object, TextureAtlasSprite> sprites,
                                       Map<TextureAtlasSprite, float[]> before, List<String> out) {
         int changed = 0, wrong = 0, blended = 0;
+        double worst = Pixels.Error.SAME;
         String rewritten = AtlasShaders.rewrite(fragment, null, 1, 0.0F);
         ByteBuffer drawn = draw(rewritten, glId, width, bottom, height);
         ByteBuffer plain = draw(fragment, glId, width, bottom, height);
@@ -124,16 +127,19 @@ final class ShaderAnimationCheck {
             boolean[] covered = new boolean[width * bottom];
             for (ShaderAnimations.Strip strip : layout.strips()) {
                 TextureAtlasSprite sprite = sprites.get(strip.sprite().contents());
-                float[] shown = ShaderAnimations.shown(sprite);
+                float[] shown = shown(sprite);
                 changed += Arrays.equals(shown, before.get(sprite)) ? 0 : 1;
-                int frame = frameAt(strip, shown[0], shown[1]), next = frameAt(strip, shown[2], shown[3]);
-                blended += shown[4] > 0 ? 1 : 0;
-                double psnr = frame < 0 || next < 0 ? 0
-                        : psnr(drawn, width, sprite.getX(), sprite.getY(), sprite, frame, next, shown[4]);
-                if (psnr < MIN_FRAME_PSNR) {
+                boolean split = shown.length == 3;
+                float part = shown[shown.length - 1];
+                int frame = split ? (int) shown[0] : frameAt(strip, shown[0], shown[1]), next = split ? (int) shown[1] : frameAt(strip, shown[2], shown[3]);
+                blended += part > 0 ? 1 : 0;
+                double psnr = frame < 0 || part > 0 && next < 0 ? 0
+                        : psnr(drawn, width, sprite.getX(), sprite.getY(), sprite, frame, Math.max(next, 0), part);
+                worst = Math.min(worst, psnr);
+                if (psnr < (split ? MIN_SPLIT_PSNR : MIN_FRAME_PSNR)) {
                     wrong++;
                     out.add(String.format("    %s drawn with frame %d (and %.2f of %d): %.1f dB", sprite.contents().name(), frame,
-                            shown[4], next, psnr));
+                            part, next, psnr));
                 }
                 for (int y = 0; y < strip.height(); y++) {
                     Arrays.fill(covered, (sprite.getY() + y) * width + sprite.getX(),
@@ -144,14 +150,20 @@ final class ShaderAnimationCheck {
             for (int i = 0; i < covered.length; i++) {
                 differ += !covered[i] && drawn.getInt(i * 4) != plain.getInt(i * 4) ? 1 : 0;
             }
-            out.add(String.format("  drawn by a rewritten shader (%s) after %d ticks: %d animations moved on, %d blended, %d drawn wrong;"
-                    + " %d texels outside them differ", how, TICKS, changed, blended, wrong, differ));
+            out.add(String.format("  drawn by a rewritten shader (%s) after %d ticks: %d animations moved on, %d blended, %d drawn wrong"
+                    + " (worst %.1f dB); %d texels outside them differ", how, TICKS, changed, blended, wrong, worst, differ));
             boolean moved = changed > 0 || ModCompat.worldMod() != null; // those only move the animations that are in view
             return moved && wrong == 0 && differ == 0;
         } finally {
             MemoryUtil.memFree(drawn);
             MemoryUtil.memFree(plain);
         }
+    }
+
+    /** Where a sprite is taken from and how much of its next frame ({@link ShaderAnimations#shown}), or which frames ({@link ShaderAnimations#shownFrames}). */
+    private static float[] shown(TextureAtlasSprite sprite) {
+        float[] frames = ShaderAnimations.shownFrames(sprite);
+        return frames != null ? frames : ShaderAnimations.shown(sprite);
     }
 
     /** Which frame is at a place in the atlas; the sprite's own holds the first. -1 for none. */

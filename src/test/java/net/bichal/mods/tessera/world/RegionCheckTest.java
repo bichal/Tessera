@@ -232,7 +232,7 @@ class RegionCheckTest {
         int indices = glGenBuffers();
         int tex = glGenTextures();
         int fbo = glGenFramebuffers();
-        var program = new net.bichal.mods.tessera.compress.gpu.GpuProgram("ubo check", vs, fs, "color", "Position");
+        var program = new net.bichal.mods.celeris.client.gl.GlProgram("ubo check", vs, fs, "color", "Position");
         VertexRegion.Quads quads = new VertexRegion.Quads() {
             public int stride() { return 12; }
             public boolean hasIndices(int count) { return true; }
@@ -244,7 +244,7 @@ class RegionCheckTest {
                 glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices);
             }
         };
-        try (var state = new net.bichal.mods.tessera.compress.gpu.GlState(false);
+        try (var state = new net.bichal.mods.celeris.client.gl.GlState(false);
              var region = new VertexRegion(0, 0, 0, quads);
              var stack = org.lwjgl.system.MemoryStack.stackPush()) {
             glBindBuffer(GL_COPY_WRITE_BUFFER, indices);

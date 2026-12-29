@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -210,7 +209,7 @@ public final class DebugOverlay {
                     SpriteMips.enabled() ? Config.get(Config.MIPMAP_FILTER).name().toLowerCase(Locale.ROOT) : null, AtlasStreaming.description(),
                     megabytes(CompressedAtlases.keptForAnimationsBytes()), megabytes(bank), megabytes(frames),
                     megabytes(VramBudgetEngine.totalResidentBytes() + bank + frames), VramBudgetEngine.getEffectiveBudgetMb(),
-                    Health.failures().stream().map(failure -> failure.module().key()).collect(Collectors.joining(", ")));
+                    Health.off());
         }
     }
 

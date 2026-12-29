@@ -1,5 +1,8 @@
 package net.bichal.mods.tessera.compress.gpu;
 
+import net.bichal.mods.celeris.client.gl.GlFence;
+import net.bichal.mods.celeris.client.gl.GlProgram;
+import net.bichal.mods.celeris.client.gl.GlState;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -141,7 +144,7 @@ public final class GpuEncodeJob {
 
     private void band(Level at, int mip, int first, int rows) {
         // The blocks.
-        GpuProgram encode = GpuBlocks.levels(target);
+        GlProgram encode = GpuBlocks.levels(target);
         encode.use();
         encode.set("uSource", 0);
         encode.set("uLevel", mip);
@@ -164,7 +167,7 @@ public final class GpuEncodeJob {
         GL13.glCompressedTexImage2D(GL11.GL_TEXTURE_2D, 0, target.glFormat(), at.width(),
                 Math.min(rows * 4, at.height() - first * 4), 0, rows * at.across() * target.bytesPerBlock(), offset);
         GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
-        GpuProgram check = GpuBlocks.check();
+        GlProgram check = GpuBlocks.check();
         check.use();
         check.set("uSource", 0);
         check.set("uDecoded", 1);
@@ -177,7 +180,7 @@ public final class GpuEncodeJob {
         GpuBlocks.drawScreen();
 
         // Added up, 8x8 at a time, down to one pixel.
-        GpuProgram sum = GpuBlocks.sum();
+        GlProgram sum = GpuBlocks.sum();
         sum.use();
         sum.set("uSource", 0);
         int from = errors, to = sums, w = at.across(), h = rows;

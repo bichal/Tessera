@@ -1,7 +1,7 @@
 package net.bichal.mods.tessera.atlas;
 
+import net.bichal.mods.celeris.util.Parallel;
 import net.bichal.mods.tessera.config.Config;
-import net.bichal.mods.tessera.util.ParallelWork;
 import net.bichal.mods.tessera.util.TesseraLogs;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -189,7 +189,7 @@ public final class AtlasFit {
     private static int[] apply(List<SpriteContents> contents, int[] change) {
         int count = change.length, chunk = 16;
         boolean[] done = new boolean[count];
-        ParallelWork.forEach((count + chunk - 1) / chunk, group -> {
+        Parallel.forEach((count + chunk - 1) / chunk, group -> {
             for (int i = group * chunk; i < Math.min(count, (group + 1) * chunk); i++) {
                 ResizableSprite sprite = (ResizableSprite) contents.get(i);
                 done[i] = change[i] > 0 ? sprite.tessera$enlarge(change[i]) : change[i] < 0 && sprite.tessera$shrink(-change[i]);

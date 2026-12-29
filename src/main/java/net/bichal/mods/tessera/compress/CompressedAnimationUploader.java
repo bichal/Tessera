@@ -206,7 +206,7 @@ public final class CompressedAnimationUploader {
 
     /** For F3: VRAM the frames of {@code everythingOnGpu} take. */
     public static long gpuAnimationBytes() {
-        return GpuAnimations.totalBytes();
+        return GpuAnimations.totalBytes() + ShaderAnimations.movingBytes();
     }
 
     /** For F3: VRAM the frame banks take. */

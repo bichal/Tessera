@@ -1,8 +1,9 @@
 package net.bichal.mods.tessera.health;
 
+import net.bichal.mods.celeris.health.Failsafe;
+import net.bichal.mods.celeris.settings.Setting;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.MipFilter;
-import net.bichal.mods.tessera.config.Setting;
 import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.config.TextureView;
 
@@ -13,7 +14,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /** A part of Tessera that can be turned off by itself when it does not work ({@link Health}). */
-public enum Module {
+public enum Module implements Failsafe.Part {
 
     /** Atlases: all of it but what the others are. */
     COMPRESSION(off -> {
@@ -32,7 +33,7 @@ public enum Module {
         off.put(Config.EVERYTHING_ON_GPU, false);
         off.put(Config.GPU_COMPRESSION, false);
         off.put(Config.ANIMATION_FRAMES_IN_VRAM, false);
-    }, "GpuPipeline", "GpuEncodeJob", "GpuBlocks", "GpuProgram", "GpuQuads", "GlState", "GlFence", "GpuAnimations", "GpuAtlasTask", "GpuStoreTask", "GpuFrames",
+    }, "GpuPipeline", "GpuEncodeJob", "GpuBlocks", "GpuQuads", "GpuAnimations", "GpuAtlasTask", "GpuStoreTask", "GpuFrames",
             "GpuFrameBank", "ShelfPages", "UploadRelay", "GpuBc7Encoder", "ComputeBc7Encoder", "GpuEncoderCheck", "GpuDispatch", "GpuCapabilities", "GpuCompression"),
     LAYOUT(off -> {
         off.put(Config.ARRANGE_ATLASES, false);
@@ -47,6 +48,7 @@ public enum Module {
     /** What rewrites the game's shaders, and with it what the shaders read. */
     SHADERS(off -> {
         off.put(Config.ANIMATIONS_IN_SHADER, false);
+        off.put(Config.SPLIT_ANIMATIONS, false);
         off.put(Config.SMOOTH_ANIMATIONS, false);
         off.put(Config.TEXTURE_FILTERING, TextureFilter.GAME);
         off.put(Config.ANISOTROPIC_FILTERING, 0);
@@ -59,8 +61,8 @@ public enum Module {
         off.put(Config.VARIED_TEXTURES, false);
         off.put(Config.GROUND_TRANSITIONS, false);
     }, "SurfaceShaders", "SurfaceTextures", "TexturePatches", "SceneView", "GroundMap", "AtlasShaders", "ShaderUnits", "ShaderCheck", "ShaderMods",
-            "FilterShaders", "AnimationShaders", "ShaderAnimations", "TextureFiltering"),
-    STREAMING(off -> off.put(Config.MIP_STREAMING, false), "AtlasStreaming", "StreamedAtlas", "SplitAtlas", "DetailFile", "BuddyPool"),
+            "FilterShaders", "AnimationShaders", "ShaderAnimations", "MovingSprites", "TextureFiltering"),
+    STREAMING(off -> off.put(Config.MIP_STREAMING, false), "AtlasStreaming", "StreamedAtlas", "SplitAtlas", "DetailFile"),
     ENTITIES(off -> off.put(Config.ENTITY_MIPMAPS, false), "EntityMipmaps"),
     LOOSE_TEXTURES(off -> off.put(Config.COMPRESS_LOOSE_TEXTURES, false), "LooseTextures", "LooseTexture", "LooseReadback",
             "LooseGpuTask", "LooseEncoder", "BoundTexture"),
@@ -70,7 +72,7 @@ public enum Module {
     }, "SpriteImages"),
     /** Without it, textures are compressed again each time. Its folder can still be changed: that may be what is wrong. */
     CACHE(off -> {
-    }, "AtlasCache", "AtlasChains", "CacheCodec"),
+    }, "AtlasCache", "AtlasChains"),
     VRAM(off -> off.put(Config.VRAM_BUDGET_AUTO, false), "VramBudgetEngine"),
     WORLD(off -> off.put(Config.FASTER_WORLD, false), "WorldDrawing", "KnownSections", "SectionLayers", "RepeatedBinds", "LevelRendererMixin", "RenderSectionMixin",
             "DrawCallsMixin", "VertexArrayCacheMixin", "UberBufferMixin", "TerrainRegions", "RegionUpload", "RegionCommands", "TranslucentCommands",
@@ -104,8 +106,13 @@ public enum Module {
         this.classes = List.of(classes);
     }
 
-    /** What its settings count as while it is off, whatever they say. */
-    synchronized Map<Setting<?>, Object> off() {
+    @Override
+    public String check() {
+        return HealthChecks.run(this);
+    }
+
+    @Override
+    public synchronized Map<Setting<?>, Object> off() {
         if (off == null) {
             off = new IdentityHashMap<>();
             values.accept(off);
@@ -118,9 +125,9 @@ public enum Module {
         return switch (this) {
             case COMPRESSION -> List.of(Config.COMPRESSION_QUALITY, Config.HIGH_QUALITY_OPAQUE, Config.ARRANGE_ATLASES,
                     Config.COMPRESS_ANIMATED_ATLASES, Config.EVERYTHING_ON_GPU, Config.GPU_COMPRESSION, Config.ANIMATION_FRAMES_IN_VRAM,
-                    Config.ANIMATIONS_IN_SHADER, Config.SMOOTH_ANIMATIONS, Config.ANIMATION_MEMORY_MB, Config.ASYNC_UPLOAD,
+                    Config.ANIMATIONS_IN_SHADER, Config.SPLIT_ANIMATIONS, Config.SMOOTH_ANIMATIONS, Config.ANIMATION_MEMORY_MB, Config.ASYNC_UPLOAD,
                     Config.STREAMING_POOL_MB);
-            case ANIMATIONS -> List.of(Config.ANIMATIONS_IN_SHADER, Config.SMOOTH_ANIMATIONS, Config.ANIMATION_MEMORY_MB, Config.ANIMATION_FRAMES_IN_VRAM);
+            case ANIMATIONS -> List.of(Config.ANIMATIONS_IN_SHADER, Config.SPLIT_ANIMATIONS, Config.SMOOTH_ANIMATIONS, Config.ANIMATION_MEMORY_MB, Config.ANIMATION_FRAMES_IN_VRAM);
             case MIPMAPS -> List.of(Config.MIPMAP_SHARPNESS, Config.MIPMAP_COVERAGE);
             case SHADERS, STREAMING -> List.of(Config.STREAMING_POOL_MB);
             default -> List.of();
@@ -132,16 +139,9 @@ public enum Module {
         return off().containsKey(setting) || idle().contains(setting);
     }
 
-    /** The module a class belongs to, or null. */
-    static Module owner(String simpleClassName) {
-        int nested = simpleClassName.indexOf('$');
-        String name = nested < 0 ? simpleClassName : simpleClassName.substring(0, nested);
-        for (Module module : values()) {
-            if (module.classes.contains(name)) {
-                return module;
-            }
-        }
-        return null;
+    @Override
+    public boolean owns(String simpleClassName) {
+        return classes.contains(simpleClassName);
     }
 
     List<String> classes() {

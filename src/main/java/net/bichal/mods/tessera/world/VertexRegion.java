@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.world;
 
-import net.bichal.mods.tessera.compress.gpu.GlState;
+import net.bichal.mods.celeris.client.gl.GlState;
+
 import org.lwjgl.BufferUtils;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.opengl.GL32C;

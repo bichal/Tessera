@@ -1,11 +1,12 @@
 //? if =1.21.1 || =1.21.11 || >=26.1 {
 package net.bichal.mods.tessera.client;
 
+import net.bichal.mods.celeris.client.ClientGame;
 import net.bichal.mods.tessera.Tessera;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.requiredmods.RequiredMods;
-import net.bichal.mods.tessera.requiredmods.RequiredModsScreen;
+import net.bichal.mods.tessera.requiredmods.RequiredModsWindow;
 import net.caffeinemc.mods.sodium.api.config.ConfigEntryPoint;
 import net.caffeinemc.mods.sodium.api.config.ConfigEntryPointForge;
 import net.caffeinemc.mods.sodium.api.config.ConfigState;
@@ -56,7 +57,7 @@ public final class SodiumPages implements ConfigEntryPoint {
         try {
             if (RequiredMods.missing()) {
                 pages.add(builder.createExternalPage().setName(Component.literal("Tessera"))
-                        .setScreenConsumer(sodium -> TesseraCompat.setScreen(new RequiredModsScreen(sodium))));
+                        .setScreenConsumer(RequiredModsWindow::open));
             } else {
                 Options options = new Options();
                 options.sections.forEach(section -> pages.add(page(builder, options, section)));
@@ -144,7 +145,7 @@ public final class SodiumPages implements ConfigEntryPoint {
     }
 
     private static void openOwnScreen(Screen sodium) {
-        TesseraCompat.setScreen(new TesseraConfigScreen(sodium, SodiumPages::readAgain));
+        ClientGame.setScreen(new TesseraConfigScreen(sodium, SodiumPages::readAgain));
     }
 
     /**

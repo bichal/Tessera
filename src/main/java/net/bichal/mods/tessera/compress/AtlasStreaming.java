@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.celeris.client.gl.SquarePool;
 import net.bichal.mods.tessera.atlas.CompressedAtlas;
 import net.bichal.mods.tessera.compat.ShaderMods;
 import net.bichal.mods.tessera.config.Config;
@@ -142,14 +143,14 @@ public final class AtlasStreaming {
 
     /** What is wrong with where things go in the pool, or null: no two squares may share a texel, and all have to come back. */
     public static String check() {
-        BuddyPool pool = new BuddyPool(64, 64, 8, 32);
+        SquarePool pool = new SquarePool(64, 64, 8, 32);
         boolean[] taken = new boolean[64];
         int[] sizes = {8, 32, 16, 8, 16, 32};
         long[] squares = new long[sizes.length];
         for (int i = 0; i < sizes.length; i++) {
             squares[i] = pool.take(sizes[i]);
             for (int cell = 0; cell < sizes[i] / 8 * (sizes[i] / 8); cell++) {
-                int at = (BuddyPool.y(squares[i]) / 8 + cell / (sizes[i] / 8)) * 8 + BuddyPool.x(squares[i]) / 8 + cell % (sizes[i] / 8);
+                int at = (SquarePool.y(squares[i]) / 8 + cell / (sizes[i] / 8)) * 8 + SquarePool.x(squares[i]) / 8 + cell % (sizes[i] / 8);
                 if (squares[i] < 0 || taken[at]) {
                     return "two textures would share a place in the pool";
                 }

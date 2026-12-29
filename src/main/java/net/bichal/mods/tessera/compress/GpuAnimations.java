@@ -1,14 +1,14 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.celeris.client.gl.GlProgram;
+import net.bichal.mods.celeris.client.gl.GlState;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.GpuFrames.Place;
-import net.bichal.mods.tessera.compress.gpu.GlState;
 import net.bichal.mods.tessera.compress.gpu.GpuBlocks;
 import net.bichal.mods.tessera.compress.gpu.GpuEncodeJob;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
-import net.bichal.mods.tessera.compress.gpu.GpuProgram;
 import net.bichal.mods.tessera.compress.gpu.GpuQuads;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -279,7 +279,7 @@ final class GpuAnimations extends AtlasPlayer {
 
     /** Encodes the runs in {@link #quads}, in some rows of all they take. */
     private void drawRuns(int to, int from, int levels, int first, int number, int firstRow, int rows, int effort) {
-        GpuProgram program = GpuBlocks.frames(target);
+        GlProgram program = GpuBlocks.frames(target);
         program.use();
         program.set("uHidden", exact ? GpuBlocks.HIDDEN_EXACT : GpuBlocks.HIDDEN_BLED);
         program.set("uEffort", effort);

@@ -51,7 +51,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private final int width, height, mipLevel;
     private final boolean animated;
     private final BooleanSupplier current;
-    /** animationsInShader: the atlas was laid out with room for every frame, and is then compressed like a static one. */
+    /** The shaders play its animations: it is then compressed like a static one. Null when they do not. */
+    private final ShaderAnimations.Layout played;
+    /** The same if the atlas was laid out with room for every frame (animationsInShader), which are then compressed with it. */
     private final ShaderAnimations.Layout frames;
 
     /**
@@ -67,7 +69,8 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         this.mipLevel = preparations.mipLevel();
         this.current = current;
         this.animated = AtlasPolicy.classify(sprites) == AtlasPolicy.Kind.ANIMATED;
-        this.frames = animated ? ShaderAnimations.layoutOf(name, sprites, width, height, mipLevel) : null;
+        this.played = animated ? ShaderAnimations.layoutOf(name, sprites, width, height, mipLevel) : null;
+        this.frames = ShaderAnimations.split() ? null : played;
     }
 
     /** Compresses {@code atlas}, if it should be. */
@@ -97,7 +100,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
      * @param onGpu whether the GPU encodes it: the CPU takes over the atlases that are not for the GPU, whatever the settings say
      */
     private Plan plan(AtlasFormats.Alpha alpha, boolean onGpu) {
-        if (animated && frames == null && alpha == AtlasFormats.Alpha.OPAQUE && !AtlasPolicy.animationFramesOpaque(sprites)) {
+        if (animated && played == null && alpha == AtlasFormats.Alpha.OPAQUE && !AtlasPolicy.animationFramesOpaque(sprites)) {
             // Only frame 0 was looked at; a later frame with transparency needs a format with alpha.
             alpha = AtlasFormats.Alpha.BLENDED;
         }
@@ -105,7 +108,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         // one-bit alpha when every texel is opaque or transparent and there are no mip levels, BC7 /
         // ASTC 4x4 otherwise (keeps alpha). Listeners may cancel or pick another one.
         Target chosen = AtlasFormats.choose(alpha, mipLevel);
-        if (chosen == Target.BC1_ALPHA && (animated && frames == null || TextureFiltering.blends(name))) {
+        if (chosen == Target.BC1_ALPHA && (animated && played == null || TextureFiltering.blends(name))) {
             // A later frame may have the alpha that the first one does not; and this format makes invisible texels
             // black, which a filter would blend into the edges.
             chosen = AtlasFormats.fallback(chosen);
@@ -119,7 +122,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             return null;
         }
         Target target = Target.of(pre.getTargetFormat());
-        if (target == Target.ASTC_6X6 && (onGpu || animated && frames == null)) {
+        if (target == Target.ASTC_6X6 && (onGpu || animated && played == null)) {
             target = Target.ASTC_4X4; // the GPU encodes ASTC in blocks of this size only, and frames are written per 4x4 block
         }
         if (!target.gpuSupported()) {
@@ -137,12 +140,12 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         IdentityHashMap<Object, TextureAtlasSprite> states = null;
         if (animated) {
             states = GameSprites.animatedSprites(atlas);
-            if (frames == null) {
+            if (played == null) {
                 // Frames are written per 4x4 block, so each animated region (with its padding, 1.21.11+)
                 // must stay block aligned; past that level their blocks are encoded with what is around them.
                 alignedLevel = CompressedAnimationUploader.alignedMipLevels(mipLevel, CompressedAnimationUploader.animatedRects(sprites));
             }
-            String keptBecause = frames == null && !AtlasPolicy.mayCompressAnimated(target, onGpu)
+            String keptBecause = played == null && !AtlasPolicy.mayCompressAnimated(target, onGpu)
                     ? (ModCompat.isKerriaLoaded() ? "Kerria writes its frames" : "animated atlases are not compressed with " + target)
                     : !CompressedAnimationUploader.canAnimate(true) ? "animation states cannot be read"
                     : states == null ? "animation states do not match its animated sprites"
@@ -160,7 +163,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         }
         // Where the chosen format can refuse an image (BC1 with one-bit alpha below its quality floor), the
         // format to encode instead.
-        return new Plan(target, AtlasFormats.fallback(target), alignedLevel, frames == null ? states : null);
+        return new Plan(target, AtlasFormats.fallback(target), alignedLevel, played == null ? states : null);
     }
 
     // ---- by the GPU ----
@@ -194,8 +197,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             }
             known = new GpuAtlasTask.Known(fingerprint, plan, stored);
         }
-        GpuPipeline.submit(new GpuAtlasTask(atlas, GlTextures.glId(atlas), width, height, mipLevel, sprites, frames,
-                AtlasPolicy.isGuiAtlas(name), this, known));
+        GpuAtlasTask task = new GpuAtlasTask(atlas, GlTextures.glId(atlas), width, height, mipLevel, sprites, frames,
+                AtlasPolicy.isGuiAtlas(name), this, known);
+        GpuPipeline.submit(played != null && frames == null ? task.still() : task);
     }
 
     // ---- by the CPU ----
@@ -341,9 +345,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             }
             CompressedAtlases.register(atlas, compressed.target());
             UncompressedAnimationBank.unregister(atlas); // its frames from until now
-            if (frames != null) {
-                ShaderAnimations.register(atlas, frames, GameSprites.animatedSprites(atlas), streamed == null ? 0 : streamed.first());
-                SpriteImages.uploaded(atlas); // the animated ones' are not needed any more either
+            if (played != null) {
+                ShaderAnimations.register(atlas, played, GameSprites.animatedSprites(atlas), streamed == null ? 0 : streamed.first(), mipLevel);
+                SpriteImages.uploaded(atlas); // with every frame in the atlas, the animated ones' are not needed any more either
             } else if (animations != null) {
                 AtlasPlayer.start(animations);
                 SpriteImages.uploaded(atlas);
@@ -352,6 +356,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 int uploadedLevels = Math.min(mipLevel, compressed.levels().get(compressed.levels().size() - 1).level());
                 CompressedAnimationUploader.register(atlas, glId, compressed.target(), uploadedLevels,
                         plan.alignedLevel(), compressed.retainedRgba(), plan.animations());
+            }
+            if (animated && CompressedAnimationUploader.holds(atlas)) {
+                GameSprites.closeFrameTextures(atlas);
             }
             AtlasCompressEvent.post(new AtlasCompressEvent.Post(
                     atlas.location(), compressed.target().cacheFormat(), footprint.saved(), footprint.resident()));

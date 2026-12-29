@@ -23,8 +23,8 @@ import net.caffeinemc.mods.sodium.client.gui.options.control.SliderControl;
 import net.caffeinemc.mods.sodium.client.gui.options.control.TickBoxControl;
 import net.caffeinemc.mods.sodium.client.gui.options.storage.OptionStorage;
 //?}
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.Tessera;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -56,9 +56,9 @@ public final class LegacySodiumPages {
         try {
             Options options = new Options();
             Storage storage = new Storage();
-            if (TesseraCompat.hasClass("org.embeddedt.embeddium.gui.EmbeddiumVideoOptionsScreen")) {
+            if (Mods.hasClass("org.embeddedt.embeddium.gui.EmbeddiumVideoOptionsScreen")) {
                 addEmbeddiumPages(pages, options, storage);
-            } else if (TesseraCompat.hasClass("me.flashyreese.mods.reeses_sodium_options.client.gui.SodiumVideoOptionsScreen")) {
+            } else if (Mods.hasClass("me.flashyreese.mods.reeses_sodium_options.client.gui.SodiumVideoOptionsScreen")) {
                 addScrollablePage(pages, options, storage);
             } else {
                 addSectionedPage(screen, pages, options, storage, rebuild);

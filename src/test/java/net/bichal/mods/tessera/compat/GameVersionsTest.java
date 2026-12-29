@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compat;
 
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.compat.GameVersions.Feature;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +32,7 @@ class GameVersionsTest {
                 claimed.add(version.trim().replace("\"", ""));
             }
         }
-        claimed.sort(GameVersions::compare);
+        claimed.sort(Mods::compareVersions);
         assertEquals(claimed, GameVersions.ALL);
     }
 
@@ -51,6 +52,5 @@ class GameVersionsTest {
         assertTrue(notOnTheLast.worksOn("26.3.1"));
         assertFalse(notOnTheLast.worksOn("26.4.1"));
         assertFalse(notOnTheLast.worksOn("26.4.2"));
-        assertTrue(GameVersions.compare("1.21.9", "1.21.10") < 0);
     }
 }

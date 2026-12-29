@@ -1,10 +1,13 @@
 package net.bichal.mods.tessera.client;
 
+import net.bichal.mods.celeris.health.Failsafe;
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.compat.GameVersions;
 import net.bichal.mods.tessera.compat.Platform;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -45,15 +48,15 @@ final class Links {
     }
 
     /** A new issue about a failure: its title alone, for the game shows the whole address before it opens it. */
-    static URI report(Health.Failure failure) {
-        return URI.create(ISSUES + "/new?title=" + failure.module() + "+failed");
+    static URI report(Failsafe.Failure<Module> failure) {
+        return URI.create(ISSUES + "/new?title=" + failure.part() + "+failed");
     }
 
     /** What its author would be asked for. Nothing leaves the game: the player pastes it. */
-    static String details(Health.Failure failure) {
-        return "**What failed:** `" + failure.module() + "`, " + failure.why() + (failure.crashed() ? " (the game crashed)" : "") + "\n"
+    static String details(Failsafe.Failure<Module> failure) {
+        return "**What failed:** `" + failure.part() + "`, " + failure.why() + (failure.crashed() ? " (the game crashed)" : "") + "\n"
                 + "**Tessera:** " + Platform.version() + "\n"
-                + "**Minecraft:** " + GameVersions.running() + ", " + Platform.loader() + "\n"
+                + "**Minecraft:** " + GameVersions.running() + ", " + Mods.loader() + "\n"
                 + "**Graphics:** " + (Vulkan.active() ? "Vulkan" : GpuCapabilities.detect().renderer()) + "\n"
                 + "**System:** " + System.getProperty("os.name") + " " + System.getProperty("os.arch") + ", Java " + System.getProperty("java.version") + "\n\n"
                 + "**What were you doing when it happened?**\n\n\n"

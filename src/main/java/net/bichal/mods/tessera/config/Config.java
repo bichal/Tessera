@@ -1,8 +1,8 @@
 package net.bichal.mods.tessera.config;
 
+import net.bichal.mods.celeris.settings.Setting;
+import net.bichal.mods.celeris.settings.SettingsFile;
 import net.bichal.mods.tessera.health.Health;
-//? if neoforge
-import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,10 +17,7 @@ import java.util.stream.Collectors;
  */
 public final class Config {
 
-    //? if fabric {
-    /*private static final FabricConfig FILE = new FabricConfig();
-    *///?} else
-    private static final NeoForgeConfig FILE = new NeoForgeConfig();
+    public static final SettingsFile FILE = SettingsFile.of("tessera", SettingsFile.Side.CLIENT, "Tessera");
 
     // ---- compression ----
     public static final Setting<Integer> COMPRESSION_QUALITY = FILE.integer("compression.compressionQuality", 4, 0, 8, """
@@ -120,6 +117,17 @@ public final class Config {
             and with Kerria installed. A mod that draws blocks with shaders of its own shows them without
             movement. Restart the game after changing it.
             """).withoutReload();
+    public static final Setting<Boolean> SPLIT_ANIMATIONS = FILE.bool("animations.splitAnimations", false, """
+            EXPERIMENTAL. Splits the block atlas in two. What does not move is compressed on its own, in any
+            format, and never written to again. What moves is in a small texture beside it, uncompressed, with
+            only the frame of each animation that is shown now, sent when it comes up. No frame is encoded,
+            nor kept in VRAM, in memory or on the disk: the least VRAM, the fastest first launch, and nothing for
+            drivers that are slow at writing to compressed textures (Intel's integrated GPUs) to wait for. The
+            shaders that draw the blocks pick between the two. Needs OpenGL 4.2 or its extension (not
+            on macOS, nor with Vulkan). Off while a shader pack is in use, and with Kerria installed. A mod that
+            draws blocks with shaders of its own shows them without movement. It goes before
+            animationsInShader. Restart the game after changing it.
+            """).withoutReload();
     public static final Setting<Boolean> ANIMATION_FRAMES_IN_VRAM = FILE.bool("animations.animationFramesInVram", true, """
             Keeps drawn animation frames (both keyframes and interpolated steps) in VRAM and copies them on the GPU
             instead of re-uploading them every tick (OpenGL 4.3 / ARB_copy_image; falls back to a persistent PBO ring
@@ -127,7 +135,7 @@ public final class Config {
             atlases on Intel integrated GPUs. Takes up to 64 MB of VRAM per atlas, or twice animationMemoryMb if larger.
             """);
     public static final Setting<Boolean> SMOOTH_ANIMATIONS = FILE.bool("animations.smoothAnimations", false, """
-            EXPERIMENTAL. With animationsInShader, blends every animation's frames into each other, not only of
+            EXPERIMENTAL. With splitAnimations or animationsInShader, blends every animation's frames into each other, not only of
             those whose texture asks for it (as water does not and magma does). It costs one more sample per
             animated pixel, and no memory.
             """);
@@ -263,12 +271,9 @@ public final class Config {
     /** Every setting, in the order of the file. */
     private static final List<Setting<?>> ALL = FILE.settings();
 
-    //? if fabric {
-    /*static {
+    static {
         FILE.complete();
     }
-    *///?} else
-    public static final ModConfigSpec SPEC = FILE.build();
 
     private Config() {
     }
@@ -307,12 +312,7 @@ public final class Config {
      * A switch that only counts when the game starts: {@link #get}, or what the file says while it is not loaded yet.
      */
     public static boolean atStartup(Setting<Boolean> value) {
-        //? if neoforge {
-        if (!SPEC.isLoaded()) {
-            return NeoForgeConfig.inFile(value);
-        }
-        //?}
-        return stored(value);
+        return FILE.atStartup(value);
     }
 
     private static volatile Loaded usedEarly;
@@ -322,11 +322,9 @@ public final class Config {
      * that is with the defaults: {@link #usedEarly} says so once it is. Any thread.
      */
     public static void inUse() {
-        //? if neoforge {
-        if (usedEarly == null && !SPEC.isLoaded()) {
+        if (usedEarly == null && !FILE.isLoaded()) {
             usedEarly = Loaded.capture();
         }
-        //?}
     }
 
     /** The settings textures were loaded with before the file was read, or null when none were. */
@@ -345,9 +343,6 @@ public final class Config {
 
     /** What the file says, even if the part of Tessera it is for has been turned off. */
     public static <T> T stored(Setting<T> value) {
-        //? if neoforge {
-        return SPEC.isLoaded() ? value.get() : value.getDefault();
-        //?} else
-        /*return value.get();*/
+        return FILE.get(value);
     }
 }

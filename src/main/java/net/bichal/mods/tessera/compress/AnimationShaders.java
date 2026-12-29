@@ -38,20 +38,25 @@ public final class AnimationShaders {
      * @param poolUnit    texture unit of the pool
      * @param viewUnit    texture unit of the camera ({@link SceneView})
      * @param groundUnit  texture unit of the blocks of the ground ({@link GroundMap})
+     * @param movingUnit  texture unit of the texture the frames are in ({@link MovingSprites}); negative when they are in the atlas
      */
     record Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit, int detailUnit, int poolUnit,
-                 int viewUnit, int groundUnit) {
+                 int viewUnit, int groundUnit, int movingUnit) {
 
         Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit) {
-            this(mapUnit, framesUnit, filter, spritesUnit, atlasUnit, -1, -1, -1, -1);
+            this(mapUnit, framesUnit, filter, spritesUnit, atlasUnit, -1, -1, -1, -1, -1);
         }
 
         Setup(int mapUnit, int framesUnit, FilterShaders.Mode filter, int spritesUnit, int atlasUnit, int detailUnit, int poolUnit) {
-            this(mapUnit, framesUnit, filter, spritesUnit, atlasUnit, detailUnit, poolUnit, -1, -1);
+            this(mapUnit, framesUnit, filter, spritesUnit, atlasUnit, detailUnit, poolUnit, -1, -1, -1);
         }
 
         boolean animations() {
             return mapUnit >= 0;
+        }
+
+        boolean split() {
+            return animations() && movingUnit >= 0;
         }
     }
 
@@ -119,7 +124,8 @@ public final class AnimationShaders {
                         .matcher(source).find()) {
                     return null;
                 }
-                wrappers.append(assemble(WRAPPER.replace("FUNCTION", function), setup));
+                wrappers.append(assemble(WRAPPER, setup).replace("LEVEL", "1.0").replaceAll("MOVED\\((at\\.\\w+)\\)", "FUNCTION(tessera_Moving, $1, 1.0 / vec2(textureSize(tessera_Moving, 0)))")
+                        .replace("FUNCTION", function));
             }
         }
         Matcher main = MAIN.matcher(patched);
@@ -135,11 +141,13 @@ public final class AnimationShaders {
         String declarations = MIX
                 + (!setup.animations() ? "" : ANIMATIONS.replace("MAP_UNIT", Integer.toString(setup.mapUnit()))
                         .replace("FRAMES_UNIT", Integer.toString(setup.framesUnit())))
+                + (!setup.split() ? "" : MOVING.replace("MOVING_UNIT", Integer.toString(setup.movingUnit())))
                 + (filter == null ? "" : FilterShaders.declarations(filter, setup))
-                + assemble(TEXTURE, setup);
+                + (!setup.split() ? "" : SHOWN) + assemble(TEXTURE, setup).replace("LEVEL", "level").replace("MOVED(", "tessera_shown(");
         int afterVersion = version.end();
         return patched.substring(0, afterVersion) + "#extension GL_ARB_shading_language_420pack : enable\n"
-                + (filter != null && filter.entities() ? "#extension GL_ARB_texture_query_levels : enable\n" : "")
+                + (filter != null && filter.entities() || setup.split() ? "#extension GL_ARB_texture_query_levels : enable\n" : "")
+                + (setup.split() ? "#extension GL_ARB_texture_query_lod : enable\n" : "")
                 + patched.substring(afterVersion, declared.end()) + declarations
                 + patched.substring(declared.end(), main.start()) + "\n" + wrappers + patched.substring(main.start());
     }
@@ -268,6 +276,7 @@ public final class AnimationShaders {
                 ivec2 cells = textureSize(tessera_Map, 0);
                 shift = vec4(0.0);
                 next = 0.0;
+                tessera_whole = 1.0;
                 if (size.x * cells.y != size.y * cells.x || size.x < cells.x) {
                     return false;
                 }
@@ -281,7 +290,62 @@ public final class AnimationShaders {
                 }
                 shift = texelFetch(tessera_Frames, ivec2(int(animation) - 1, 0), 0);
                 next = more.x;
+                tessera_whole = more.w;
                 return true;
+            }
+
+            """;
+
+    /**
+     * An animated sprite is somewhere else altogether: at as many texels from where the texture of the moving ones begins as the shift says, more
+     * than it is from where the atlas does.
+     */
+    private static final String MOVING = """
+            layout(binding = MOVING_UNIT) uniform sampler2D tessera_Moving;
+
+            // The level that the driver would read of the atlas: 0 also where the game reads it without its smaller versions.
+            float tessera_level(sampler2D atlas, vec2 uv) {
+            #ifdef GL_ARB_texture_query_lod
+                return textureQueryLOD(atlas, uv).x;
+            #else
+                return 1.0;
+            #endif
+            }
+
+            // False where nothing moves. at: the frame, and the next one; how fast the coordinate changes is then of that texture too.
+            bool tessera_moving(sampler2D atlas, vec2 uv, float level, float bias, out vec4 at, out float next) {
+                if (!tessera_find(atlas, uv, at, next)) {
+                    return false;
+                }
+                vec2 scale = vec2(textureSize(atlas, 0)) * tessera_whole / vec2(textureSize(tessera_Moving, 0));
+                at += (uv * scale).xyxy;
+                scale *= level > 0.0 || tessera_whole > 1.0 ? exp2(bias) : 0.0;
+                tessera_dx *= scale;
+                tessera_dy *= scale;
+                return true;
+            }
+
+            """;
+
+    /**
+     * Reads the texture of what moves as the game reads its atlas outside of the terrain: the nearest texel, of the two versions around the size it
+     * is drawn at. By hand, as that texture has the filter that the functions of the terrain need from 1.21.11 on.
+     */
+    private static final String SHOWN = """
+            vec4 tessera_shown(vec2 at) {
+            #ifdef GL_ARB_texture_query_levels
+                vec2 size = vec2(textureSize(tessera_Moving, 0));
+                vec2 dx = tessera_dx * size;
+                vec2 dy = tessera_dy * size;
+                float level = min(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)), float(textureQueryLevels(tessera_Moving) - 1));
+                ivec2 texel = ivec2(at * size);
+                int above = int(level);
+                float part = level - float(above);
+                vec4 color = texelFetch(tessera_Moving, texel >> above, above);
+                return part > 0.0 ? mix(color, texelFetch(tessera_Moving, texel >> (above + 1), above + 1), part) : color;
+            #else
+                return textureGrad(tessera_Moving, at, tessera_dx, tessera_dy);
+            #endif
             }
 
             """;
@@ -289,7 +353,10 @@ public final class AnimationShaders {
     /** Puts in the lines that find the frame, and those that filter. */
     private static String assemble(String function, Setup setup) {
         boolean surfaces = setup.filter() != null && setup.filter().surfaces();
-        return function.replace("FIND", setup.animations() ? "tessera_find(atlas, uv, shift, next)" : "false")
+        return function.replace("FIND", setup.animations() && !setup.split() ? "tessera_find(atlas, uv, shift, next)" : "false")
+                .replace("    STILL\n", !setup.split() ? "" : setup.filter() == null ? STILL + LEVEL : LEVEL)
+                .replace("UNMOVED", setup.split() && setup.filter() == null ? "still" : "texture(atlas, uv, bias)")
+                .replace("    SPLIT\n", !setup.split() ? "" : SPLIT)
                 .replace("    FILTER\n", setup.filter() == null || !setup.filter().blocks() ? "" : FILTER
                         .replace("        ENTER\n", surfaces ? SurfaceShaders.ENTER : "").replace("        LEAVE\n", surfaces ? SurfaceShaders.LEAVE : ""))
                 .replace("    LOOK\n", surfaces ? SurfaceShaders.LOOK : "")
@@ -299,6 +366,7 @@ public final class AnimationShaders {
     private static final String MIX = """
             vec2 tessera_dx;
             vec2 tessera_dy;
+            float tessera_whole; // texels of the whole atlas for each that its texture begins with
 
             // Two frames blended: a colour counts as much as it can be seen.
             vec4 tessera_mix(vec4 one, vec4 other, float part) {
@@ -307,6 +375,23 @@ public final class AnimationShaders {
                 return vec4(alpha > 0.0 ? color / alpha : one.rgb, alpha);
             }
 
+            """;
+
+    /** What asks how the coordinate changes from one pixel to the next comes before the first pixels go another way. */
+    private static final String STILL = """
+                vec4 still = texture(atlas, uv, bias);
+            """;
+    private static final String LEVEL = """
+                float level = tessera_level(atlas, uv);
+            """;
+
+    private static final String SPLIT = """
+                vec4 at;
+                float other;
+                if (tessera_moving(atlas, uv, LEVEL, bias, at, other)) {
+                    vec4 now = MOVED(at.xy);
+                    return other > 0.0 ? tessera_mix(now, MOVED(at.zw), other) : now;
+                }
             """;
 
     private static final String FILTER = """
@@ -330,13 +415,15 @@ public final class AnimationShaders {
                 tessera_dx = dFdx(uv);
                 tessera_dy = dFdy(uv);
                 LOOK
+                STILL
+                SPLIT
                 vec4 shift = vec4(0.0);
                 float next = 0.0;
                 bool moved = FIND;
                 FILTER
                 ENTITY
                 if (!moved) {
-                    return texture(atlas, uv, bias);
+                    return UNMOVED;
                 }
                 vec2 dx = tessera_dx * exp2(bias);
                 vec2 dy = tessera_dy * exp2(bias);
@@ -356,6 +443,7 @@ public final class AnimationShaders {
                 tessera_dx = dFdx(uv);
                 tessera_dy = dFdy(uv);
                 LOOK
+                SPLIT
                 vec4 shift = vec4(0.0);
                 float next = 0.0;
                 bool moved = FIND;

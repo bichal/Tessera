@@ -1,8 +1,10 @@
 package net.bichal.mods.tessera.client;
 
-import net.bichal.mods.tessera.compat.Platform;
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.celeris.client.ClientGame;
+import net.bichal.mods.celeris.health.Failsafe;
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
@@ -22,7 +24,7 @@ final class ProblemsScreen extends ScrollScreen {
     private static final int WIDTH = 310, ROW = 26, BUTTON = 74;
 
     private final Screen parent;
-    private List<Health.Failure> failures = List.of();
+    private List<Failsafe.Failure<Module>> failures = List.of();
     private int left, top;
 
     ProblemsScreen(Screen parent) {
@@ -55,14 +57,14 @@ final class ProblemsScreen extends ScrollScreen {
 
     @Override
     void row(int index, int place) {
-        Health.Failure failure = failures.get(index);
+        Failsafe.Failure<Module> failure = failures.get(index);
         int y = top + place * ROW, wide = WIDTH - 2 * (BUTTON + 4);
         Component why = why(failure);
         line(y + 1, wide, module(failure).copy().withStyle(ChatFormatting.RED), why);
         String said = (failure.crashed() ? text("problems.crash") : why).getString();
         String cut = this.font.width(said) <= wide ? said : this.font.plainSubstrByWidth(said, wide - this.font.width("...")) + "...";
         line(y + 11, wide, Component.literal(cut).withStyle(ChatFormatting.GRAY), why);
-        inRow(Button.builder(text("problems.retry"), button -> { Health.retry(failure.module()); rebuildWidgets(); })
+        inRow(Button.builder(text("problems.retry"), button -> { Health.retry(failure.part()); rebuildWidgets(); })
                 .bounds(left + wide + 4, y, BUTTON, 20)
                 .tooltip(Tooltip.create(text("problems.retry.tooltip")))
                 .build());
@@ -82,17 +84,17 @@ final class ProblemsScreen extends ScrollScreen {
         inRow(widget);
     }
 
-    static Component module(Health.Failure failure) {
-        return text("module." + failure.module().key());
+    static Component module(Failsafe.Failure<Module> failure) {
+        return text("module." + failure.part().key());
     }
 
-    static Component why(Health.Failure failure) {
+    static Component why(Failsafe.Failure<Module> failure) {
         return failure.crashed() ? Component.translatable("tessera.configuration.problems.crashed", failure.why()) : Component.literal(failure.why());
     }
 
     private static void openLogs() {
         try {
-            TesseraCompat.openFolder(Platform.gameDir().resolve("logs"));
+            ClientGame.openFolder(Mods.gameDir().resolve("logs"));
         } catch (IOException e) {
             LoggerFactory.getLogger("Tessera").warn("The folder of the logs cannot be opened", e);
         }
@@ -104,6 +106,6 @@ final class ProblemsScreen extends ScrollScreen {
 
     @Override
     public void onClose() {
-        TesseraCompat.setScreen(parent);
+        ClientGame.setScreen(parent);
     }
 }

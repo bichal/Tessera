@@ -1,8 +1,8 @@
 package net.bichal.mods.tessera.selftest;
 
+import net.bichal.mods.celeris.client.ClientGame;
 import net.bichal.mods.tessera.atlas.AtlasChains;
 import net.bichal.mods.tessera.client.TesseraConfigScreen;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.config.Config;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -41,7 +41,7 @@ final class ScreenRun implements TesseraSelfTest.Run {
         int shown = (tick - START) / EACH, since = (tick - START) % EACH;
         if (settings == null) {
             settings = new TesseraConfigScreen(null);
-            TesseraCompat.setScreen(settings);
+            ClientGame.setScreen(settings);
             screens = new java.util.ArrayList<>(settings.screens());
             Screen sodium = sodiumScreen();
             if (sodium != null) {
@@ -56,7 +56,7 @@ final class ScreenRun implements TesseraSelfTest.Run {
                 check(mc);
             }
         } else if (since == 0) {
-            TesseraCompat.setScreen(screens.get(shown - 1));
+            ClientGame.setScreen(screens.get(shown - 1));
         } else if (since == DRAWN) {
             Files.writeString(mc.gameDirectory.toPath().resolve("tessera-screen-" + shown), "open");
         }

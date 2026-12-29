@@ -31,6 +31,21 @@ class NoticesTest {
         }
     }
 
+    /** Mod lists show those, and not the notice. */
+    @Test
+    void everyWorkIsInTheCreditsOfTheMod() throws IOException {
+        Path root = Path.of(System.getProperty("user.dir"));
+        while (!Files.exists(root.resolve("NOTICE"))) {
+            root = root.getParent();
+        }
+        for (String file : List.of("fabric.mod.json", "META-INF/neoforge.mods.toml")) {
+            String metadata = Files.readString(root.resolve("src/main/resources").resolve(file));
+            for (Notices.Work work : Notices.parse(Files.readString(root.resolve("NOTICE")))) {
+                assertTrue(metadata.contains(work.name().replaceAll(" \\(.*", "")), work.name() + " in " + file);
+            }
+        }
+    }
+
     @Test
     void withoutTheFileThereIsNobodyToCredit() {
         assertTrue(Notices.parse("").isEmpty());

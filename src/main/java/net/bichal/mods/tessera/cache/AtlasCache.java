@@ -1,8 +1,9 @@
 package net.bichal.mods.tessera.cache;
 
+import net.bichal.mods.celeris.client.ClientGame;
+import net.bichal.mods.celeris.core.memory.BufferCodec;
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.celeris.util.AtomicFiles;
-import net.bichal.mods.tessera.compat.Platform;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.config.Config;
 import org.slf4j.LoggerFactory;
 
@@ -43,6 +44,12 @@ public final class AtlasCache {
     private static final int PAYLOAD_RAW = 0;
     private static final int PAYLOAD_CELERIS = 1;
     private static final int ANY_QUALITY = -1;
+    /**
+     * An entry is written once, off the render thread, and read on every later launch, whose cost
+     * does not depend on the level: a higher level than zstd's default (3) gives smaller entries
+     * for a few more milliseconds per atlas on the first launch.
+     */
+    private static final int LEVEL = 9;
     /** Names of entries, of files on their way to be one, and of the entries of single mip levels of old versions: nobody else's. */
     private static final Pattern OURS = Pattern.compile("[0-9a-f]{32,}.*-(gui-)?q\\d.*(" + Arrays.stream(CompressedFormat.values())
             .map(format -> Pattern.quote(format.extension)).collect(Collectors.joining("|")) + "|\\.tmp)");
@@ -84,9 +91,9 @@ public final class AtlasCache {
     /** Loads the codec entries are stored with, by one round trip. */
     public static void warmUp() {
         ByteBuffer sample = ByteBuffer.allocateDirect(4096);
-        ByteBuffer packed = CacheCodec.compress(sample);
+        ByteBuffer packed = BufferCodec.compress(sample, LEVEL);
         if (packed != null) {
-            CacheCodec.decompress(packed, sample.remaining());
+            BufferCodec.decompress(packed, sample.remaining());
         }
     }
 
@@ -150,7 +157,7 @@ public final class AtlasCache {
         ByteBuffer stored = all.slice(all.position(), storedLength);
         ByteBuffer payload = stored;
         if (encoding == PAYLOAD_CELERIS) {
-            payload = CacheCodec.decompress(stored, payloadLength);
+            payload = BufferCodec.decompress(stored, payloadLength);
             if (payload == null) {
                 return Optional.empty();
             }
@@ -273,7 +280,7 @@ public final class AtlasCache {
             total += lengths[i];
         }
         int payloadLength = Math.toIntExact(total);
-        ByteBuffer packed = CacheCodec.compress(blocks, payloadLength);
+        ByteBuffer packed = BufferCodec.compress(blocks, payloadLength, LEVEL);
         // Not smaller compressed: the levels go to the file as they are, one after the other.
         List<ByteBuffer> parts = new ArrayList<>(packed != null ? List.of(packed) : blocks);
         ByteBuffer header = ByteBuffer.allocate(HEADER_BYTES + levels.size() * LEVEL_BYTES)
@@ -318,7 +325,7 @@ public final class AtlasCache {
     public void openFolder() {
         try {
             Files.createDirectories(cacheDirectory);
-            TesseraCompat.openFolder(cacheDirectory);
+            ClientGame.openFolder(cacheDirectory);
         } catch (IOException e) {
             LoggerFactory.getLogger("Tessera/AtlasCache").warn("Could not open {}", cacheDirectory, e);
         }
@@ -344,10 +351,10 @@ public final class AtlasCache {
     public static Path configuredDirectory() {
         String name = Config.get(Config.CACHE_DIRECTORY), usual = Config.CACHE_DIRECTORY.getDefault();
         try {
-            return Platform.gameDir().resolve(name.isBlank() ? usual : name);
+            return Mods.gameDir().resolve(name.isBlank() ? usual : name);
         } catch (InvalidPathException e) {
             LoggerFactory.getLogger("Tessera/Cache").warn("\"{}\" cannot be a directory: \"{}\" is used", name, usual);
-            return Platform.gameDir().resolve(usual);
+            return Mods.gameDir().resolve(usual);
         }
     }
 

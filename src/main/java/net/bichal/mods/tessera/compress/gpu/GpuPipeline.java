@@ -1,5 +1,8 @@
 package net.bichal.mods.tessera.compress.gpu;
 
+import net.bichal.mods.celeris.client.gl.GlFence;
+import net.bichal.mods.celeris.client.gl.GlState;
+import net.bichal.mods.celeris.health.Failsafe;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.health.Health;
@@ -87,8 +90,8 @@ public final class GpuPipeline {
 
     /** Why the GPU does nothing although the settings say so, or null. */
     public static String failure() {
-        Health.Failure failure = Health.failure(Config.EVERYTHING_ON_GPU);
-        return failure == null || failure.module() != Module.GPU ? null : failure.why();
+        Failsafe.Failure<Module> failure = Health.failure(Config.EVERYTHING_ON_GPU);
+        return failure == null || failure.part() != Module.GPU ? null : failure.why();
     }
 
     /** The CPU does it from now on, what is waiting included. Render thread. */

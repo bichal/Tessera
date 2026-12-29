@@ -1,8 +1,10 @@
 package net.bichal.mods.tessera.selftest;
 
+import net.bichal.mods.celeris.client.ClientGame;
+import net.bichal.mods.celeris.platform.Mods;
+import net.bichal.mods.celeris.settings.Setting;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.Platform;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
@@ -10,7 +12,6 @@ import net.bichal.mods.tessera.compress.LooseTextures;
 import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
-import net.bichal.mods.tessera.config.Setting;
 import net.bichal.mods.tessera.health.Health;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -23,7 +24,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
 
 /**
  * {@code -Dtessera.selftest.modes=true}: how long frames take on this computer with each way of handling the animated
@@ -45,6 +45,7 @@ public final class ModesRun implements TesseraSelfTest.Run {
             new Mode("compressed (PBO)", List.of()),
             new Mode("default", List.of(Config.ANIMATION_FRAMES_IN_VRAM)),
             new Mode("animations in shaders", List.of(Config.ANIMATIONS_IN_SHADER)),
+            new Mode("split animations", List.of(Config.SPLIT_ANIMATIONS)),
             new Mode("everything on GPU", List.of(Config.EVERYTHING_ON_GPU)),
             new Mode("preset All GPU", List.of(Config.EVERYTHING_ON_GPU, Config.ANIMATIONS_IN_SHADER, Config.COMPRESS_LOOSE_TEXTURES)),
             new Mode("no compression again", List.of(Config.DISABLE_NATIVE_COMPRESSION))); // is the computer as fast as it was?
@@ -168,7 +169,7 @@ public final class ModesRun implements TesseraSelfTest.Run {
         }
         //? >=1.21.4
         /*mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);*/
-        report.add("Minecraft " + version() + ", Tessera " + Platform.version() + ", " + Platform.loader() + ", Java " + System.getProperty("java.version")
+        report.add("Minecraft " + version() + ", Tessera " + Platform.version() + ", " + Mods.loader() + ", Java " + System.getProperty("java.version")
                 + ", " + System.getProperty("os.name") + " " + System.getProperty("os.arch"));
         report.add(Vulkan.active() ? "Vulkan" : GL11.glGetString(GL11.GL_VENDOR) + ", " + GL11.glGetString(GL11.GL_RENDERER) + ", "
                 + GL11.glGetString(GL11.GL_VERSION));
@@ -195,7 +196,7 @@ public final class ModesRun implements TesseraSelfTest.Run {
         }
         ShaderAnimations.settingChanged();
         load(mc);
-        if (wanted.on().contains(Config.ANIMATIONS_IN_SHADER)) {
+        if (wanted.on().contains(Config.ANIMATIONS_IN_SHADER) || wanted.on().contains(Config.SPLIT_ANIMATIONS)) {
             // The game uploads its textures before it compiles its shaders: only the second time are those ready for them.
             loading.thenRunAsync(() -> load(mc), mc);
         }
@@ -210,7 +211,7 @@ public final class ModesRun implements TesseraSelfTest.Run {
     /** Whether nothing is being loaded or encoded, and has not been for a while. */
     private boolean settled(int tick) {
         int registered = CompressedAtlases.registrations();
-        if (!loading.isDone() || TesseraCompat.isLoading() || registered != registrations || CompressedAnimationUploader.pendingUpgrades() > 0 || !GpuPipeline.idle()
+        if (!loading.isDone() || ClientGame.isLoading() || registered != registrations || CompressedAnimationUploader.pendingUpgrades() > 0 || !GpuPipeline.idle()
                 || Config.get(Config.COMPRESS_LOOSE_TEXTURES) && !LooseTextures.idle()) {
             registrations = registered;
             changed = tick;
@@ -241,7 +242,7 @@ public final class ModesRun implements TesseraSelfTest.Run {
             notes.add("GPU: " + GpuPipeline.failure());
         }
         if (!Health.failures().isEmpty()) {
-            notes.add("turned off: " + Health.failures().stream().map(one -> one.module().key()).collect(Collectors.joining(", ")));
+            notes.add("turned off: " + Health.off());
         }
         double animUs = animCycleNanos / 1e3 / Math.max(1, MEASURED);
         return String.format("%-22s %8.1f %9.2f %9.2f %9.2f %11.2f %11.2f %10.1f %9.1f %8.1f  %s", mode.name(), frames / (sum / 1e9), ms(sorted, 0.5),

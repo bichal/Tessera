@@ -1,8 +1,10 @@
 package net.bichal.mods.tessera.client;
 
+import net.bichal.mods.celeris.health.Failsafe;
+import net.bichal.mods.celeris.settings.Setting;
 import net.bichal.mods.tessera.config.Config;
-import net.bichal.mods.tessera.config.Setting;
 import net.bichal.mods.tessera.health.Health;
+import net.bichal.mods.tessera.health.Module;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -59,7 +61,7 @@ abstract class Option<T> {
         if (own != null && own.kind() == Lock.Kind.VERSION) {
             return own;
         }
-        Health.Failure failure = Health.failure(setting);
+        Failsafe.Failure<Module> failure = Health.failure(setting);
         return failure != null ? Lock.failed(failure) : own;
     }
 

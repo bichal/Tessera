@@ -110,7 +110,7 @@ public final class AtlasPolicy {
             if (result) {
                 LoggerFactory.getLogger("Tessera").info(
                         "Intel integrated GPU ({}): animated atlases are compressed only with animationFramesInVram, "
-                                + "animationsInShader or everythingOnGpu, as its driver stalls at each upload of a frame", renderer);
+                                + "animationsInShader, splitAnimations or everythingOnGpu, as its driver stalls at each upload of a frame", renderer);
             }
             return result;
         } catch (Throwable noContext) {

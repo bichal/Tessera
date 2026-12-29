@@ -44,7 +44,7 @@ flowchart LR
     end
 
     backend --> native[(native/<br>C++ over JNI)]
-    cache --> celeris[(Celeris<br>codec, files, workers)]
+    cache --> celeris[(Celeris<br>settings, loaders, failsafe,<br>codec, files, workers, OpenGL helpers)]
 ```
 
 ## Packages and what they may use
@@ -53,11 +53,12 @@ From the bottom up. A package should only use those in its own row or above it i
 
 | Layer | Packages | What they are for |
 |---|---|---|
+| Library | Celeris | What any mod needs: the file of the settings, questions to the loader, what turns parts off, the codec, workers, OpenGL state. See its [MODULES.md](https://github.com/bichal/Celeris/blob/main/docs/MODULES.md) |
 | Ground | `util`, `config`, `compat`, `vram` | Settings, what differs between versions, loaders and drivers, helpers without state |
 | Safety | `health` | Turns off a part that fails, and has the textures loaded again without it |
 | Encoders | `compress/backend`, `compress/software`, `compress/gpu`, `native/` | Texels in, blocks out. They know nothing of atlases |
 | Textures | `cache`, `atlas`, `compress` | From sprites to blocks in video memory, and everything that keeps them right afterwards |
-| World | `world`, `mesh`, `entity`, `frame` | Less work for the processor per frame. Of the textures' code they use only the OpenGL helpers in `compress/gpu` |
+| World | `world`, `mesh`, `entity`, `frame` | Less work for the processor per frame. Of the textures' code they use nothing |
 | Surface | `client`, `gui`, `keybinds`, `api`, `datagen` | What the player and other mods see |
 | Hooks | `mixin` | Only hands over to one of the above |
 | Checks | `selftest` | Runs inside a real game, and only when asked to |
@@ -124,6 +125,7 @@ There are several, because drivers differ. The first that can be used is taken, 
 
 | Way | Class | When |
 |---|---|---|
+| The shader reads what moves from a small texture beside the atlas, uncompressed; each frame is uploaded there once as it comes up, straight from the game's images | `ShaderAnimations` with `MovingSprites` | `splitAnimations`, and the shaders could be rewritten |
 | The shader picks the frame; nothing is uploaded | `ShaderAnimations` | `animationsInShader`, and the shaders could be rewritten |
 | The GPU encoded all frames and copies them | `GpuAnimations` | `everythingOnGpu` |
 | Encoded frames are kept in video memory and copied | `GpuFrameBank` | `animationFramesInVram`, with OpenGL 4.3 or `ARB_copy_image` |
@@ -133,6 +135,9 @@ There are several, because drivers differ. The first that can be used is taken, 
 | Encoded frames are uploaded directly | `CompressedAnimationUploader.send` | Always possible |
 | Atlas that stayed RGBA: the same bank, ring and direct upload, without blocks | `UncompressedAnimationBank` | Up to 1.21.10, without Kerria |
 | The game does it | | Everything else |
+
+The first two leave the atlas alone once it is there, so it is compressed as one without animations: in any format, with nothing encoded for
+them. With `splitAnimations` the frames are not in it either: its sprites' own places hold the first one, for shaders that are not rewritten.
 
 `AnimationReader` finds out which frame the game is at, and `AnimationFrames` is **the place** that knows how two frames are
 blended, for each version. `AnimationPrecoder` encodes all of them in advance, `FrameEncoder` those that are needed sooner, and
@@ -166,7 +171,7 @@ blended, for each version. `AnimationPrecoder` encodes all of them in advance, `
 | *Tessera animation worker* | `AnimationWorker`, when there is work; ends after 30 seconds without | Precoding, better re-encodes, `DeepLevels`. **One** thread, so that patches stay in order | `AnimationWorker.handOff`, run once per tick |
 | *Tessera GPU pipeline* | `GpuPipeline.submit`; ends with the last task | Nothing: it waits, and asks the render thread for the next slice | `Minecraft.execute` |
 | The game's background pool | `TesseraCompat.backgroundExecutor` | Encoding, disk, loose textures, tiles of streaming | `Minecraft.execute`, or a queue read per tick |
-| Celeris's workers | `ParallelWork.forEach` | Pieces of one job; the caller works along | Returns when all are done |
+| Celeris's workers | Celeris's `Parallel.forEach` | Pieces of one job; the caller works along | Returns when all are done |
 | Threads of the native library | `tessera::ParallelItems` | Rows of blocks of one image | Joined before the call returns |
 | The game's section builders | the game | `mesh/`, uploads prepared for the regions | The game's own upload queue |
 
@@ -188,6 +193,8 @@ it, and one moment when that is called.
 | RGBA frames of an atlas that is not compressed | `UncompressedAnimationBank` | `unregister` | The same, or it has been compressed |
 | Relay, caches of encoded blocks | `UploadRelay`, `FrameEncoder`, `DeepLevels` | `CompressedAnimationUploader.unregister` | The last compressed atlas goes |
 | PBO ring | `AnimationPboRing` | the same | The last atlas goes that has frames, compressed or not |
+| Texture of what moves, and its scratch buffer | `MovingSprites`, through its player | `AtlasPlayer.stop` | The atlas is uploaded again |
+| The game's own textures of every frame, from 1.21.11 on | the game | `GameSprites.closeFrameTextures`, sooner than the game does | Tessera shows the frames of that atlas from then on |
 | Pool, tables, feedback buffers and file of streaming | `StreamedAtlas` | `AtlasStreaming.release` | The block atlas is uploaded again |
 | Sprite map, and the ground and patches for the surfaces | `TextureFiltering`, `GroundMap`, `SceneView` | `unregister` | The same |
 | Buffers of the entities' batches | `EntityBatches` | `release`, from 1.21 on | `fasterEntities` is off |
@@ -205,9 +212,9 @@ Every module has an entry in `health/Module`: the settings that count as off wit
 A class that belongs to none cannot be turned off, so `ModuleTest` has a list of those and fails when a new one is on neither.
 
 1. **Before its first use** a module is tried, if `HealthChecks` has a test for it. If that fails, it stays off.
-2. **While it runs**, `Health.guard` catches what it throws, turns off the module the stack trace points to, and loads the resources again
+2. **While it runs**, `Health.guard` (over Celeris's `Failsafe`) catches what it throws, turns off the module the stack trace points to, and loads the resources again
    without it. `Health.always` is for what must run even when the module is off, such as releasing.
-3. **If the game crashed**, `CrashReports` reads the report at the next start. The module that was to blame starts turned off.
+3. **If the game crashed**, `Failsafe.start` reads the report at the next start. The module that was to blame starts turned off.
 4. The settings screen says what is off and why, and can try it again.
 
 Below that, each part has a way of its own to go on:
@@ -233,10 +240,10 @@ Below that, each part has a way of its own to go on:
 - [Stonecutter](https://stonecutter.kikugie.dev/) builds eight versions from the same files, each for NeoForge and Fabric. The active one is 1.21.1; what
   belongs to others is in comments: `//? if >=1.21.10 {`.
 - One build runs on several versions of the game (`mod.stonecutter.properties.toml`): that of 1.21.10 on 1.21.5 to 1.21.10, that of 26.1 on 26.1 to
-  26.3. A condition is about the **build**. What differs within a build is asked for while the game runs: `ModCompat.gameVersion`,
-  `TesseraCompat.hasClass`, or reflection.
-- `compat/` is where that belongs: `GlTextures` (textures as OpenGL sees them), `GameSprites` (what is inside of sprites), `Platform` (loaders),
-  `TesseraCompat` (screens, executor, ids), `ModCompat` and `ShaderMods` (other mods).
+  26.3. A condition is about the **build**. What differs within a build is asked for while the game runs: Celeris's `Mods.gameVersion`,
+  `Mods.hasClass`, or reflection.
+- `compat/` is where that belongs: `GlTextures` (textures as OpenGL sees them), `GameSprites` (what is inside of sprites), `Platform` (ticks),
+  `TesseraCompat` (executor, ids), `ModCompat` and `ShaderMods` (other mods).
 - `OptionalMixins` decides which mixins are applied, by version and by the mods that are there. `tessera.mixins.json` has those that always are.
 
 ## The native library

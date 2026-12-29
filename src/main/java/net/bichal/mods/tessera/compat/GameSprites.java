@@ -65,6 +65,16 @@ public final class GameSprites {
                 Math.round(sprite.contents().height() / (sprite.getV1() - sprite.getV0()))};
     }
 
+    /**
+     * 1.21.11+: frees the textures the game keeps on the GPU with every frame of the atlas's animations, uncompressed, to draw them into it.
+     * For an atlas whose animations Tessera shows from now on, until it is uploaded again; the game may not draw them any more.
+     * Closing them twice, as the game will then, does nothing.
+     */
+    public static void closeFrameTextures(TextureAtlas atlas) {
+        //? >=1.21.11
+        /*((net.bichal.mods.tessera.mixin.TextureAtlasAccessor) atlas).tessera$animationStates().forEach(SpriteContents.AnimationState::close);*/
+    }
+
     /** Every sprite of an atlas, by name. */
     public static Collection<TextureAtlasSprite> textures(TextureAtlas atlas) {
         return ((TextureAtlasAccessor) atlas).tessera$texturesByName().values();

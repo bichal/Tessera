@@ -1,10 +1,11 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.celeris.client.gl.GlFence;
+import net.bichal.mods.celeris.client.gl.SquarePool;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.DetailFile.Tile;
-import net.bichal.mods.tessera.compress.gpu.GlFence;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.health.Health;
@@ -81,7 +82,7 @@ final class StreamedAtlas {
     private final Target target;
     private final DetailFile detail;
     private final Place[] places;
-    private final BuddyPool pool;
+    private final SquarePool pool;
     private final int poolTexture, detailTexture, cell;
     private final ConcurrentLinkedQueue<Loaded> arrived = new ConcurrentLinkedQueue<>();
     private final List<Tile> fading = new ArrayList<>();
@@ -116,7 +117,7 @@ final class StreamedAtlas {
         if (height == 0 || width > limit) {
             throw new IllegalStateException("the pool has no room for a texture of " + largest + " texels");
         }
-        this.pool = new BuddyPool(width, height, AtlasStreaming.UNIT, largest);
+        this.pool = new SquarePool(width, height, AtlasStreaming.UNIT, largest);
         long bytes = 0;
         int columns = TextureFiltering.columns(), rows = TextureFiltering.rows();
         for (int level = 0; level < first; level++) {
@@ -376,8 +377,8 @@ final class StreamedAtlas {
                     int at = 0;
                     for (int level = 0; level < first; level++) {
                         int width = tile.width() >> level, height = tile.height() >> level, bytes = (int) target.levelBytes(width, height);
-                        GL13.glCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, BuddyPool.x(place.square) >> level,
-                                BuddyPool.y(place.square) >> level, width, height, target.glFormat(), blocks.slice(at, bytes));
+                        GL13.glCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, SquarePool.x(place.square) >> level,
+                                SquarePool.y(place.square) >> level, width, height, target.glFormat(), blocks.slice(at, bytes));
                         at += bytes;
                     }
                 });
@@ -407,8 +408,8 @@ final class StreamedAtlas {
         int columns = tile.width() / cell, rows = tile.height() / cell;
         ShortBuffer cells = MemoryUtil.memAllocShort(columns * rows * 4);
         try {
-            short x = (short) (place.arrived ? BuddyPool.x(place.square) / AtlasStreaming.UNIT + 1 : 0);
-            short y = (short) (place.arrived ? BuddyPool.y(place.square) / AtlasStreaming.UNIT : 0);
+            short x = (short) (place.arrived ? SquarePool.x(place.square) / AtlasStreaming.UNIT + 1 : 0);
+            short y = (short) (place.arrived ? SquarePool.y(place.square) / AtlasStreaming.UNIT : 0);
             short level = (short) (first << 8 | (place.arrived ? place.least : first * 32));
             for (int i = 0; i < columns * rows; i++) {
                 cells.put(x).put(y).put(level).put((short) tile.id());

@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.compress.gpu;
 
+import net.bichal.mods.celeris.client.gl.GlProgram;
+
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL31;
@@ -77,7 +79,7 @@ public final class GpuQuads implements AutoCloseable {
      * @param frames   the texture with the frames, and how many mip levels it has
      * @param firstRow the row of the whole target that this one starts at
      */
-    public void draw(GpuProgram program, int frames, int levels, int blend, int first, int number, int firstRow,
+    public void draw(GlProgram program, int frames, int levels, int blend, int first, int number, int firstRow,
                      int width, int height) {
         program.use();
         program.set("uFrames", 0);

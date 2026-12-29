@@ -1,7 +1,8 @@
 //? if <=1.21.10 {
 package net.bichal.mods.tessera.client;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.celeris.client.ClientGame;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -103,7 +104,7 @@ class OptionRow<T> {
     private static OptionRow<Open> ownScreen(String id, Component name, Component tooltip, Options options) {
         return action(id, Open.class, new Component[]{text("open")}, name, () -> tooltip, () -> Open.OPEN, pressed -> {
             Screen current = Minecraft.getInstance().screen;
-            TesseraCompat.setScreen(new TesseraConfigScreen(current, () -> {
+            ClientGame.setScreen(new TesseraConfigScreen(current, () -> {
                 if (options.all().stream().noneMatch(Option::changed)) { // else they would be lost
                     options.all().forEach(Option::reload);
                 }

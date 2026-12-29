@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
-import net.bichal.mods.tessera.compress.gpu.GlFence;
+import net.bichal.mods.celeris.client.gl.GlFence;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;

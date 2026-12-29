@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.bichal.mods.celeris.util.Parallel;
 import net.bichal.mods.tessera.atlas.SpriteMips;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.GlTextures;
@@ -8,7 +9,6 @@ import net.bichal.mods.tessera.compat.ShaderMods;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.TextureFilter;
 import net.bichal.mods.tessera.config.TextureView;
-import net.bichal.mods.tessera.util.ParallelWork;
 import net.bichal.mods.tessera.util.TesseraLogs;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -218,7 +218,7 @@ public final class TextureFiltering {
         int[] named = IntStream.range(0, all.length)
                 .filter(i -> !GameSprites.isAnimated(all[i].contents()) && names.has(all[i].contents().name().toString())).toArray();
         float[][] patches = new float[all.length][];
-        ParallelWork.forEach(named.length, i -> {
+        Parallel.forEach(named.length, i -> {
             NativeImage image = all[named[i]].contents().byMipLevel[0];
             long texels = GameSprites.texels(image);
             patches[named[i]] = texels == 0L ? null
@@ -242,7 +242,7 @@ public final class TextureFiltering {
         TextureAtlasSprite[] all = sprites.toArray(new TextureAtlasSprite[0]);
         boolean[] cutout = new boolean[all.length];
         int chunk = 32;
-        ParallelWork.forEach((all.length + chunk - 1) / chunk, group -> {
+        Parallel.forEach((all.length + chunk - 1) / chunk, group -> {
             for (int i = group * chunk; i < Math.min(all.length, (group + 1) * chunk); i++) {
                 NativeImage image = all[i].contents().byMipLevel[0];
                 long texels = GameSprites.texels(image);

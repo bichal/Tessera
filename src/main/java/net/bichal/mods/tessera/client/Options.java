@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.compat.GameVersions;
 import net.bichal.mods.tessera.compat.ModCompat;
 import net.bichal.mods.tessera.compat.ShaderMods;
 import net.bichal.mods.tessera.compress.AtlasShaders;
+import net.bichal.mods.tessera.compress.ShaderAnimations;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.MipFilter;
 import net.bichal.mods.tessera.config.TextureFilter;
@@ -54,21 +55,24 @@ final class Options {
             ? Lock.otherMod("locked.otherMod", animationMod) : whileCompressing.get();
     private final Option.Bool compressAnimated = new Option.Bool(Config.COMPRESS_ANIMATED_ATLASES,
             withoutAnimationMod);
+    private final Supplier<Lock> playedByShaders = Lock.first(inThisVersion, withoutAnimationMod,
+            () -> !AtlasShaders.possibleHere() ? Lock.system(note("notPossibleHere")) : !compressAnimated.value ? Lock.off(note("needsAnimated")) : null);
+    private final Option.Bool splitAnimations = new Option.Bool(Config.SPLIT_ANIMATIONS,
+            Lock.first(playedByShaders, () -> ShaderAnimations.splitPossible() ? null : Lock.system(note("notPossibleHere")))).restarts();
     private final Option.Bool animationsInShader = new Option.Bool(Config.ANIMATIONS_IN_SHADER,
-            Lock.first(inThisVersion, withoutAnimationMod, () -> !AtlasShaders.possibleHere() ? Lock.system(note("notPossibleHere"))
-                    : !compressAnimated.value ? Lock.off(note("needsAnimated")) : null)).restarts();
+            Lock.first(playedByShaders, () -> splitAnimations.isOn() ? Lock.off(note("notWithSplit")) : null)).restarts();
     /** A shader pack plays none of them, so the game's way is used then whatever the option says. */
     private final Supplier<Lock> withoutShaders = Lock.first(withoutAnimationMod, () -> !compressAnimated.value ? Lock.off(note("needsAnimated"))
-            : animationsInShader.isOn() && !ShaderMods.packInUse() ? Lock.off(note("notWithShader")) : null);
+            : (animationsInShader.isOn() || splitAnimations.isOn()) && !ShaderMods.packInUse() ? Lock.off(note("notWithShader")) : null);
     private final Option.Number animationMemory = new Option.Number(Config.ANIMATION_MEMORY_MB, 8, withoutShaders,
             value -> Component.literal("MB"));
     private final Option.Bool animationsInVram = new Option.Bool(Config.ANIMATION_FRAMES_IN_VRAM,
             Lock.first(inThisVersion, () -> animationMod != null ? Lock.otherMod("locked.otherMod", animationMod) : null,
                     onGpuAnyway, () -> gpuCompression.isOn() ? Lock.on(note("onWithGpu")) : null,
-                    () -> animationsInShader.isOn() && !ShaderMods.packInUse() ? Lock.off(note("notWithShader")) : null));
+                    () -> (animationsInShader.isOn() || splitAnimations.isOn()) && !ShaderMods.packInUse() ? Lock.off(note("notWithShader")) : null));
 
     private final Option.Bool smoothAnimations = new Option.Bool(Config.SMOOTH_ANIMATIONS,
-            Lock.first(animationsInShader::locked, () -> !animationsInShader.value ? Lock.off(note("needsShaderAnimations")) : null));
+            Lock.first(playedByShaders, () -> !animationsInShader.value && !splitAnimations.isOn() ? Lock.off(note("needsShaderAnimations")) : null));
 
     private final Option.Choice<MipFilter> mipmapFilter = new Option.Choice<>(Config.MIPMAP_FILTER, null);
     private final Supplier<Lock> withOwnMips = () -> mipmapFilter.value == MipFilter.GAME ? Lock.off(note("needsMipmapFilter")) : null;
@@ -123,7 +127,7 @@ final class Options {
                     new Group("atlases", highQualityOpaque, arrangeAtlases, compressGui),
                     new Group("otherTextures", looseTextures)),
             new Section("animations",
-                    new Group("playback", compressAnimated, animationsInShader, smoothAnimations),
+                    new Group("playback", compressAnimated, splitAnimations, animationsInShader, smoothAnimations),
                     new Group("frames", animationMemory, animationsInVram)),
             new Section("quality",
                     new Group("mipmapFilter", mipmapFilter, mipmapSharpness, mipmapCoverage),
@@ -153,7 +157,7 @@ final class Options {
         presets.put("quality", Map.of(quality, 8, highQualityOpaque, true, animationMemory, 128,
                 mipmapFilter, MipFilter.KAISER, entityMipmaps, true, textureFiltering, TextureFilter.SMOOTH, anisotropy, 8));
         presets.put("gpu", Map.of(everythingOnGpu, true, animationsInShader, true, looseTextures, true));
-        presets.put("memory", Map.of(mipStreaming, true, looseTextures, true, compressGui, true, trimAtlases, true, animationMemory, 8));
+        presets.put("memory", Map.of(mipStreaming, true, splitAnimations, true, looseTextures, true, compressGui, true, trimAtlases, true, animationMemory, 8));
     }
 
     /** All of them, in the order of the screens. */

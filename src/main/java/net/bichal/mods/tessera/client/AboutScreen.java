@@ -1,8 +1,9 @@
 package net.bichal.mods.tessera.client;
 
+import net.bichal.mods.celeris.client.ClientGame;
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.compat.GameVersions;
 import net.bichal.mods.tessera.compat.Platform;
-import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.StringWidget;
@@ -33,7 +34,7 @@ final class AboutScreen extends Screen {
         int y = Math.max(8, (this.height - 148 - (works.size() + 1) / 2 * ROW) / 2);
         addRenderableWidget(new StringWidget(x, y, WIDTH, 9, this.title, this.font));
         addRenderableWidget(new StringWidget(x, y + 12, WIDTH, 9, Component.literal("Tessera " + Platform.version() + " · Minecraft "
-                + GameVersions.running() + " · " + Platform.loader()).withStyle(ChatFormatting.GRAY), this.font));
+                + GameVersions.running() + " · " + Mods.loader()).withStyle(ChatFormatting.GRAY), this.font));
         y += 28;
         link("source", Links.SOURCE, 0, y);
         link("issues", Links.ISSUES, 1, y);
@@ -47,7 +48,7 @@ final class AboutScreen extends Screen {
         y += 14;
         for (int i = 0; i < works.size(); i++) {
             Notices.Work work = works.get(i);
-            addRenderableWidget(Button.builder(Component.literal(work.name().replaceAll(" \\(.*", "")), button -> TesseraCompat.setScreen(
+            addRenderableWidget(Button.builder(Component.literal(work.name().replaceAll(" \\(.*", "")), button -> ClientGame.setScreen(
                             new NoticeScreen(this, work.name(), work.copyright() + "\n" + work.license() + "\n\n" + work.text(),
                                     work.url().isEmpty() ? null : URI.create(work.url()), Notices.names(work))))
                     .bounds(x + i % 2 * (half + 10), y + i / 2 * ROW, half, 20)
@@ -55,7 +56,7 @@ final class AboutScreen extends Screen {
                     .build());
         }
         y += (works.size() + 1) / 2 * ROW + 6;
-        Button license = Button.builder(text("about.license"), button -> TesseraCompat.setScreen(
+        Button license = Button.builder(text("about.license"), button -> ClientGame.setScreen(
                         new NoticeScreen(this, "Tessera", Notices.license(), Links.file("LICENSE"), Notices.OWN_NAMES)))
                 .bounds(x, y, half, 20)
                 .tooltip(Tooltip.create(text("about.license.tooltip")))
@@ -81,6 +82,6 @@ final class AboutScreen extends Screen {
 
     @Override
     public void onClose() {
-        TesseraCompat.setScreen(parent);
+        ClientGame.setScreen(parent);
     }
 }

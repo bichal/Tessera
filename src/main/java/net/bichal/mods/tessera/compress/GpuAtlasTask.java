@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.celeris.client.gl.GlProgram;
 import net.bichal.mods.tessera.atlas.AtlasFormats.Alpha;
 import net.bichal.mods.tessera.atlas.CompressedAtlas;
 import net.bichal.mods.tessera.atlas.CompressedLevel;
@@ -12,7 +13,6 @@ import net.bichal.mods.tessera.compress.GpuFrames.Place;
 import net.bichal.mods.tessera.compress.gpu.GpuBlocks;
 import net.bichal.mods.tessera.compress.gpu.GpuEncodeJob;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
-import net.bichal.mods.tessera.compress.gpu.GpuProgram;
 import net.bichal.mods.tessera.compress.gpu.GpuQuads;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.util.TesseraLogs;
@@ -118,6 +118,12 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
         this.exact = exact;
         this.host = host;
         this.known = known;
+    }
+
+    /** What the game has just uploaded is what stays in the atlas: its animations stand still until it is encoded. */
+    GpuAtlasTask still() {
+        paused = AtlasPlayer.pause(atlas);
+        return this;
     }
 
     @Override
@@ -317,7 +323,7 @@ public final class GpuAtlasTask implements GpuPipeline.Task {
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
         int nothing = GpuBlocks.texture(GL30.GL_R8, width, PROBE_ROWS, 1, GL11.GL_RED, GL11.GL_UNSIGNED_BYTE);
         try {
-            GpuProgram program = GpuBlocks.probe();
+            GlProgram program = GpuBlocks.probe();
             for (int ask = 0; ask < 2; ask++) {
                 program.use();
                 program.set("uAsk", ask);

@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.atlas;
 
-import net.bichal.mods.tessera.util.ParallelWork;
+
+import net.bichal.mods.celeris.util.Parallel;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -39,7 +40,7 @@ public final class BoxFilter {
             downsampleRows(pixels, w, h, outW, output, 0, outH);
         } else {
             int bands = (outH + BAND_ROWS - 1) / BAND_ROWS;
-            ParallelWork.forEach(bands, band -> downsampleRows(pixels, w, h, outW, output,
+            Parallel.forEach(bands, band -> downsampleRows(pixels, w, h, outW, output,
                     band * BAND_ROWS, Math.min(outH, (band + 1) * BAND_ROWS)));
         }
 

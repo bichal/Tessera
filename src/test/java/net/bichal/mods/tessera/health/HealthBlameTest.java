@@ -5,11 +5,11 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-class CrashReportsTest {
+class HealthBlameTest {
 
     @Test
     void aStackInTesseraSaysWhichModule() {
-        assertEquals(Module.STREAMING, CrashReports.blame("""
+        assertEquals(Module.STREAMING, Health.blame("""
                 ---- Minecraft Crash Report ----
                 Description: Rendering overlay
 
@@ -23,13 +23,13 @@ class CrashReportsTest {
     @Test
     void theCauseCountsAsWell() {
         String wrapper = "\tat net.minecraft.Whatever.run(Whatever.java:1)\n".repeat(20);
-        assertEquals(Module.MIPMAPS, CrashReports.blame("\nDescription: Loading\n\nReportedException: x\n" + wrapper
+        assertEquals(Module.MIPMAPS, Health.blame("\nDescription: Loading\n\nReportedException: x\n" + wrapper
                 + "Caused by: java.lang.ArithmeticException\n\tat net.bichal.mods.tessera.atlas.SpriteMips.halve(SpriteMips.java:210)\n"));
     }
 
     @Test
     void aDriversCrashSaysWhoCalledIt() {
-        assertEquals(Module.GPU, CrashReports.blame("""
+        assertEquals(Module.GPU, Health.blame("""
                 # A fatal error has been detected by the Java Runtime Environment:
                 Native frames: (J=compiled Java code)
                 C  [libGLX_nvidia.so.0+0xb1c2]
@@ -45,15 +45,15 @@ class CrashReportsTest {
     @Test
     void anotherModsCrashIsNotOurs() {
         String far = "\tat net.example.mod.Thing.run(Thing.java:1)\n".repeat(12);
-        assertNull(CrashReports.blame("\nDescription: Ticking\n\njava.lang.RuntimeException: x\n" + far
+        assertNull(Health.blame("\nDescription: Ticking\n\njava.lang.RuntimeException: x\n" + far
                 + "\tat net.bichal.mods.tessera.compress.LooseTextures.tick(LooseTextures.java:1)\n"));
-        assertNull(CrashReports.blame("\nDescription: Ticking\n\nx\n\tat net.example.mod.Thing.run(Thing.java:1)\n\nA detailed walkthrough of the error\n"
+        assertNull(Health.blame("\nDescription: Ticking\n\nx\n\tat net.example.mod.Thing.run(Thing.java:1)\n\nA detailed walkthrough of the error\n"
                 + "\tat net.bichal.mods.tessera.compress.LooseTextures.tick(LooseTextures.java:1)\n"));
     }
 
     @Test
     void aNestedClassIsItsOuterOnes() {
-        assertEquals(Module.LOOSE_TEXTURES, Module.owner("LooseTextures$Job"));
-        assertNull(Module.owner("TesseraCompat"));
+        assertEquals(Module.LOOSE_TEXTURES, Health.owner("LooseTextures$Job"));
+        assertNull(Health.owner("TesseraCompat"));
     }
 }

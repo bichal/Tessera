@@ -12,7 +12,7 @@ after editing it). A value that cannot be counts as the default, and the log say
 |---|---|---|
 | `compressionQuality` | `4` | BC7 quality preset, `0` (fastest) to `8` (best). `0`-`1`: bc7f alone; `2`-`7`: bc7f and an increasingly thorough bc7enc, best per block, and blocks with visibly wrong colours searched again; `8`: every partition too, and each block refined bit by bit. For ASTC it is how thoroughly astc-encoder searches, from its "fastest" (`0`) over "fast" (`4`) and "medium" (`6`) to "exhaustive" (`8`) |
 | `disableNativeCompression` | `false` | Turns compression off; atlases stay vanilla |
-| `compressAnimatedAtlases` | `true` | Also compresses atlases with animated textures (the block atlas), with every frame encoded once; off keeps them RGBA8888. Ignored while Kerria is installed. On Intel's integrated GPUs with OpenGL, whose driver stalls at each upload of a frame, it does nothing unless the frames are on the GPU already: `animationFramesInVram`, `animationsInShader` or `everythingOnGpu`. |
+| `compressAnimatedAtlases` | `true` | Also compresses atlases with animated textures (the block atlas), with every frame encoded once; off keeps them RGBA8888. Ignored while Kerria is installed. On Intel's integrated GPUs with OpenGL, whose driver stalls at each upload of a frame, it does nothing unless the frames are on the GPU already: `splitAnimations`, `animationFramesInVram`, `animationsInShader` or `everythingOnGpu`. |
 | `everythingOnGpu` | `false` | **Very experimental.** The GPU does all of the work: see [How it works](How-it-works.md). It encodes every texture where the game has put it, checks the result, and encodes and blends the frames of animated ones; the CPU encodes nothing. The disk cache keeps the atlases it encodes. Needs only what the game itself does (OpenGL 3.2, no compute shaders). If anything goes wrong the CPU takes over until the game is restarted, and F3 and the log say why |
 | `gpuCompression` | `false` | **Experimental.** Encodes BC7 on the GPU (OpenGL 4.3, not macOS) once a GPU encoder passes its startup check; otherwise stays on the CPU. F3 shows which one is used. BC7 atlases are encoded on the GPU while the game loads, each result spot-checked on the CPU; animation frames stay on the CPU |
 | `highQualityOpaqueAtlases` | `false` | Stores atlases without partial transparency (paintings, for example) as BC7 or ASTC 4x4 instead of BC1 or ASTC 6x6: closer colours for twice their VRAM, still a quarter of vanilla's |
@@ -25,9 +25,10 @@ after editing it). A value that cannot be counts as the default, and the log say
 | `releaseSpriteImages` | `false` | Frees the sprites' full-size images too, but for those of items, which item models are made from. Some mods read them after loading, and crash or misbehave without them |
 | `trimAtlases` | `false` | **Experimental.** Cuts the empty part off atlases, whose size is then no power of two |
 | `animationMemoryMb` | `32` | Memory the blended steps of an atlas's animated textures may take. High-resolution packs blend in fewer steps to stay within it |
-| `animationFramesInVram` | `false` | **Experimental.** Keeps animation frames in VRAM and copies them on the GPU instead of uploading them every tick (OpenGL 4.3, not macOS). Always on with `gpuCompression`. Lets the block atlas be compressed on Intel's integrated GPUs |
+| `animationFramesInVram` | `true` | Keeps animation frames in VRAM and copies them on the GPU instead of uploading them every tick (OpenGL 4.3, not macOS). Always on with `gpuCompression`. Lets the block atlas be compressed on Intel's integrated GPUs. Takes up to 64 MB of VRAM per atlas, or twice `animationMemoryMb` if that is more |
+| `splitAnimations` | `false` | **Experimental.** Splits the block atlas in two: what does not move is compressed on its own, and what moves is in a small texture beside it, uncompressed, with only the frame shown now. See [How it works](How-it-works.md#split-animations). Restart the game after changing it. Needs what `animationsInShader` needs, and is used instead of it |
 | `animationsInShader` | `false` | **Very experimental.** The shaders that draw the blocks play their animations: see [How it works](How-it-works.md). Restart the game after changing it. Needs the native library and OpenGL 4.2 or its extension; not on macOS, nor with Vulkan. Off while a shader pack is in use, and with Kerria or Nvidium installed, or Embeddium from Minecraft 1.21 on |
-| `smoothAnimations` | `false` | **Experimental.** With `animationsInShader`, blends the frames of every animation into each other, not only of those whose texture asks for it: water and lava flow instead of ticking |
+| `smoothAnimations` | `false` | **Experimental.** With `splitAnimations` or `animationsInShader`, blends the frames of every animation into each other, not only of those whose texture asks for it: water and lava flow instead of ticking |
 | `mipmapFilter` | `game` | How the smaller versions of a texture that are drawn from afar are made: `game`, `box`, `mitchell`, `kaiser` or `lanczos`. See [Mipmaps](How-it-works.md#mipmaps). Works on every version, with or without compression, and with shader packs |
 | `mipmapSharpness` | `0` | Sharpens those versions, `0` to `10` |
 | `preserveCutoutCoverage` | `true` | With a `mipmapFilter` other than `game`: draws as much of leaves, grass and other cutout textures from afar as from close by |
@@ -72,7 +73,7 @@ The settings screen has a red button then. It lists what failed and why, with tw
 From 26.2 on Minecraft can draw with Vulkan, if you choose it in its video settings. Tessera compresses atlases there as well,
 animated ones included, with the same formats and the same disk cache. What works through OpenGL itself does not:
 `compressLooseTextures`, `everythingOnGpu`, `gpuCompression`, `animationFramesInVram`, `asyncUpload`, `vramBudgetAuto`,
-`animationsInShader`, `smoothAnimations`, `textureFiltering`, `anisotropicFiltering`, `mipmapBias`, `surfaceRelief`, `reliefOutlines`, `variedTextures`,
+`splitAnimations`, `animationsInShader`, `smoothAnimations`, `textureFiltering`, `anisotropicFiltering`, `mipmapBias`, `surfaceRelief`, `reliefOutlines`, `variedTextures`,
 `groundTransitions`, `textureView`, `entityMipmaps`
 and `mipStreaming`.
 
@@ -85,7 +86,6 @@ The defaults are the balanced choice. These trade something for more:
 | `compressionQuality = 8` | 0.3-0.4 dB closer to the original textures than the default on most vanilla atlases | Encoding takes 7 to 9 times as long. Only on the first launch with a set of textures: the disk cache keeps the result |
 | `highQualityOpaqueAtlases = true` | Paintings and other fully opaque atlases closer to the original (paintings: 36.9 dB instead of 28.7) | Twice the VRAM of those atlases (not the block atlas, which has transparency) |
 | `animationMemoryMb = 128` or more | Animated textures of packs of 64x and up fade in finer steps. Nothing changes with vanilla's | That much more RAM at most, and a longer first launch |
-| `animationFramesInVram = true` | No upload from the CPU for animation frames already drawn | Up to 64 MB of VRAM per atlas, or twice `animationMemoryMb` if that is more. Try it: it depends on the driver, and software OpenGL is slower with it |
 
 ### Textures as game engines draw them
 
@@ -114,6 +114,7 @@ changes.
 | `compressLooseTextures = true` | VRAM: 18 MB of the panorama's 24 in vanilla, and three quarters of what large entity textures take: hundreds of MB with a high-resolution pack | A mod that writes into an entity texture it did not create would fail to |
 | `trimAtlases = true` | VRAM: up to half of an atlas. A 128x pack's block atlas goes from 8192x4096 to 4544x4096 | A mod or shader pack that takes the atlas's size for a power of two would misplace its textures |
 | `everythingOnGpu = true` | CPU time and RAM while textures load and while animations play: nothing is assembled or encoded by the CPU | A weak GPU may drop frames while new textures load |
+| `splitAnimations = true` | VRAM, RAM, disk and the time of the first launch: no frame of an animation is encoded or kept. It is the setting with the least of everything | A mod that draws blocks with shaders of its own shows water, lava and the like without movement |
 | `animationsInShader = true` | CPU time every tick, and RAM: no animation frame is uploaded or copied, and the encoded ones are not kept in memory. With `releaseSpriteImages`, the images of animated sprites go too | A mod that draws blocks with shaders of its own shows water, lava and the like without movement |
 | `releaseSpriteImages = true` | RAM: 9 MB in vanilla, 70 MB with a 128x pack of the blocks | A mod that looks at a block's colours or transparency while playing finds no image, and may crash |
 

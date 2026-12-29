@@ -97,6 +97,34 @@ class AnimationShadersTest {
         assertNull(AnimationShaders.patch(once, 30, 31), "only once");
     }
 
+    private static String split(String source, FilterShaders.Mode filter) {
+        return AnimationShaders.patch(source, new AnimationShaders.Setup(30, 31, filter, 20, 21, 22, 23, 24, 25, 29));
+    }
+
+    @Test
+    void whatMovesIsReadFromATextureOfItsOwn() {
+        String patched = split(SOLID, null);
+        assertNotNull(patched);
+        assertTrue(patched.contains("layout(binding = 29) uniform sampler2D tessera_Moving;"), patched);
+        assertTrue(patched.contains("vec4 now = tessera_shown(at.xy);"), patched);
+        assertTrue(patched.contains("return still;") && patched.indexOf("vec4 still = texture(atlas, uv, bias);") < patched.indexOf("if (tessera_moving(atlas"),
+                "the driver works out the level before pixels go different ways");
+        assertTrue(patched.contains("bool moved = false;"), "nothing is moved within the atlas");
+        assertTrue(patched.indexOf("tessera_level(atlas, uv)") < patched.indexOf("if (tessera_moving(atlas"), "worked out where every pixel comes by");
+        assertFalse(Pattern.compile("MOVED|SPLIT|STILL|LEVEL|MOVING_UNIT|FIND").matcher(patched).find(), "a placeholder was left");
+        assertFalse(AnimationShaders.patch(SOLID, 30, 31).contains("tessera_Moving"), "nothing of it without");
+
+        // Two parts of it are written apart: names of the one may not be the other's. A driver refuses the shader then.
+        assertTrue(split(SOLID, new FilterShaders.Mode(TextureFilter.SMOOTH, 1, 0, TextureView.OFF)).lines().filter(line -> line.matches("(float|vec[234]|bool) tessera_\\w+;.*"))
+                .map(line -> line.replaceAll(";.*", "").replaceAll("^\\w+ ", "")).sorted().reduce("", (one, next) -> {
+                    assertFalse(one.equals(next), next + " is declared twice");
+                    return next;
+                }).length() > 0);
+
+        String filtered = split(SOLID, new FilterShaders.Mode(TextureFilter.SMOOTH, 1, 0, TextureView.OFF));
+        assertTrue(filtered.indexOf("if (tessera_moving(atlas") < filtered.indexOf("if (tessera_measure(atlas"), "it is not filtered: it is not in the atlas");
+    }
+
     private static String filtered(String source, TextureFilter filter, int anisotropy, boolean animations) {
         return AnimationShaders.patch(source, new AnimationShaders.Setup(animations ? 30 : -1, 31,
                 new FilterShaders.Mode(filter, anisotropy, -0.5F, TextureView.OFF), 28, 29));

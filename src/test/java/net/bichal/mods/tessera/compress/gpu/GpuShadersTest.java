@@ -39,15 +39,15 @@ class GpuShadersTest {
     void everyProgramIsPlainGlsl150() {
         for (Target target : Target.values()) {
             if (GpuBlocks.encodes(target)) {
-                check("blocks " + target, GpuBlocks.encoder(target) + GpuProgram.source("blocks.fsh"));
-                check("frames " + target, GpuBlocks.encoder(target) + GpuProgram.source("frame.glsl")
-                        + GpuProgram.source("frames_blocks.fsh"));
+                check("blocks " + target, GpuBlocks.encoder(target) + GpuBlocks.source("blocks.fsh"));
+                check("frames " + target, GpuBlocks.encoder(target) + GpuBlocks.source("frame.glsl")
+                        + GpuBlocks.source("frames_blocks.fsh"));
             }
         }
-        check("copy", "#version 150\n" + GpuProgram.source("frame.glsl") + GpuProgram.source("frames_copy.fsh"));
-        check("probe", "#version 150\n" + GpuProgram.source("probe.fsh"));
+        check("copy", "#version 150\n" + GpuBlocks.source("frame.glsl") + GpuBlocks.source("frames_copy.fsh"));
+        check("probe", "#version 150\n" + GpuBlocks.source("probe.fsh"));
         for (String file : new String[]{"screen.vsh", "frames.vsh", "check.fsh", "sum.fsh"}) {
-            check(file, GpuProgram.source(file));
+            check(file, GpuBlocks.source(file));
         }
     }
 
@@ -55,24 +55,24 @@ class GpuShadersTest {
     @Test
     void hiddenColoursAreTheSameInFrames() {
         Pattern hidden = Pattern.compile("(?m)^.*\\b(sum|whole)\\b.*$");
-        assertEquals(hidden.matcher(withoutComments(GpuProgram.source("blocks.fsh"))).results().map(m -> m.group().strip()).toList(),
-                hidden.matcher(withoutComments(GpuProgram.source("frames_blocks.fsh"))).results().map(m -> m.group().strip()).toList());
+        assertEquals(hidden.matcher(withoutComments(GpuBlocks.source("blocks.fsh"))).results().map(m -> m.group().strip()).toList(),
+                hidden.matcher(withoutComments(GpuBlocks.source("frames_blocks.fsh"))).results().map(m -> m.group().strip()).toList());
     }
 
     /** What goes from the vertex shader to the fragment shader has to be declared the same in both. */
     @Test
     void framesAreHandedOverWhole() {
         Pattern out = Pattern.compile("flat out (\\w+ \\w+);"), in = Pattern.compile("flat in (\\w+ \\w+);");
-        assertEquals(out.matcher(GpuProgram.source("frames.vsh")).results().map(m -> m.group(1)).toList(),
-                in.matcher(GpuProgram.source("frame.glsl")).results().map(m -> m.group(1)).toList());
+        assertEquals(out.matcher(GpuBlocks.source("frames.vsh")).results().map(m -> m.group(1)).toList(),
+                in.matcher(GpuBlocks.source("frame.glsl")).results().map(m -> m.group(1)).toList());
     }
 
     @Test
     void theComputeShaderHasTheEncoder() {
-        String shader = GpuProgram.source("bc7_encode.comp");
+        String shader = GpuBlocks.source("bc7_encode.comp");
         assertTrue(shader.contains("//#include bc7.glsl\n"));
         for (String part : new String[]{"block.glsl", "bc7.glsl", "bc1.glsl", "astc.glsl"}) {
-            assertFalse(GpuProgram.source(part).contains("#version"), part);
+            assertFalse(GpuBlocks.source(part).contains("#version"), part);
         }
     }
 

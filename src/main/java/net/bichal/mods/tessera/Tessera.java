@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera;
 
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.atlas.AtlasChains;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.client.TesseraConfigScreen;
@@ -30,7 +31,6 @@ import org.slf4j.LoggerFactory;
 //? if neoforge {
 import net.bichal.mods.tessera.datagen.DataGenerators;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 //?}
@@ -70,7 +70,7 @@ public final class Tessera {
         //? if neoforge && <1.21.10
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.bichal.mods.tessera.keybinds.TesseraKeyBinds::onKeyInput);
         //? if neoforge && =1.21.1 {
-        if (net.bichal.mods.tessera.compat.TesseraCompat.hasClass("org.embeddedt.embeddium.api.OptionGUIConstructionEvent")) {
+        if (Mods.hasClass("org.embeddedt.embeddium.api.OptionGUIConstructionEvent")) {
             net.bichal.mods.tessera.client.EmbeddiumPages.register();
         }
         //?}
@@ -176,10 +176,10 @@ public final class Tessera {
         }
 
         //? if >=1.20.5 {
-        modContainer.registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
+        modContainer.registerConfig(Config.FILE.type(), Config.FILE.spec());
         modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> new TesseraConfigScreen(parent));
         //?} else {
-        /*ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
+        /*ModLoadingContext.get().registerConfig(Config.FILE.type(), Config.FILE.spec());
         ModLoadingContext.get().registerExtensionPoint(ConfigScreenFactory.class,
                 () -> new ConfigScreenFactory((game, parent) -> new TesseraConfigScreen(parent)));
         *///?}
@@ -200,7 +200,7 @@ public final class Tessera {
     }
 
     private void onConfigLoading(ModConfigEvent.Loading event) {
-        if (event.getConfig().getSpec() == Config.SPEC) {
+        if (event.getConfig().getSpec() == Config.FILE.spec()) {
             this.lastAppliedSettings = Config.Loaded.capture();
             if (Config.usedEarly() != null) {
                 applySettingsChange(Config.usedEarly(), this.lastAppliedSettings);
@@ -208,9 +208,9 @@ public final class Tessera {
         }
     }
 
-    /** Whenever {@link Config#SPEC}'s file changes on disk, also because of the settings screen. */
+    /** Whenever {@link Config#FILE}'s file changes on disk, also because of the settings screen. */
     private void onConfigReloading(ModConfigEvent.Reloading event) {
-        if (event.getConfig().getSpec() != Config.SPEC) {
+        if (event.getConfig().getSpec() != Config.FILE.spec()) {
             return;
         }
 

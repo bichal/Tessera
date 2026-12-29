@@ -13,7 +13,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   (1.21.1, 1.21.11 and 26.1 on) through its config API, on Embeddium 0.3 and 1.0 (1.20 to 1.21.4) grouped under Tessera in its sidebar,
   and on Sodium 0.5 to 0.7 (1.20 to 1.21.10, with or without Reese's Sodium Options) under a Tessera tab. Locked options show why,
   and "Presets and More" opens Tessera's own screen.
-- With `animationFramesInVram` atlases with animations, the blocks among them, are compressed on Intel's integrated GPUs too.
+- With `animationFramesInVram`, which is on by default now, atlases with animations, the blocks among them, are compressed on Intel's integrated GPUs too.
   Their OpenGL driver stalls when a frame is uploaded into a compressed texture (12 frames per second on an Iris Xe), but not
   when it is copied from another one: 1100, as with nothing compressed.
 - `fasterWorld` (on by default): the world is drawn with less work for the processor, which is what limits the frame rate
@@ -109,7 +109,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   would have crashed.
 - `textureView` (off, experimental): colours the blocks by the mip level each pixel is read from, by the samples that
   anisotropic filtering takes, or by what is still being streamed, as the view modes of game engines. F3 says how textures are filtered.
-- `smoothAnimations` (off, experimental): with `animationsInShader`, blends the frames of every animation, not only of
+- `splitAnimations` (off, experimental): the block atlas is split in two. What does not move is compressed on its own and never
+  written to again; what moves is in a small uncompressed texture beside it, with only the frame shown now, and the next one of those that
+  are blended. No frame is encoded, nor kept in VRAM, RAM or the disk cache, and none is written into a compressed texture, which Intel's
+  integrated GPUs stall at. Needs what `animationsInShader` does, and is used instead of it.
+- `smoothAnimations` (off, experimental): with `splitAnimations` or `animationsInShader`, blends the frames of every animation, not only of
   those whose texture asks for it.
 - The settings screen has sections for mipmaps and for filtering, and Best Looks uses them.
 - `-PselftestSettings` runs the self-test with any settings, and `-PselftestPack` with a resource pack.
@@ -118,6 +122,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 - The files are about a third smaller. The native library has only the encoders Tessera uses (650 KB instead of 1090 on Linux), with
   the same output and speed, the icon is the size it is shown at, and what only a developer needs is left out.
+- What any mod could use is in Celeris now, and Tessera takes it from there: the settings file of both loaders, the questions to the
+  loader, what turns a failing part off and blames crashes, work over the cores, the codec's buffers and the OpenGL helpers. Nothing changes in the files.
+- On Minecraft 1.21.11 and later the game keeps every frame of every animation in video memory, uncompressed, to draw them into its atlases. Tessera
+  shows the frames of a compressed atlas itself, so it frees them: 0.7 MB with the game's own textures, 47 MB with as many frames of 128x128.
+- The credits in the mod's metadata name everyone whose work is in it, not only its author.
 - Tessera needs Celeris 0.4.5 or newer. Without it the game starts anyway, with Tessera off, and a window on the title
   screen has a button that downloads it from GitHub to the `mods` folder and one that opens its releases. It gets the file
   for the player's system, or the complete one if it does not know it, and only takes the one of that release, by its SHA-256.

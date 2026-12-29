@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress.gpu;
 
+import net.bichal.mods.celeris.client.gl.GlProgram;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
@@ -25,11 +26,16 @@ public final class GpuBlocks {
     /** How texels with alpha 0 are encoded ({@code uHidden} in blocks.fsh). */
     public static final int HIDDEN_BLED = 1, HIDDEN_EXACT = 2;
 
-    private static final Map<Target, GpuProgram> LEVELS = new EnumMap<>(Target.class), FRAMES = new EnumMap<>(Target.class);
-    private static GpuProgram copy, probe, check, sum;
+    private static final Map<Target, GlProgram> LEVELS = new EnumMap<>(Target.class), FRAMES = new EnumMap<>(Target.class);
+    private static GlProgram copy, probe, check, sum;
     private static int framebuffer;
 
     private GpuBlocks() {
+    }
+
+    /** A shader file of this package. */
+    static String source(String file) {
+        return GlProgram.source(GpuBlocks.class.getResourceAsStream(file), file);
     }
 
     /** Whether the pipeline can encode a format. ASTC only in 4x4 blocks. */
@@ -48,13 +54,13 @@ public final class GpuBlocks {
 
     static String encoder(Target target) {
         String entry = switch (target) {
-            case BC7 -> GpuProgram.source("block.glsl") + GpuProgram.source("bc7.glsl")
+            case BC7 -> source("block.glsl") + source("bc7.glsl")
                     + "uvec4 encodeBlock(int effort) { return encodeBc7(uint(effort)); }\n";
-            case BC1 -> GpuProgram.source("bc1.glsl")
+            case BC1 -> source("bc1.glsl")
                     + "bool exactZero;\nuvec4 encodeBlock(int effort) { return uvec4(encodeBc1(effort, false), 0u, 0u); }\n";
-            case BC1_ALPHA -> GpuProgram.source("bc1.glsl")
+            case BC1_ALPHA -> source("bc1.glsl")
                     + "bool exactZero;\nuvec4 encodeBlock(int effort) { return uvec4(encodeBc1(effort, true), 0u, 0u); }\n";
-            case ASTC_4X4 -> GpuProgram.source("block.glsl") + GpuProgram.source("astc.glsl")
+            case ASTC_4X4 -> source("block.glsl") + source("astc.glsl")
                     + "uvec4 encodeBlock(int effort) { return encodeAstc(effort); }\n";
             case ASTC_6X6 -> throw new IllegalArgumentException("not encoded on the GPU: " + target);
         };
@@ -62,44 +68,44 @@ public final class GpuBlocks {
     }
 
     /** Encodes a mip level of a texture (blocks.fsh). */
-    public static GpuProgram levels(Target target) {
-        return LEVELS.computeIfAbsent(target, key -> new GpuProgram("blocks " + key, GpuProgram.source("screen.vsh"),
-                encoder(key) + GpuProgram.source("blocks.fsh"), "fragBlock"));
+    public static GlProgram levels(Target target) {
+        return LEVELS.computeIfAbsent(target, key -> new GlProgram("blocks " + key, source("screen.vsh"),
+                encoder(key) + source("blocks.fsh"), "fragBlock"));
     }
 
     /** Encodes frames of animated sprites (frames_blocks.fsh). */
-    public static GpuProgram frames(Target target) {
-        return FRAMES.computeIfAbsent(target, key -> new GpuProgram("frames " + key, GpuProgram.source("frames.vsh"),
-                encoder(key) + GpuProgram.source("frame.glsl") + GpuProgram.source("frames_blocks.fsh"), "fragBlock"));
+    public static GlProgram frames(Target target) {
+        return FRAMES.computeIfAbsent(target, key -> new GlProgram("frames " + key, source("frames.vsh"),
+                encoder(key) + source("frame.glsl") + source("frames_blocks.fsh"), "fragBlock"));
     }
 
     /** Draws frames as they are (frames_copy.fsh). */
-    public static GpuProgram copy() {
+    public static GlProgram copy() {
         if (copy == null) {
-            copy = new GpuProgram("frames", GpuProgram.source("frames.vsh"),
-                    "#version 150\n" + GpuProgram.source("frame.glsl") + GpuProgram.source("frames_copy.fsh"), "fragColor");
+            copy = new GlProgram("frames", source("frames.vsh"),
+                    "#version 150\n" + source("frame.glsl") + source("frames_copy.fsh"), "fragColor");
         }
         return copy;
     }
 
-    public static GpuProgram probe() {
+    public static GlProgram probe() {
         if (probe == null) {
-            probe = new GpuProgram("probe", GpuProgram.source("frames.vsh"), "#version 150\n" + GpuProgram.source("probe.fsh"),
+            probe = new GlProgram("probe", source("frames.vsh"), "#version 150\n" + source("probe.fsh"),
                     "fragNothing");
         }
         return probe;
     }
 
-    public static GpuProgram check() {
+    public static GlProgram check() {
         if (check == null) {
-            check = new GpuProgram("check", GpuProgram.source("screen.vsh"), GpuProgram.source("check.fsh"), "fragError");
+            check = new GlProgram("check", source("screen.vsh"), source("check.fsh"), "fragError");
         }
         return check;
     }
 
-    public static GpuProgram sum() {
+    public static GlProgram sum() {
         if (sum == null) {
-            sum = new GpuProgram("sum", GpuProgram.source("screen.vsh"), GpuProgram.source("sum.fsh"), "fragSum");
+            sum = new GlProgram("sum", source("screen.vsh"), source("sum.fsh"), "fragSum");
         }
         return sum;
     }

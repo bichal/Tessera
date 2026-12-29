@@ -1,12 +1,12 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.celeris.util.Parallel;
 import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compress.AnimationFrames.FramePixels;
 import net.bichal.mods.tessera.compress.AnimationFrames.Images;
 import net.bichal.mods.tessera.compress.AnimationReader.Frame;
 import net.bichal.mods.tessera.compress.AnimationReader.Timeline;
 import net.bichal.mods.tessera.compress.backend.AtlasKernel;
-import net.bichal.mods.tessera.util.ParallelWork;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -485,7 +485,7 @@ final class AnimationPrecoder {
             return;
         }
         int bytes = width * height * 4;
-        ParallelWork.forEach(frames.size(), i -> {
+        Parallel.forEach(frames.size(), i -> {
             FramePixels pixels = AnimationFrames.pixels(images, sprite.width(), sprite.height(), sprite.padding(), frames.get(i));
             ByteBuffer rgba = out.slice(i * bytes, bytes).order(ByteOrder.LITTLE_ENDIAN);
             for (int y = 0; y < height; y++) {

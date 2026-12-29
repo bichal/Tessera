@@ -1,5 +1,7 @@
 package net.bichal.mods.tessera.compat;
 
+import net.bichal.mods.celeris.platform.Mods;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,8 +29,8 @@ public final class ShaderMods {
     public static boolean gameShadersDrawTheBlocks() {
         Boolean known = reachable;
         if (known == null) {
-            String other = ModCompat.isLoaded("nvidium") ? "nvidium" : sodiumIsHooked() ? null : ModCompat.isLoaded("embeddium") ? "embeddium"
-                    : ModCompat.isLoaded("rubidium") ? "rubidium" : ModCompat.isLoaded("sodium") ? "this version of Sodium" : null;
+            String other = Mods.isLoaded("nvidium") ? "nvidium" : sodiumIsHooked() ? null : Mods.isLoaded("embeddium") ? "embeddium"
+                    : Mods.isLoaded("rubidium") ? "rubidium" : Mods.isLoaded("sodium") ? "this version of Sodium" : null;
             if (other != null) {
                 LOGGER.info("Shader animations and texture filtering stay off: {} draws the blocks with shaders Tessera does not reach.", other);
             }
@@ -46,8 +48,8 @@ public final class ShaderMods {
             Class.forName(shaders + "ShaderWorkarounds", false, ShaderMods.class.getClassLoader()).getDeclaredField("tessera$REWRITES");
             return true;
         } catch (ReflectiveOperationException | LinkageError e) {
-            return !TesseraCompat.hasClass(shaders + "GlShader")
-                    && TesseraCompat.hasClass("net.caffeinemc.mods.sodium.client.render.chunk.ShaderChunkRenderer");
+            return !Mods.hasClass(shaders + "GlShader")
+                    && Mods.hasClass("net.caffeinemc.mods.sodium.client.render.chunk.ShaderChunkRenderer");
         }
     }
 

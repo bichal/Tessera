@@ -1,6 +1,6 @@
 package net.bichal.mods.tessera.selftest;
 
-import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.celeris.client.ClientGame;
 import net.bichal.mods.tessera.compress.CompressedAnimationUploader;
 import net.bichal.mods.tessera.compress.CompressedAtlases;
 import net.minecraft.client.Minecraft;
@@ -23,7 +23,7 @@ final class VulkanRun implements TesseraSelfTest.Run {
 
     @Override
     public void tick(Minecraft mc, int tick) {
-        if (CompressedAtlases.registrations() != seenRegistrations || CompressedAnimationUploader.pendingUpgrades() > 0 || TesseraCompat.isLoading()) {
+        if (CompressedAtlases.registrations() != seenRegistrations || CompressedAnimationUploader.pendingUpgrades() > 0 || ClientGame.isLoading()) {
             seenRegistrations = CompressedAtlases.registrations();
             lastChange = tick;
         }
