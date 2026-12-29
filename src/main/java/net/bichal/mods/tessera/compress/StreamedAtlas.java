@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.TesseraCompat;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
 import net.bichal.mods.tessera.compress.DetailFile.Tile;
+import net.bichal.mods.tessera.compress.gpu.GlFence;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.health.Health;
@@ -20,13 +21,11 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL31;
-import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GL42;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
@@ -93,7 +92,7 @@ final class StreamedAtlas {
 
     /** What the vertex shaders write: how far they look, then for each sprite how near it is. */
     private final int wanted, wantedTexture, copy;
-    private long fence;
+    private GlFence fence;
     private int step;
     private IntBuffer read;
 
@@ -210,12 +209,10 @@ final class StreamedAtlas {
                 step = 2;
             }
             default -> {
-                int state = GL32.glClientWaitSync(fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, 0L);
-                if (state != GL32.GL_TIMEOUT_EXPIRED) {
-                    GL32.glDeleteSync(fence);
-                    fence = 0;
+                GlFence.State state = fence.state(0L);
+                if (state != GlFence.State.BUSY) {
                     step = 0;
-                    if (state != GL32.GL_WAIT_FAILED) {
+                    if (state == GlFence.State.DONE) {
                         fetch();
                         load(wantedTiles());
                     }
@@ -258,7 +255,7 @@ final class StreamedAtlas {
         GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0, 0, read.capacity() * 4L);
         GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0);
         GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
-        fence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        fence = new GlFence();
         ask(false);
     }
 
@@ -457,17 +454,13 @@ final class StreamedAtlas {
 
     /** See {@link AtlasStreaming#seenBy}. */
     List<Integer> seenBy(Runnable draw) {
-        if (fence != 0) {
-            GL32.glDeleteSync(fence);
-            fence = 0;
-        }
+        GlFence.delete(fence);
         ask(true);
         bind();
         draw.run();
         collect();
-        GL32.glClientWaitSync(fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, 5_000_000_000L);
-        GL32.glDeleteSync(fence);
-        fence = 0;
+        fence.state(5_000_000_000L);
+        fence.delete();
         step = 0;
         fetch();
         return wantedTiles().stream().map(Tile::id).toList();
@@ -488,10 +481,7 @@ final class StreamedAtlas {
         closed = true;
         detail.close();
         drop();
-        if (fence != 0) {
-            GL32.glDeleteSync(fence);
-            fence = 0;
-        }
+        GlFence.delete(fence);
         if (read != null) {
             MemoryUtil.memFree(read);
             read = null;

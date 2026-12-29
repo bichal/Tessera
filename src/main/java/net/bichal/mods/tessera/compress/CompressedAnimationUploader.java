@@ -15,9 +15,6 @@ import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -214,7 +211,7 @@ public final class CompressedAnimationUploader {
 
     /** For F3: VRAM the frame banks take. */
     public static long frameBankBytes() {
-        return GpuFrameBank.totalBytes() + UncompressedAnimationBank.totalBytes();
+        return ShelfPages.totalBytes();
     }
 
     /** Puts a sprite's precoded frames in the cache, over those encoded in software meanwhile (render thread). */
@@ -350,11 +347,7 @@ public final class CompressedAnimationUploader {
                 && UploadRelay.send(state.glId(), state.target().glFormat(), state.target().bytesPerBlock(), level, x, y, w, h, blocks)) {
             return;
         }
-        if (AnimationPboRing.uploadCompressed(level, x, y, w, h, state.target().glFormat(), blocks)) {
-            return;
-        }
-        GL13.nglCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, state.target().glFormat(),
-                blocks.remaining(), MemoryUtil.memAddress(blocks));
+        AnimationPboRing.uploadBlocks(level, x, y, w, h, state.target().glFormat(), blocks);
     }
 
     /** Has the smallest levels follow the frames that have been shown, and uploads them when that is done. */

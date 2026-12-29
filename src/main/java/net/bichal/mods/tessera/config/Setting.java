@@ -11,6 +11,7 @@ public final class Setting<T> {
     private final Supplier<T> getter;
     private final Consumer<T> setter;
     private boolean reloads = true;
+    private int min, max;
 
     /** @param key its section and its name, with a dot between them */
     Setting(String key, T defaultValue, Supplier<T> getter, Consumer<T> setter) {
@@ -24,6 +25,22 @@ public final class Setting<T> {
     Setting<T> withoutReload() {
         reloads = false;
         return this;
+    }
+
+    /** For a number: what the file may have. */
+    Setting<T> within(int min, int max) {
+        this.min = min;
+        this.max = max;
+        return this;
+    }
+
+    /** The least a number can be. */
+    public int min() {
+        return min;
+    }
+
+    public int max() {
+        return max;
     }
 
     /** Whether the textures have to be loaded again for a change to take effect. */

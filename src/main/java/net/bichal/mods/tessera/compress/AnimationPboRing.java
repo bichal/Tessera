@@ -1,5 +1,6 @@
 package net.bichal.mods.tessera.compress;
 
+import net.bichal.mods.tessera.compress.gpu.GlFence;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
@@ -7,7 +8,6 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GL44;
 import org.lwjgl.system.MemoryUtil;
 
@@ -22,7 +22,7 @@ import java.nio.ByteBuffer;
  * per-segment {@code glFenceSync} preventing GPU read/write hazards). On OpenGL 3.2–4.3 (including macOS), falls back
  * to buffer orphaning with {@code GL_MAP_UNSYNCHRONIZED_BIT}.
  *
- * <p>Render thread only. Where the driver cannot, it returns {@code false} and the callers upload directly. It asks for errors
+ * <p>Render thread only. Where the driver cannot, it uploads directly. It asks for errors
  * as it is made and at the first upload of each kind, which tells whether the driver takes any; then never again, as asking may
  * have the game wait for the GPU.
  */
@@ -45,19 +45,31 @@ final class AnimationPboRing {
     private static int cursor;
     /** The GPU had not finished with the next segment in time: it is asked again, but not waited for. */
     private static boolean late;
-    private static final long[] fences = new long[SEGMENTS];
+    private static final GlFence[] fences = new GlFence[SEGMENTS];
 
     private AnimationPboRing() {
     }
 
     /**
-     * Uploads a compressed frame region into the currently bound {@code GL_TEXTURE_2D} via the PBO ring.
+     * Uploads a compressed frame region into the currently bound {@code GL_TEXTURE_2D}, from the ring or, if that cannot, directly.
      * Caller must have reset unpack state and bound the destination texture.
+     *
+     * @param blocks direct
      */
-    static boolean uploadCompressed(int level, int x, int y, int w, int h, int glFormat, ByteBuffer blocks) {
-        if (blocks == null || !blocks.isDirect()) {
-            return false;
+    static void uploadBlocks(int level, int x, int y, int w, int h, int glFormat, ByteBuffer blocks) {
+        if (!blocksFromRing(level, x, y, w, h, glFormat, blocks)) {
+            GL13.nglCompressedTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, glFormat, blocks.remaining(), MemoryUtil.memAddress(blocks));
         }
+    }
+
+    /** {@link #uploadBlocks} for RGBA8 texels, row after row from {@code address} on. */
+    static void uploadTexels(int level, int x, int y, int w, int h, long address) {
+        if (!texelsFromRing(level, x, y, w, h, address, w * h * 4)) {
+            GL11.nglTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, address);
+        }
+    }
+
+    private static boolean blocksFromRing(int level, int x, int y, int w, int h, int glFormat, ByteBuffer blocks) {
         int bytes = blocks.remaining();
         if (bytes <= 0 || bytes > SEGMENT_BYTES) {
             return false;
@@ -75,12 +87,8 @@ final class AnimationPboRing {
         return blocksWork = worked(blocksWork);
     }
 
-    /**
-     * Uploads tight RGBA8 pixels from {@code srcAddress} into the currently bound {@code GL_TEXTURE_2D} via the PBO ring.
-     * Caller must have reset unpack state and bound the destination texture.
-     */
-    static boolean uploadRgba(int level, int x, int y, int w, int h, long srcAddress, int bytes) {
-        if (srcAddress == 0L || bytes <= 0 || bytes > SEGMENT_BYTES) {
+    private static boolean texelsFromRing(int level, int x, int y, int w, int h, long srcAddress, int bytes) {
+        if (bytes <= 0 || bytes > SEGMENT_BYTES) {
             return false;
         }
         long offset = stage(srcAddress, bytes);
@@ -175,9 +183,9 @@ final class AnimationPboRing {
         if (cursor + aligned > SEGMENT_BYTES) {
             int next = (segment + 1) % SEGMENTS;
             if (!isFree(next)) {
-                return -1L; // never overwrite in-flight GPU memory; the caller uploads directly, and this segment stays the current one
+                return -1L; // never overwrite in-flight GPU memory; it is uploaded directly, and this segment stays the current one
             }
-            fences[segment] = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            fences[segment] = new GlFence();
             segment = next;
             cursor = 0;
         }
@@ -187,24 +195,15 @@ final class AnimationPboRing {
         return offset;
     }
 
-    /** Whether the GPU is done with a segment, which then has no fence. */
+    /** Whether the GPU is done with a segment. */
     private static boolean isFree(int next) {
-        long fence = fences[next];
-        if (fence == 0L) {
+        if (fences[next] == null) {
             return true;
         }
-        int state = GL32.glClientWaitSync(fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, late ? 0L : FENCE_TIMEOUT_NANOS);
-        late = state == GL32.GL_TIMEOUT_EXPIRED;
-        if (late) {
-            return false;
-        }
-        GL32.glDeleteSync(fence);
-        fences[next] = 0L;
-        if (state == GL32.GL_WAIT_FAILED) {
-            disabled = true; // nothing says when the GPU is done with any of it
-            return false;
-        }
-        return true;
+        GlFence.State state = fences[next].state(late ? 0L : FENCE_TIMEOUT_NANOS);
+        late = state == GlFence.State.BUSY;
+        disabled |= state == GlFence.State.FAILED; // nothing says when the GPU is done with any of it
+        return state == GlFence.State.DONE;
     }
 
     private static long stageOrphan(long srcAddress, int bytes) {
@@ -228,10 +227,8 @@ final class AnimationPboRing {
     /** Frees the GL buffer and fences (render thread). */
     static void release() {
         for (int i = 0; i < SEGMENTS; i++) {
-            if (fences[i] != 0L) {
-                GL32.glDeleteSync(fences[i]);
-                fences[i] = 0L;
-            }
+            GlFence.delete(fences[i]);
+            fences[i] = null;
         }
         if (buffer != 0) {
             if (persistent && mappedAddress != 0L) {

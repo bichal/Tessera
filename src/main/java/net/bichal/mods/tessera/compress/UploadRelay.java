@@ -2,10 +2,8 @@ package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
-import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL42C;
 import org.lwjgl.opengl.GL43C;
 import org.lwjgl.system.MemoryUtil;
 
@@ -44,19 +42,8 @@ final class UploadRelay {
             int wide = Math.min(maxSize, size(w, format == glFormat ? width : 0));
             int high = Math.min(maxSize, size(h, format == glFormat ? height : 0));
             release();
-            GpuCapabilities.clearGlErrors();
-            int id = GL11.glGenTextures();
-            GlTextures.bindTexture(id);
-            var caps = GL.getCapabilities();
-            if (caps.OpenGL42 || caps.GL_ARB_texture_storage) {
-                GL42C.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, glFormat, wide, high);
-            } else {
-                GL13.nglCompressedTexImage2D(GL11.GL_TEXTURE_2D, 0, glFormat, wide, high, 0,
-                        ((wide + 3) / 4) * ((high + 3) / 4) * bytesPerBlock, 0L);
-            }
-            if (GL11.glGetError() != GL11.GL_NO_ERROR) {
-                GL11.glDeleteTextures(id);
-                GlTextures.bindTexture(atlasId);
+            int id = ShelfPages.newTexture(atlasId, ShelfPages.compressed(glFormat, wide, high, (wide + 3) / 4 * ((high + 3) / 4) * bytesPerBlock));
+            if (id == 0) {
                 disabled = true;
                 return false;
             }

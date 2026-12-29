@@ -3,7 +3,6 @@ package net.bichal.mods.tessera.client;
 import net.bichal.mods.tessera.Tessera;
 import net.bichal.mods.tessera.atlas.AtlasChains;
 import net.bichal.mods.tessera.compat.TesseraCompat;
-import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.gui.DebugOverlay;
 import net.bichal.mods.tessera.health.Health;
 import net.minecraft.ChatFormatting;
@@ -41,8 +40,7 @@ public final class TesseraConfigScreen extends Screen {
     private final Options options = new Options();
     /** On disk, or -1 to look: the page is built again with every change. */
     private long cacheBytes = -1;
-    //? if fabric
-    /*private final Config.Loaded before = Config.Loaded.capture();*/
+    private final Saving saving = new Saving();
 
     public TesseraConfigScreen(Screen parent) {
         this(parent, () -> { });
@@ -139,13 +137,12 @@ public final class TesseraConfigScreen extends Screen {
     @Override
     public void onClose() {
         boolean changed = false;
+        saving.begin();
         for (Option<?> option : options.all()) {
             changed |= option.commit();
         }
         if (changed) {
-            Config.save();
-            //? if fabric
-            /*Tessera.applySettingsChange(before, Config.Loaded.capture());*/
+            saving.save();
             afterSaving.run();
         }
         leave();
@@ -209,8 +206,7 @@ public final class TesseraConfigScreen extends Screen {
                     // Why, and on which versions it works, is all there is to say about one that cannot be had; with more, a small window cuts it off.
                     Component locked = option.reason();
                     control.active = locked == null; // grey when it is not
-                    control.setTooltip(Tooltip.create(locked == null ? option.tooltip() : option.broken() ? locked
-                            : Component.empty().append(Component.empty().append(locked).withStyle(ChatFormatting.GOLD)).append("\n\n").append(option.tooltip())));
+                    control.setTooltip(Tooltip.create(option.broken() ? locked : Option.under(locked, option.tooltip())));
                 });
                 addRenderableWidget(control);
                 icon("↶", "undo", x + controlWidth + 2, y, () -> option.locked() == null && option.changed(), option::undo);

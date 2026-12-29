@@ -32,8 +32,8 @@ public enum Module {
         off.put(Config.EVERYTHING_ON_GPU, false);
         off.put(Config.GPU_COMPRESSION, false);
         off.put(Config.ANIMATION_FRAMES_IN_VRAM, false);
-    }, "GpuPipeline", "GpuEncodeJob", "GpuBlocks", "GpuProgram", "GpuQuads", "GlState", "GpuAnimations", "GpuAtlasTask", "GpuStoreTask", "GpuFrames",
-            "GpuFrameBank", "UploadRelay", "GpuBc7Encoder", "ComputeBc7Encoder", "GpuEncoderCheck", "GpuDispatch", "GpuCapabilities", "GpuCompression"),
+    }, "GpuPipeline", "GpuEncodeJob", "GpuBlocks", "GpuProgram", "GpuQuads", "GlState", "GlFence", "GpuAnimations", "GpuAtlasTask", "GpuStoreTask", "GpuFrames",
+            "GpuFrameBank", "ShelfPages", "UploadRelay", "GpuBc7Encoder", "ComputeBc7Encoder", "GpuEncoderCheck", "GpuDispatch", "GpuCapabilities", "GpuCompression"),
     LAYOUT(off -> {
         off.put(Config.ARRANGE_ATLASES, false);
         off.put(Config.TRIM_ATLASES, false);

@@ -82,8 +82,11 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
         private final ByteBuffer texels;
         private final int width, height, blocksX, blockCount, effort;
         private final ByteBuffer out;
-        /** Dispatched and not read back yet, oldest first: {fence, first block, block count}. */
-        private final ArrayDeque<long[]> inFlight = new ArrayDeque<>();
+        private record Slice(GlFence fence, int first, int count) {
+        }
+
+        /** Dispatched and not read back yet, oldest first. */
+        private final ArrayDeque<Slice> inFlight = new ArrayDeque<>();
         private int source, blocks;
         /** First block not dispatched yet, and texel rows already uploaded. */
         private int next, uploadedRows, back;
@@ -125,19 +128,17 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
             try {
                 GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, blocks);
                 while (!inFlight.isEmpty()) {
-                    long[] slice = inFlight.peekFirst();
-                    int state = GL32.glClientWaitSync(slice[0], waitNanos > 0 ? GL32.GL_SYNC_FLUSH_COMMANDS_BIT : 0, back == slice[1] ? waitNanos : 0);
-                    if (state == GL32.GL_TIMEOUT_EXPIRED) {
+                    Slice slice = inFlight.peekFirst();
+                    GlFence.State state = slice.fence.state(back == slice.first ? waitNanos : 0);
+                    if (state == GlFence.State.BUSY) {
                         break;
                     }
-                    if (state == GL32.GL_WAIT_FAILED) {
+                    if (state == GlFence.State.FAILED) {
                         throw new IllegalStateException("waiting on a GPU encode fence failed");
                     }
                     inFlight.removeFirst();
-                    GL32.glDeleteSync(slice[0]);
-                    GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, slice[1] * 16,
-                            out.slice((int) slice[1] * 16, (int) slice[2] * 16));
-                    back += (int) slice[2];
+                    GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, slice.first * 16L, out.slice(slice.first * 16, slice.count * 16));
+                    back += slice.count;
                 }
                 if (next < blockCount && inFlight.size() < SLICES_IN_FLIGHT) {
                     bindPass(width, height, blocksX, blockCount, effort, source, blocks);
@@ -154,7 +155,7 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
                         GL30.glUniform1ui(uBlockOffset, next);
                         GL43.glDispatchCompute((count + LOCAL_SIZE - 1) / LOCAL_SIZE, 1, 1);
                         GL42.glMemoryBarrier(GL42.GL_BUFFER_UPDATE_BARRIER_BIT);
-                        inFlight.addLast(new long[]{GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0), next, count});
+                        inFlight.addLast(new Slice(new GlFence(), next, count));
                         next += count;
                     }
                     GL11.glFlush();
@@ -180,9 +181,7 @@ public final class ComputeBc7Encoder implements GpuBc7Encoder {
 
         @Override
         public void release() {
-            for (long[] slice : inFlight) {
-                GL32.glDeleteSync(slice[0]);
-            }
+            inFlight.forEach(slice -> slice.fence.delete());
             inFlight.clear();
             if (source != 0) {
                 GL15.glDeleteBuffers(source);

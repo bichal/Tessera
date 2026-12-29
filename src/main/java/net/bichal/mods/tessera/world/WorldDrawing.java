@@ -47,7 +47,7 @@ public final class WorldDrawing {
     /** What the setting says, for what is made once. */
     public static boolean wanted() {
         if (available == null) {
-            available = ModCompat.worldMod() == null;
+            available = !ModCompat.drawsWorld();
         }
         return available && Config.get(Config.FASTER_WORLD) && !Health.failed(Module.WORLD);
     }

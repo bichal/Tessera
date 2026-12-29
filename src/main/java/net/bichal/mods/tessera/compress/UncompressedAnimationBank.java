@@ -8,23 +8,17 @@ import net.bichal.mods.tessera.compat.Vulkan;
 import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
-import net.bichal.mods.tessera.vram.VramBudgetEngine;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
-import org.lwjgl.opengl.GL43C;
 import org.lwjgl.system.MemoryUtil;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -34,8 +28,8 @@ import java.util.Map;
  *
  * <p>Covers both non-interpolated AND interpolated sprites:
  * <ul>
- *   <li>On OpenGL 4.3 / {@code GL_ARB_copy_image}, packs uploaded keyframes and blended RGBA8 steps into shared
- *       {@code GL_RGBA8} VRAM pages and replays every repeat with a single GPU-to-GPU {@code glCopyImageSubData}
+ *   <li>On OpenGL 4.3 / {@code GL_ARB_copy_image}, packs uploaded keyframes and blended RGBA8 steps into
+ *       {@link ShelfPages} and replays every repeat with a single GPU-to-GPU {@code glCopyImageSubData}
  *       (skipping both vanilla's CPU pixel blending and CPU-to-GPU uploads on steady-state ticks).</li>
  *   <li>When {@code glCopyImageSubData} is unavailable (e.g. macOS / GL 3.2–4.2) or VRAM pages are full, blends
  *       directly from native pixel memory and uploads via {@link AnimationPboRing}.</li>
@@ -45,14 +39,9 @@ import java.util.Map;
  */
 final class UncompressedAnimationBank {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/RgbaFrameBank");
-
-    private static final int LEAST_PAGE_SIZE = 128, MOST_PAGE_SIZE = 2048;
-    private static final long MIN_LIMIT_BYTES = 64L << 20;
-    private static final int MAX_EVICTIONS = 8;
+    private static final int LEAST_PAGE_SIZE = 128;
 
     private static final Map<TextureAtlas, AtlasBank> BANKS = new IdentityHashMap<>();
-    private static long totalBytes;
 
     private static ByteBuffer scratch;
     private static int scratchBytes;
@@ -62,10 +51,6 @@ final class UncompressedAnimationBank {
     private static int cycleAtlasId;
 
     private UncompressedAnimationBank() {
-    }
-
-    static long totalBytes() {
-        return totalBytes;
     }
 
     static void beginCycle(TextureAtlas atlas) {
@@ -128,7 +113,7 @@ final class UncompressedAnimationBank {
             texels += shown * contents.width() * contents.height();
             side = Math.max(side, Math.max(contents.width(), contents.height()));
         }
-        return pageSize(texels, side, Math.min(MOST_PAGE_SIZE, GpuCapabilities.maxTextureSize()));
+        return pageSize(texels, side, Math.min(ShelfPages.MOST_SIDE, GpuCapabilities.maxTextureSize()));
     }
 
     /**
@@ -161,6 +146,10 @@ final class UncompressedAnimationBank {
             GlTextures.bindTexture(atlasId);
             boundThisCycle = true;
         }
+        resetUnpackOnce();
+    }
+
+    private static void resetUnpackOnce() {
         if (!unpackResetThisCycle) {
             GlTextures.resetUnpackState();
             unpackResetThisCycle = true;
@@ -199,22 +188,8 @@ final class UncompressedAnimationBank {
         boolean own = images == contents.byMipLevel;
         AtlasBank bank = bankOf(atlas);
         long frameKey = own ? (((long) (frameX / w) << 32) | ((frameY / h) & 0xFFFFFFFFL)) : -1L;
-
-        // Skip redundant upload if this exact keyframe is already showing on the atlas.
-        if (own) {
-            Long prev = bank.shown.get(contents);
-            if (prev != null && prev == frameKey) {
-                return true;
-            }
-        }
-
-        // Fast path: cached GPU-to-GPU copy across every mip level.
-        if (own && bank.copyEnabled) {
-            long[] slots = bank.lookupSlots(contents, frameKey, images.length);
-            if (slots != null && bank.copyLevels(slots, atlasId, x, y, w, h)) {
-                bank.shown.put(contents, frameKey);
-                return true;
-            }
+        if (own && bank.show(contents, frameKey, images.length, atlasId, x, y)) {
+            return true;
         }
 
         // Verify all mip images expose raw RGBA pointers before cancelling vanilla.
@@ -230,35 +205,8 @@ final class UncompressedAnimationBank {
             }
         }
 
-        long[] newSlots = own && bank.copyEnabled ? new long[images.length] : null;
-        boolean allCached = newSlots != null;
-        int evictions = bank.evictions;
-        for (int level = 0; level < images.length; level++) {
-            NativeImage img = images[level];
-            int lw = Math.max(1, w >> level), lh = Math.max(1, h >> level);
-            int fx = frameX >> level, fy = frameY >> level;
-            long srcBase = GameSprites.texels(img);
-            int srcStride = img.getWidth();
-            long tightAddr = packRows(srcBase, srcStride, fx, fy, lw, lh);
-            int bytes = lw * lh * 4;
-            if (allCached) {
-                long slot = bank.fill(atlasId, lw, lh, tightAddr, bytes);
-                if (slot != 0L && bank.copySlot(slot, atlasId, level, x >> level, y >> level, lw, lh)) {
-                    newSlots[level] = slot;
-                    continue;
-                }
-                allCached = false;
-            }
-            uploadDirect(atlasId, level, x >> level, y >> level, lw, lh, tightAddr, bytes);
-        }
-        if (allCached && evictions == bank.evictions) { // else the page of an earlier level may be another frame's by now
-            bank.putSlots(contents, frameKey, newSlots);
-        }
-        if (own) {
-            bank.shown.put(contents, frameKey);
-        } else {
-            bank.shown.remove(contents);
-        }
+        bank.draw(contents, own ? frameKey : null, images.length, atlasId, x, y,
+                (level, lw, lh) -> packRows(GameSprites.texels(images[level]), images[level].getWidth(), frameX >> level, frameY >> level, lw, lh));
         return true;
     }
 
@@ -290,18 +238,8 @@ final class UncompressedAnimationBank {
         AnimationReader.Frame frame = AnimationFrames.blendAt(timeline, index, subFrame, Integer.MAX_VALUE);
         long key = AnimationFrames.key(frame);
 
-        Long prev = bank.shown.get(contents);
-        if (prev != null && prev == key) {
+        if (bank.show(contents, key, images.length, atlasId, x, y)) {
             return true;
-        }
-
-        // Steady-state hit: ZERO CPU blending and ZERO CPU-to-GPU upload!
-        if (bank.copyEnabled) {
-            long[] slots = bank.lookupSlots(contents, key, images.length);
-            if (slots != null && bank.copyLevels(slots, atlasId, x, y, w, h)) {
-                bank.shown.put(contents, key);
-                return true;
-            }
         }
 
         // Validate every mip level before cancelling vanilla.
@@ -320,32 +258,9 @@ final class UncompressedAnimationBank {
             }
         }
 
-        long[] newSlots = bank.copyEnabled ? new long[images.length] : null;
-        boolean allCached = newSlots != null;
-        int evictions = bank.evictions;
-        double progress = frame.progress();
-        for (int level = 0; level < images.length; level++) {
-            NativeImage img = images[level];
-            int lw = Math.max(1, w >> level), lh = Math.max(1, h >> level);
-            long srcBase = GameSprites.texels(img);
-            int stride = img.getWidth();
-            long blendedAddr = blendRows(srcBase, stride, frame.column() * lw, frame.row() * lh,
-                    frame.nextColumn() * lw, frame.nextRow() * lh, lw, lh, progress);
-            int bytes = lw * lh * 4;
-            if (allCached) {
-                long slot = bank.fill(atlasId, lw, lh, blendedAddr, bytes);
-                if (slot != 0L && bank.copySlot(slot, atlasId, level, x >> level, y >> level, lw, lh)) {
-                    newSlots[level] = slot;
-                    continue;
-                }
-                allCached = false;
-            }
-            uploadDirect(atlasId, level, x >> level, y >> level, lw, lh, blendedAddr, bytes);
-        }
-        if (allCached && evictions == bank.evictions) { // as above
-            bank.putSlots(contents, key, newSlots);
-        }
-        bank.shown.put(contents, key);
+        bank.draw(contents, key, images.length, atlasId, x, y,
+                (level, lw, lh) -> blendRows(GameSprites.texels(images[level]), images[level].getWidth(), frame.column() * lw, frame.row() * lh,
+                        frame.nextColumn() * lw, frame.nextRow() * lh, lw, lh, frame.progress()));
         return true;
     }
 
@@ -365,274 +280,138 @@ final class UncompressedAnimationBank {
         return dstAddr;
     }
 
-    /** Fast native-memory RGBA8 blend matching vanilla's MIX_DOUBLE (<=1.21.1) or LERP_FLOAT (1.21.2-1.21.10). */
+    /** Two frames mixed as the game does, in scratch memory. */
     private static long blendRows(long srcBase, int stride, int ax, int ay, int bx, int by, int lw, int lh, double weight) {
-        ByteBuffer dst = scratch(lw * lh * 4);
-        long dstAddr = MemoryUtil.memAddress(dst);
-        long rowStride = 4L * stride;
-        long baseA = srcBase + 4L * ((long) ay * stride + ax);
-        long baseB = srcBase + 4L * ((long) by * stride + bx);
-        boolean lerpFloat = AnimationFrames.BLEND == AnimationFrames.Blend.LERP_FLOAT;
-        float wf = (float) weight;
-        double d = 1.0 - weight;
-        double invD = 1.0 - d;
-        long out = dstAddr;
+        long dstAddr = MemoryUtil.memAddress(scratch(lw * lh * 4)), out = dstAddr;
         for (int y = 0; y < lh; y++) {
-            long ra = baseA + y * rowStride;
-            long rb = baseB + y * rowStride;
-            for (int x = 0; x < lw; x++, ra += 4L, rb += 4L, out += 4L) {
-                int pa = MemoryUtil.memGetInt(ra);
-                int pb = MemoryUtil.memGetInt(rb);
-                if (pa == pb) {
-                    MemoryUtil.memPutInt(out, pa);
-                    continue;
-                }
-                int res;
-                if (lerpFloat) {
-                    int r = (pa & 0xFF) + (int) Math.floor(wf * ((pb & 0xFF) - (pa & 0xFF)));
-                    int g = ((pa >>> 8) & 0xFF) + (int) Math.floor(wf * (((pb >>> 8) & 0xFF) - ((pa >>> 8) & 0xFF)));
-                    int b = ((pa >>> 16) & 0xFF) + (int) Math.floor(wf * (((pb >>> 16) & 0xFF) - ((pa >>> 16) & 0xFF)));
-                    int a = ((pa >>> 24) & 0xFF) + (int) Math.floor(wf * (((pb >>> 24) & 0xFF) - ((pa >>> 24) & 0xFF)));
-                    res = (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16) | ((a & 0xFF) << 24);
-                } else {
-                    int r = (int) (d * (pa & 0xFF) + invD * (pb & 0xFF));
-                    int g = (int) (d * ((pa >>> 8) & 0xFF) + invD * ((pb >>> 8) & 0xFF));
-                    int b = (int) (d * ((pa >>> 16) & 0xFF) + invD * ((pb >>> 16) & 0xFF));
-                    res = (pa & 0xFF000000) | (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16);
-                }
-                MemoryUtil.memPutInt(out, res);
+            long current = srcBase + 4L * ((long) (ay + y) * stride + ax);
+            long next = srcBase + 4L * ((long) (by + y) * stride + bx);
+            for (int x = 0; x < lw; x++, current += 4L, next += 4L, out += 4L) {
+                MemoryUtil.memPutInt(out, AnimationFrames.blend(AnimationFrames.BLEND, MemoryUtil.memGetInt(current),
+                        MemoryUtil.memGetInt(next), weight));
             }
         }
         return dstAddr;
     }
 
-    private static void uploadDirect(int atlasId, int level, int x, int y, int lw, int lh, long srcAddr, int bytes) {
+    private static void uploadDirect(int atlasId, int level, int x, int y, int lw, int lh, long srcAddr) {
         ensureBoundAndUnpack(atlasId);
-        if (!AnimationPboRing.uploadRgba(level, x, y, lw, lh, srcAddr, bytes)) {
-            GL11.nglTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, lw, lh, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, srcAddr);
-        }
+        AnimationPboRing.uploadTexels(level, x, y, lw, lh, srcAddr);
         if (TesseraSelfTest.ENABLED) {
             AnimationStats.uploads++;
         }
     }
 
-    private static final class AtlasBank {
-        private final String atlasName;
-        private final int pageSize;
-        private final long pageBytes;
-        private final long maxBytes;
-        private final boolean copyEnabled;
-        private final List<Integer> pages = new ArrayList<>();
-        private final List<List<SlotKey>> pageEntries = new ArrayList<>();
-        private final List<int[]> shelves = new ArrayList<>();
-        private final Map<SpriteContents, Map<Long, long[]>> slots = new IdentityHashMap<>();
-        private final Map<SpriteContents, Long> shown = new IdentityHashMap<>();
-        private final Map<SpriteContents, AnimationReader.Timeline> timelines = new IdentityHashMap<>();
-        private final Map<SpriteContents, Boolean> timelineChecked = new IdentityHashMap<>();
-        private int page = -1;
-        private int top;
-        private int evictions;
-        private boolean bankDisabled;
-        private boolean probedCopy;
+    /** The texels of a level of a frame, row after row, until the next call. */
+    @FunctionalInterface
+    private interface Texels {
+        long of(int level, int width, int height);
+    }
 
-        private record SlotKey(SpriteContents sprite, long key) {
-        }
+    /** A frame in the bank, and where each of its levels is. */
+    private record Kept(SpriteContents sprite, long key, long[] places) {
+    }
+
+    private static final class AtlasBank {
+        private final ShelfPages<Kept> pages;
+        private final Map<SpriteContents, Map<Long, Kept>> kept = new IdentityHashMap<>();
+        private final Map<SpriteContents, Long> shown = new IdentityHashMap<>();
+        /** Null for those that are not blended. */
+        private final Map<SpriteContents, AnimationReader.Timeline> timelines = new IdentityHashMap<>();
 
         AtlasBank(String atlasName, int pageSize) {
-            this.atlasName = atlasName;
-            this.pageSize = pageSize;
-            this.pageBytes = 4L * pageSize * pageSize;
-            this.maxBytes = Math.max(MIN_LIMIT_BYTES, 2L * Config.get(Config.ANIMATION_MEMORY_MB) << 20);
-            this.copyEnabled = GpuCapabilities.supportsCopyImage();
-        }
-
-        AnimationReader.Timeline timelineOf(SpriteContents contents) {
-            if (!timelineChecked.containsKey(contents)) {
-                timelineChecked.put(contents, Boolean.TRUE);
-                AnimationReader.Timeline tl = AnimationReader.legacyTimeline(contents);
-                if (tl != null && tl.interpolated()) {
-                    timelines.put(contents, tl);
-                }
-            }
-            return timelines.get(contents);
-        }
-
-        long[] lookupSlots(SpriteContents sprite, long key, int levels) {
-            if (bankDisabled) {
-                return null;
-            }
-            Map<Long, long[]> byKey = slots.get(sprite);
-            if (byKey == null) {
-                return null;
-            }
-            long[] arr = byKey.get(key);
-            return arr != null && arr.length == levels ? arr : null;
-        }
-
-        void putSlots(SpriteContents sprite, long key, long[] levelSlots) {
-            slots.computeIfAbsent(sprite, ignored -> new HashMap<>()).put(key, levelSlots);
-            // Record ownership on every page that holds a level of this frame so per-page eviction stays consistent.
-            int lastPage = -1;
-            for (long s : levelSlots) {
-                if (s == 0L) {
-                    continue;
-                }
-                int p = (int) ((s >>> 48) - 1);
-                if (p >= 0 && p < pageEntries.size() && p != lastPage) {
-                    pageEntries.get(p).add(new SlotKey(sprite, key));
-                    lastPage = p;
-                }
-            }
-        }
-
-        /** Copies every level of a frame in the bank; false when the caller has to upload them. */
-        boolean copyLevels(long[] levelSlots, int atlasId, int x, int y, int w, int h) {
-            for (int level = 0; level < levelSlots.length; level++) {
-                if (levelSlots[level] != 0L && !copySlot(levelSlots[level], atlasId, level, x >> level, y >> level,
-                        Math.max(1, w >> level), Math.max(1, h >> level))) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        /** False when it could not be copied: the bank is empty and off then. */
-        boolean copySlot(long slot, int atlasId, int level, int x, int y, int w, int h) {
-            int p = (int) ((slot >>> 48) - 1);
-            int sx = (int) ((slot >>> 24) & 0xFFFFFF);
-            int sy = (int) (slot & 0xFFFFFF);
-            if (!probedCopy) {
-                GpuCapabilities.clearGlErrors();
-            }
-            GL43C.glCopyImageSubData(pages.get(p), GL11.GL_TEXTURE_2D, 0, sx, sy, 0,
-                    atlasId, GL11.GL_TEXTURE_2D, level, x, y, 0, w, h, 1);
-            if (!probedCopy) {
-                probedCopy = true;
-                if (GL11.glGetError() != GL11.GL_NO_ERROR) {
-                    LOGGER.warn("RGBA frame bank for {} disabled: glCopyImageSubData failed", atlasName);
-                    release();
-                    bankDisabled = true;
-                    return false;
-                }
-            }
-            if (TesseraSelfTest.ENABLED) {
-                AnimationStats.bankCopies++;
-            }
-            return true;
-        }
-
-        long fill(int atlasId, int w, int h, long srcAddr, int bytes) {
-            if (bankDisabled || w > pageSize || h > pageSize) {
-                return 0L;
-            }
-            int[] pos = allocate(atlasId, w, h);
-            if (pos == null) {
-                return 0L;
-            }
-            GlTextures.bindTexture(pages.get(pos[0]));
-            boundThisCycle = false;
-            if (!unpackResetThisCycle) {
-                GlTextures.resetUnpackState();
-                unpackResetThisCycle = true;
-            }
-            if (!AnimationPboRing.uploadRgba(0, pos[1], pos[2], w, h, srcAddr, bytes)) {
-                GL11.nglTexSubImage2D(GL11.GL_TEXTURE_2D, 0, pos[1], pos[2], w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, srcAddr);
-            }
-            GlTextures.bindTexture(atlasId);
-            boundThisCycle = true;
-            if (TesseraSelfTest.ENABLED) {
-                AnimationStats.bankFills++;
-            }
-            // Encode page as (page + 1) so 0L always means "not cached".
-            return ((long) (pos[0] + 1) << 48) | ((long) pos[1] << 24) | pos[2];
-        }
-
-        private int[] allocate(int atlasId, int w, int h) {
-            int[] pos = place(w, h);
-            if (pos != null) {
-                return pos;
-            }
-            boolean budget = VramBudgetEngine.withinBudget(totalBytes + GpuFrameBank.totalBytes() + pageBytes);
-            if ((long) (pages.size() + 1) * pageBytes <= maxBytes && budget) {
-                GpuCapabilities.clearGlErrors();
+            this.pages = new ShelfPages<>(atlasName, pageSize, 4L * pageSize * pageSize, (atlasId, texture) -> {
                 // In the atlas's own format: the game asks for GL_RGBA, and Mesa does not copy between that and GL_RGBA8.
                 GlTextures.bindTexture(atlasId);
                 int format = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT);
-                int id = GL11.glGenTextures();
-                GlTextures.bindTexture(id);
-                boundThisCycle = false;
+                GlTextures.bindTexture(texture);
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0); // whole, or nothing is copied from it
-                GL11.nglTexImage2D(GL11.GL_TEXTURE_2D, 0, format, pageSize, pageSize, 0,
-                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L);
-                if (GL11.glGetError() != GL11.GL_NO_ERROR) {
-                    GL11.glDeleteTextures(id);
-                    GlTextures.bindTexture(atlasId);
-                    boundThisCycle = true;
-                    LOGGER.warn("RGBA frame bank for {} disabled: page allocation failed", atlasName);
-                    bankDisabled = true;
-                    return null;
-                }
-                pages.add(id);
-                pageEntries.add(new ArrayList<>());
-                totalBytes += pageBytes;
-                page = pages.size() - 1;
-            } else if (pages.isEmpty()) {
-                bankDisabled = true;
-                return null;
-            } else if (++evictions > MAX_EVICTIONS * Math.max(1, pages.size())) {
-                release();
-                bankDisabled = true;
-                return null;
-            } else {
-                page = (page + 1) % pages.size();
-                List<SlotKey> evicted = pageEntries.get(page);
-                for (SlotKey sk : evicted) {
-                    Map<Long, long[]> byKey = slots.get(sk.sprite());
-                    if (byKey != null) {
-                        byKey.remove(sk.key());
-                    }
-                }
-                evicted.clear();
-            }
-            shelves.clear();
-            top = 0;
-            return place(w, h);
+                GL11.nglTexImage2D(GL11.GL_TEXTURE_2D, 0, format, pageSize, pageSize, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L);
+            }, this::forget);
         }
 
-        private int[] place(int w, int h) {
-            if (page < 0) {
-                return null;
+        AnimationReader.Timeline timelineOf(SpriteContents contents) {
+            AnimationReader.Timeline timeline = timelines.get(contents);
+            if (timeline == null && !timelines.containsKey(contents)) {
+                timeline = AnimationReader.legacyTimeline(contents);
+                timelines.put(contents, timeline = timeline != null && timeline.interpolated() ? timeline : null);
             }
-            for (int[] shelf : shelves) {
-                if (shelf[1] == h && shelf[2] + w <= pageSize) {
-                    int x = shelf[2];
-                    shelf[2] += w;
-                    return new int[]{page, x, shelf[0]};
+            return timeline;
+        }
+
+        private void forget(Kept frame) {
+            Map<Long, Kept> frames = kept.get(frame.sprite);
+            if (frames != null) {
+                frames.remove(frame.key, frame); // unless it was put in once more since
+            }
+        }
+
+        /** Has a frame in the atlas that is there already, or that a copy on the GPU puts there: nothing is mixed or sent. */
+        boolean show(SpriteContents sprite, long key, int levels, int atlasId, int x, int y) {
+            Long before = shown.get(sprite);
+            if (before != null && before == key) {
+                return true;
+            }
+            Map<Long, Kept> frames = kept.get(sprite);
+            Kept frame = frames == null ? null : frames.get(key);
+            if (frame == null || frame.places.length != levels) {
+                return false;
+            }
+            for (int level = 0; level < levels; level++) {
+                if (!pages.copy(frame.places[level], atlasId, level, x >> level, y >> level,
+                        Math.max(1, sprite.width() >> level), Math.max(1, sprite.height() >> level))) {
+                    return false;
                 }
             }
-            if (top + h > pageSize) {
-                return null;
+            shown.put(sprite, key);
+            return true;
+        }
+
+        /**
+         * Draws a frame from its texels, and keeps it.
+         *
+         * @param key null for one that is not to be found again
+         */
+        void draw(SpriteContents sprite, Long key, int levels, int atlasId, int x, int y, Texels texels) {
+            long[] places = key != null && !pages.off() ? new long[levels] : null;
+            int evictions = pages.evictions();
+            for (int level = 0; level < levels; level++) {
+                int w = Math.max(1, sprite.width() >> level), h = Math.max(1, sprite.height() >> level);
+                long from = texels.of(level, w, h);
+                if (places != null) {
+                    places[level] = fill(atlasId, w, h, from);
+                    if (places[level] != ShelfPages.NOWHERE && pages.copy(places[level], atlasId, level, x >> level, y >> level, w, h)) {
+                        continue;
+                    }
+                    places = null;
+                }
+                uploadDirect(atlasId, level, x >> level, y >> level, w, h, from);
             }
-            shelves.add(new int[]{top, h, w});
-            int y = top;
-            top += h;
-            return new int[]{page, 0, y};
+            if (places != null && evictions == pages.evictions()) { // else the page of an earlier level may be another frame's by now
+                Kept frame = new Kept(sprite, key, places);
+                kept.computeIfAbsent(sprite, ignored -> new HashMap<>()).put(key, frame);
+                for (long place : places) {
+                    pages.belongs(place, frame);
+                }
+            }
+            if (key != null) {
+                shown.put(sprite, key);
+            } else {
+                shown.remove(sprite);
+            }
+        }
+
+        private long fill(int atlasId, int w, int h, long texels) {
+            long place = pages.fill(atlasId, w, h, (x, y) -> {
+                resetUnpackOnce();
+                AnimationPboRing.uploadTexels(0, x, y, w, h, texels);
+            });
+            boundThisCycle |= place != ShelfPages.NOWHERE; // the atlas is, after it
+            return place;
         }
 
         void release() {
-            for (int id : pages) {
-                GL11.glDeleteTextures(id);
-            }
-            totalBytes -= pages.size() * pageBytes;
-            pages.clear();
-            pageEntries.clear();
-            slots.clear();
-            shown.clear();
-            timelines.clear();
-            timelineChecked.clear();
-            shelves.clear();
-            page = -1;
-            top = 0;
+            pages.release();
         }
     }
 }

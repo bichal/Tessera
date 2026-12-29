@@ -33,7 +33,7 @@ final class Options {
     private final Supplier<Lock> inThisVersion = () -> Lock.version(GameVersions.OPENGL);
     private final Option.Bool compression = Option.Bool.inverted("compression", Config.DISABLE_NATIVE_COMPRESSION);
     private final Supplier<Lock> whileCompressing = () -> compression.value ? Lock.off(note("needsCompression")) : null;
-    private final Option.Number quality = new Option.Number(Config.COMPRESSION_QUALITY, 0, 8, 1, whileCompressing,
+    private final Option.Number quality = new Option.Number(Config.COMPRESSION_QUALITY, 1, whileCompressing,
             value -> value == 0 ? note("quality.fastest") : value == 8 ? note("quality.best")
                     : value.equals(Config.COMPRESSION_QUALITY.getDefault()) ? note("quality.default") : null);
     private final Option.Bool highQualityOpaque = new Option.Bool(Config.HIGH_QUALITY_OPAQUE, whileCompressing);
@@ -60,7 +60,7 @@ final class Options {
     /** A shader pack plays none of them, so the game's way is used then whatever the option says. */
     private final Supplier<Lock> withoutShaders = Lock.first(withoutAnimationMod, () -> !compressAnimated.value ? Lock.off(note("needsAnimated"))
             : animationsInShader.isOn() && !ShaderMods.packInUse() ? Lock.off(note("notWithShader")) : null);
-    private final Option.Number animationMemory = new Option.Number(Config.ANIMATION_MEMORY_MB, 8, 2048, 8, withoutShaders,
+    private final Option.Number animationMemory = new Option.Number(Config.ANIMATION_MEMORY_MB, 8, withoutShaders,
             value -> Component.literal("MB"));
     private final Option.Bool animationsInVram = new Option.Bool(Config.ANIMATION_FRAMES_IN_VRAM,
             Lock.first(inThisVersion, () -> animationMod != null ? Lock.otherMod("locked.otherMod", animationMod) : null,
@@ -72,7 +72,7 @@ final class Options {
 
     private final Option.Choice<MipFilter> mipmapFilter = new Option.Choice<>(Config.MIPMAP_FILTER, null);
     private final Supplier<Lock> withOwnMips = () -> mipmapFilter.value == MipFilter.GAME ? Lock.off(note("needsMipmapFilter")) : null;
-    private final Option.Number mipmapSharpness = new Option.Number(Config.MIPMAP_SHARPNESS, 0, 10, 1, withOwnMips, value -> null);
+    private final Option.Number mipmapSharpness = new Option.Number(Config.MIPMAP_SHARPNESS, 1, withOwnMips, value -> null);
     private final Option.Bool mipmapCoverage = new Option.Bool(Config.MIPMAP_COVERAGE, withOwnMips);
     private final Option.Number maxResolution = new Option.Number(Config.MAX_TEXTURE_RESOLUTION, SIZES, null,
             value -> value == 0 ? note("noLimit") : Component.literal("x"));
@@ -81,7 +81,7 @@ final class Options {
     private final Option.Choice<TextureFilter> textureFiltering = new Option.Choice<>(Config.TEXTURE_FILTERING, withOwnShaders);
     private final Option.Number anisotropy = new Option.Number(Config.ANISOTROPIC_FILTERING, List.of(0, 2, 4, 8, 16), withOwnShaders,
             value -> value == 0 ? note("off") : Component.literal("x"));
-    private final Option.Number mipmapBias = new Option.Number(Config.MIPMAP_BIAS, -20, 20, 1, withOwnShaders,
+    private final Option.Number mipmapBias = new Option.Number(Config.MIPMAP_BIAS, 1, withOwnShaders,
             value -> value == 0 ? null : Component.literal(String.format("(%+.1f)", value / 10.0)));
 
     private final Option.Bool evenSizes = new Option.Bool(Config.EVEN_TEXTURE_SIZES, null);
@@ -89,7 +89,7 @@ final class Options {
     private final Option.Bool fitToBudget = new Option.Bool(Config.FIT_TO_BUDGET, null);
     private final Option.Bool asyncUpload = new Option.Bool(Config.ASYNC_UPLOAD, withCpu);
 
-    private final Option.Number surfaceRelief = new Option.Number(Config.SURFACE_RELIEF, 0, 4, 1, withOwnShaders,
+    private final Option.Number surfaceRelief = new Option.Number(Config.SURFACE_RELIEF, 1, withOwnShaders,
             value -> value == 0 ? note("off") : null);
     private final Option.Bool reliefOutlines = new Option.Bool(Config.RELIEF_OUTLINES,
             Lock.first(surfaceRelief::locked, () -> surfaceRelief.value == 0 ? Lock.off(note("needsRelief")) : null));
@@ -112,7 +112,7 @@ final class Options {
             () -> releaseImages.value ? Lock.on(note("includedInImages")) : null);
     private final Option.Bool trimAtlases = new Option.Bool(Config.TRIM_ATLASES, null);
     private final Option.Bool vramBudgetAuto = new Option.Bool(Config.VRAM_BUDGET_AUTO, inThisVersion);
-    private final Option.Number vramBudget = new Option.Number(Config.VRAM_BUDGET_TARGET_MB, 64, 16384, 64, null,
+    private final Option.Number vramBudget = new Option.Number(Config.VRAM_BUDGET_TARGET_MB, 64, null,
             value -> Component.literal("MB"));
     final Option.Text cacheDirectory = new Option.Text(Config.CACHE_DIRECTORY);
     private final Option.Bool extendedDebug = new Option.Bool(Config.SHOW_EXTENDED_DEBUG_BREAKDOWN, null);

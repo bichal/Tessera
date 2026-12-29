@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import net.bichal.mods.tessera.compat.TesseraCompat;
+import net.bichal.mods.tessera.compress.gpu.GlFence;
 import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
 import org.lwjgl.opengl.GL11;
@@ -8,7 +9,6 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GL32;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -20,7 +20,7 @@ final class LooseReadback {
 
     private final LooseTexture texture;
     private int buffer;
-    private long fence;
+    private GlFence fence;
     private CompletableFuture<List<ByteBuffer>> encoded;
 
     /** Asks for the pixels; the texture is bound. */
@@ -43,7 +43,7 @@ final class LooseReadback {
         for (int face = 0; face < texture.faces(); face++) {
             GL11.glGetTexImage(texture.face(face), 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, texture.plainBytes(1) * face);
         }
-        fence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        fence = new GlFence();
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, previous);
         for (int i = 0; i < pack.length; i++) {
             GL11.glPixelStorei(pack[i], before[i]);
@@ -56,11 +56,11 @@ final class LooseReadback {
             return true;
         }
         if (encoded == null) {
-            int state = GL32.glClientWaitSync(fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, 0L);
-            if (state == GL32.GL_TIMEOUT_EXPIRED) {
+            GlFence.State state = fence.state(0L);
+            if (state == GlFence.State.BUSY) {
                 return false;
             }
-            ByteBuffer pixels = state == GL32.GL_WAIT_FAILED ? null : read();
+            ByteBuffer pixels = state == GlFence.State.FAILED ? null : read();
             if (pixels == null) {
                 LooseTextures.unread(texture);
                 return true;
@@ -119,9 +119,6 @@ final class LooseReadback {
             GL15.glDeleteBuffers(buffer);
             buffer = 0;
         }
-        if (fence != 0L) {
-            GL32.glDeleteSync(fence);
-            fence = 0L;
-        }
+        GlFence.delete(fence);
     }
 }

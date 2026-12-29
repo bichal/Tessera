@@ -114,6 +114,17 @@ abstract class Option<T> {
         value = original;
     }
 
+    /** Its key as other mods want names: small letters, and words apart. */
+    String id() {
+        return key.replaceAll("([A-Z]+)", "_$1").toLowerCase(Locale.ROOT);
+    }
+
+    /** What to say about something, below why it cannot be changed if there is a reason. */
+    static Component under(Component reason, Component tooltip) {
+        return reason == null ? tooltip : Component.empty()
+                .append(Component.empty().append(reason).withStyle(ChatFormatting.GOLD)).append("\n\n").append(tooltip);
+    }
+
     MutableComponent name() {
         return text(key);
     }
@@ -186,6 +197,10 @@ abstract class Option<T> {
             super(setting.name(), setting, lock);
         }
 
+        Class<E> type() {
+            return setting.getDefault().getDeclaringClass();
+        }
+
         private String keyOf(E constant) {
             return key + "." + constant.name().toLowerCase(Locale.ROOT);
         }
@@ -222,14 +237,18 @@ abstract class Option<T> {
         final List<Integer> values;
         private final Function<Integer, Component> after;
 
-        Number(Setting<Integer> setting, int min, int max, int step, Supplier<Lock> lock, Function<Integer, Component> after) {
-            this(setting, IntStream.rangeClosed(0, (max - min) / step).mapToObj(i -> min + i * step).toList(), lock, after);
+        /** From the least that the setting takes to the most. */
+        Number(Setting<Integer> setting, int step, Supplier<Lock> lock, Function<Integer, Component> after) {
+            this(setting, IntStream.rangeClosed(0, (setting.max() - setting.min()) / step).mapToObj(i -> setting.min() + i * step).toList(), lock, after);
         }
 
-        /** @param after the word for a value, or null for none */
+        /**
+         * @param values those to choose from, of which the setting has to take each
+         * @param after  the word for a value, or null for none
+         */
         Number(Setting<Integer> setting, List<Integer> values, Supplier<Lock> lock, Function<Integer, Component> after) {
             super(setting.name(), setting, lock);
-            this.values = values;
+            this.values = values.stream().filter(value -> value >= setting.min() && value <= setting.max()).toList();
             this.after = after;
         }
 

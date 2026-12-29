@@ -59,20 +59,21 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             return mixins;
         }
         //? <=1.21.10 {
-        if (any("sodium", "embeddium")) {
+        if (ModCompat.isLoaded("sodium") || ModCompat.isLoaded("embeddium")) {
             mixins.add("LegacySodiumOptionsMixin");
         }
         //?}
         String game = ModCompat.gameVersion();
+        boolean optifine = ModCompat.optifine();
         // Sodium and its forks sort quads in a way of their own. The file for 1.21.10 also loads on 1.21.5 to 1.21.8, where the
         // points to sort come in another form.
-        boolean sodium = any("sodium", "embeddium", "rubidium", "nvidium");
+        boolean sodium = ModCompat.sodium();
         if (!sodium /*? if =1.21.10 {*//*&& (game.equals("1.21.10") || game.equals("1.21.9"))*//*?}*/) {
             mixins.add("VertexSortingMixin");
         }
         // What draws batches in a way of its own.
-        boolean replaced = any("immediatelyfast", "iris", "oculus", "vulkanmod", "optifine", "optifabric") || optifine();
-        boolean worldMod = sodium || any("iris", "oculus", "vulkanmod", "optifine", "optifabric") || optifine();
+        boolean replaced = ModCompat.drawsBatches();
+        boolean worldMod = ModCompat.drawsWorld();
         if (!worldMod) {
             mixins.addAll(List.of("BlockTintCacheDataMixin", "BlockTintCacheMixin", "BiomeTintLevelMixin"));
             //? <26.4
@@ -82,7 +83,7 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             //? >=26.4
             /*mixins.addAll(List.of("LevelExtractorMixin", "SectionDirtyMixin"));*/
             //? >=1.21 && <1.21.10 {
-            if ((game.equals("1.21.1") || game.equals("1.21")) /*? if fabric {*//*&& !any("fabric-renderer-indigo")*//*?}*/) {
+            if ((game.equals("1.21.1") || game.equals("1.21")) /*? if fabric {*//*&& !ModCompat.isLoaded("fabric-renderer-indigo")*//*?}*/) {
                 mixins.addAll(List.of("SectionCompilerMixin", "MeshTargetsMixin", "WeightedBakedModelAccessor",
                         "RenderChunkMixin", "PalettedDataMixin", "SimpleBakedModelAccessor", "ModelBlockRendererAccessor"));
                 //? if neoforge
@@ -104,7 +105,7 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         // The file for 1.21.1 also loads on 1.21.2 to 1.21.4, where that class has another name and the game does not need it any
         // more. Sodium has the same.
         boolean later = List.of("1.21.2", "1.21.3", "1.21.4").contains(game);
-        if (!sodium && !optifine() && !later) {
+        if (!sodium && !optifine && !later) {
             mixins.add("ShaderInstanceMixin");
         }
         if (!replaced && !later) {
@@ -116,7 +117,7 @@ public final class OptionalMixins implements IMixinConfigPlugin {
             }
             //?}
         }
-        if (!sodium && !optifine()) { // Sodium does the same
+        if (!sodium && !optifine) { // Sodium does the same
             mixins.addAll(List.of("PoseStackMixin", "PoseMixin"));
         }
         if (replaced) {
@@ -169,20 +170,6 @@ public final class OptionalMixins implements IMixinConfigPlugin {
         }
         *///?}
         return mixins;
-    }
-
-    private static boolean any(String... ids) {
-        for (String id : ids) {
-            if (ModCompat.isLoaded(id)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** It is no mod for the loaders. */
-    private static boolean optifine() {
-        return OptionalMixins.class.getResource("/optifine/OptiFineTransformationService.class") != null;
     }
 
     @Override

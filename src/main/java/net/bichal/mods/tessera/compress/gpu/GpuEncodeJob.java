@@ -5,7 +5,6 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL21;
-import org.lwjgl.opengl.GL32;
 
 import java.nio.FloatBuffer;
 import java.util.Locale;
@@ -52,7 +51,7 @@ public final class GpuEncodeJob {
     private final int blocks;
     private int buffer, results, bands;
     private int blockTarget, decoded, errors, sums;
-    private long fence;
+    private GlFence fence;
     private int level, row;
     private double psnr = Double.NaN;
     private String detail = "";
@@ -131,8 +130,8 @@ public final class GpuEncodeJob {
                 row = 0;
             }
         }
-        if (drawn() && fence == 0L) {
-            fence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (drawn() && fence == null) {
+            fence = new GlFence();
         }
     }
 
@@ -204,13 +203,8 @@ public final class GpuEncodeJob {
         if (!drawn()) {
             return Verdict.RUNNING;
         }
-        if (fence != 0L) {
-            int state = GL32.glClientWaitSync(fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, 0L);
-            if (state == GL32.GL_TIMEOUT_EXPIRED) {
-                return Verdict.RUNNING;
-            }
-            GL32.glDeleteSync(fence);
-            fence = 0L;
+        if (fence != null && fence.state(0L) == GlFence.State.BUSY) {
+            return Verdict.RUNNING; // if it failed, reading waits by itself
         }
         FloatBuffer values = FloatBuffer.wrap(new float[bands * 4]);
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, results);
@@ -284,10 +278,7 @@ public final class GpuEncodeJob {
 
     /** Frees what is left. Safe to call twice. */
     public void release() {
-        if (fence != 0L) {
-            GL32.glDeleteSync(fence);
-            fence = 0L;
-        }
+        GlFence.delete(fence);
         if (errors != 0) {
             GpuBlocks.detach();
             GL11.glDeleteTextures(new int[]{blockTarget, decoded, errors, sums});

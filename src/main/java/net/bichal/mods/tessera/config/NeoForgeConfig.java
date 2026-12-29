@@ -21,7 +21,7 @@ final class NeoForgeConfig {
     private ModConfigSpec spec;
 
     Setting<Integer> integer(String key, int def, int min, int max, String comment) {
-        return setting(key, describe(key, comment).defineInRange(key, def, min, max));
+        return setting(key, describe(key, comment).defineInRange(key, def, min, max)).within(min, max);
     }
 
     Setting<Boolean> bool(String key, boolean def, String comment) {

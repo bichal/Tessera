@@ -19,6 +19,10 @@ public final class ModCompat {
     /** Mod ids Kerria is published under (Modrinth slug {@code kerria-opt}, CurseForge slug {@code kerria}). */
     private static final String[] KERRIA_IDS = {"kerria", "kerria_opt", "kerriaopt"};
 
+    private static final String[] SODIUM = {"sodium", "embeddium", "rubidium", "nvidium"};
+    /** What draws everything itself, or has shaders for it. */
+    private static final String[] RENDERERS = {"iris", "oculus", "vulkanmod"};
+
     private static volatile Boolean kerria;
 
     private ModCompat() {
@@ -28,13 +32,7 @@ public final class ModCompat {
     public static boolean isKerriaLoaded() {
         Boolean known = kerria;
         if (known == null) {
-            boolean found = false;
-            for (String id : KERRIA_IDS) {
-                if (isLoaded(id)) {
-                    found = true;
-                    break;
-                }
-            }
+            boolean found = first(KERRIA_IDS) != null;
             if (found) {
                 LOGGER.info("Kerria detected: atlases with animated textures stay uncompressed (RGBA8888).");
             }
@@ -45,25 +43,50 @@ public final class ModCompat {
 
     /** Name of the installed mod that draws the animations of the atlases itself, or null. */
     public static String animationMod() {
-        if (!isKerriaLoaded()) {
-            return null;
-        }
-        for (String id : KERRIA_IDS) {
-            if (isLoaded(id)) {
-                return nameOf(id);
-            }
-        }
-        return "Kerria";
+        String id = first(KERRIA_IDS);
+        return id == null ? null : nameOf(id);
     }
 
     /** Name of the installed mod that draws the world itself, or null. */
     public static String worldMod() {
-        for (String id : new String[]{"sodium", "embeddium", "rubidium", "iris", "oculus", "nvidium", "vulkanmod", "optifine"}) {
+        String id = first(SODIUM);
+        if (id == null) {
+            id = first(RENDERERS);
+        }
+        return id != null ? nameOf(id) : optifine() ? "OptiFine" : null;
+    }
+
+    // The questions below are asked while the hooks into the game are chosen as well, before the mods are there.
+
+    /** Sodium or one of its forks, which draw the world and sort its quads in ways of their own, and leave entities and the GUI to the game. */
+    public static boolean sodium() {
+        return first(SODIUM) != null;
+    }
+
+    /** Whether another mod draws the world: {@link #worldMod} has a name then. */
+    public static boolean drawsWorld() {
+        return sodium() || first(RENDERERS) != null || optifine();
+    }
+
+    /** Whether another mod draws the batches of entities and the GUI in a way of its own. */
+    public static boolean drawsBatches() {
+        return first(RENDERERS) != null || isLoaded("immediatelyfast") || optifine();
+    }
+
+    /** It is no mod for the loaders, but for OptiFabric. Its classes are looked for, not loaded: it may be too early. */
+    public static boolean optifine() {
+        return first("optifine", "optifabric") != null || ModCompat.class.getResource("/optifine/OptiFineTransformationService.class") != null
+                || ModCompat.class.getResource("/net/optifine/Config.class") != null;
+    }
+
+    /** The first of these mods that is installed, or null. */
+    private static String first(String... ids) {
+        for (String id : ids) {
             if (isLoaded(id)) {
-                return nameOf(id);
+                return id;
             }
         }
-        return TesseraCompat.hasClass("net.optifine.Config") || TesseraCompat.hasClass("optifine.OptiFineTransformationService") ? "OptiFine" : null;
+        return null;
     }
 
     /** What an installed mod calls itself in the mod list, or its id. */

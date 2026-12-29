@@ -200,6 +200,15 @@ public final class AtlasPixels implements AutoCloseable {
         return new AtlasPixels(ByteBuffer.wrap(pixels), last + 1, 0L);
     }
 
+    /** A row of a sprite as it is in the atlas: its edge texels repeat over the padding on both sides. */
+    static void paddedRow(TextureAtlasSprite sprite, int level, int contentWidth, int y, int padding, int[] row) {
+        GameSprites.spriteRow(sprite, level, contentWidth, y, row);
+        int end = padding + contentWidth;
+        System.arraycopy(row, 0, row, padding, contentWidth);
+        Arrays.fill(row, 0, padding, row[padding]);
+        Arrays.fill(row, end, end + padding, row[end - 1]);
+    }
+
     private static void assembleInJava(TextureAtlasSprite[] sprites, int level, byte[] pixels, int offset, int atlasWidth, int atlasHeight) {
         // Each sprite writes its own rectangle of the atlas, so groups of sprites are copied in
         // parallel. A rectangle that does not fit is left out.
@@ -228,13 +237,7 @@ public final class AtlasPixels implements AutoCloseable {
                     int sy = Math.max(0, Math.min(contentHeight - 1, y - padding));
                     if (sy != readY) {
                         readY = sy;
-                        // The sprite row goes in the middle; its edge texels repeat over the padding.
-                        GameSprites.spriteRow(sprite, level, contentWidth, sy, row);
-                        System.arraycopy(row, 0, row, padding, contentWidth);
-                        for (int x = 0; x < padding; x++) {
-                            row[x] = row[padding];
-                            row[padding + contentWidth + x] = row[padding + contentWidth - 1];
-                        }
+                        paddedRow(sprite, level, contentWidth, sy, padding, row);
                     }
                     atlasInts.put((originY + y) * atlasWidth + originX, row, 0, width);
                 }

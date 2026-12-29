@@ -52,7 +52,7 @@ final class FabricConfig {
             } catch (NumberFormatException e) {
                 return null;
             }
-        });
+        }).within(min, max);
     }
 
     Setting<Boolean> bool(String key, boolean def, String comment) {

@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Tessera's lines in the F3 screen: a summary (compression on or off, atlas
@@ -127,14 +128,7 @@ public final class DebugOverlay {
             if (cachedFacts == null) {
                 cachedFacts = List.copyOf(buildFacts());
             }
-            for (FactEntry entry : cachedFacts) {
-                displayer.addFactToGroup(group, entry.label(), fact -> {
-                    fact.value(entry.value());
-                    if (!entry.suffix().isEmpty()) {
-                        fact.text(entry.suffix());
-                    }
-                });
-            }
+            display(displayer, group, cachedFacts);
         });
     }
 
@@ -144,149 +138,129 @@ public final class DebugOverlay {
         Health.guard(Module.DEBUG, () -> {
             refreshLines();
             if (cachedBreakdownFacts == null) {
-                List<FactEntry> rows = new ArrayList<>();
-                perAtlasStats.entrySet().stream()
-                        .sorted((a, b) -> Long.compare(b.getValue().bytesSaved(), a.getValue().bytesSaved()))
-                        .forEach(entry -> {
-                            String shortName = entry.getKey();
-                            int slash = shortName.lastIndexOf('/');
-                            if (slash >= 0 && slash + 1 < shortName.length()) {
-                                shortName = shortName.substring(slash + 1);
-                            }
-                            double savedMB = entry.getValue().bytesSaved() / (1024.0 * 1024.0);
-                            double compressedMB = entry.getValue().compressedBytes() / (1024.0 * 1024.0);
-                            rows.add(new FactEntry(shortName, String.format("%.2f MB", compressedMB),
-                                    String.format(" (saved %.2f MB)", savedMB)));
-                        });
-                cachedBreakdownFacts = List.copyOf(rows);
+                cachedBreakdownFacts = atlases().map(entry -> new FactEntry(entry.getKey().substring(entry.getKey().lastIndexOf('/') + 1),
+                        String.format("%.2f MB", megabytes(entry.getValue().compressedBytes())),
+                        String.format(" (saved %.2f MB)", megabytes(entry.getValue().bytesSaved())))).toList();
             }
-            for (FactEntry entry : cachedBreakdownFacts) {
-                displayer.addFactToGroup(group, entry.label(), fact -> {
-                    fact.value(entry.value());
-                    if (!entry.suffix().isEmpty()) {
-                        fact.text(entry.suffix());
-                    }
-                });
-            }
+            display(displayer, group, cachedBreakdownFacts);
         });
+    }
+
+    private static void display(net.minecraft.client.gui.components.debug.DebugScreenDisplayer displayer,
+                                net.minecraft.client.gui.components.debug.DebugGroup group, List<FactEntry> facts) {
+        for (FactEntry entry : facts) {
+            displayer.addFactToGroup(group, entry.label(), fact -> {
+                fact.value(entry.value());
+                if (!entry.suffix().isEmpty()) {
+                    fact.text(entry.suffix());
+                }
+            });
+        }
     }
 
     private static List<FactEntry> buildFacts() {
         List<FactEntry> facts = new ArrayList<>();
-        if (!isCompressedAtlasActive) {
-            facts.add(new FactEntry("Compression", "Disabled", ""));
+        Status now = Status.now();
+        if (now.active) {
+            facts.add(new FactEntry("Atlas VRAM", String.format("%.2f / %.2f MB", now.atlases, now.before), String.format(" (%+.1f%%)", now.change)));
         } else {
-            double savedMB = bytesSavedByBC7 / (1024.0 * 1024.0);
-            double compressedMB = totalCompressedAtlasBytes / (1024.0 * 1024.0);
-            double originalMB = compressedMB + savedMB;
-            double change = originalMB > 0 ? -savedMB / originalMB * 100.0 : 0;
-            facts.add(new FactEntry("Atlas VRAM",
-                    String.format("%.2f / %.2f MB", compressedMB, originalMB),
-                    String.format(" (%+.1f%%)", change)));
+            facts.add(new FactEntry("Compression", "Disabled", ""));
         }
-        String filtering = TextureFiltering.description();
-        String mipmaps = SpriteMips.enabled()
-                ? Config.get(Config.MIPMAP_FILTER).name().toLowerCase(Locale.ROOT) : null;
-        if (filtering != null || mipmaps != null) {
-            String tex = (filtering == null ? "" : filtering)
-                    + (filtering != null && mipmaps != null ? ", " : "")
-                    + (mipmaps == null ? "" : mipmaps + " mips");
-            facts.add(new FactEntry("Textures", tex, ""));
+        if (now.filtering != null || now.mipmaps != null) {
+            facts.add(new FactEntry("Textures", now.filtering == null ? now.mipmaps + " mips"
+                    : now.mipmaps == null ? now.filtering : now.filtering + ", " + now.mipmaps + " mips", ""));
         }
-        String streaming = AtlasStreaming.description();
-        if (streaming != null) {
-            facts.add(new FactEntry("Mip streaming", streaming, ""));
+        if (now.streaming != null) {
+            facts.add(new FactEntry("Mip streaming", now.streaming, ""));
         }
-        long bankBytes = CompressedAnimationUploader.frameBankBytes();
-        long frameBytes = CompressedAnimationUploader.gpuAnimationBytes();
-        String encoder = GpuPipeline.enabled() ? "GPU"
-                : GpuPipeline.failure() != null ? "CPU" : stripColors(GpuCompression.overlayLabel());
-        String animSuffix = bankBytes > 0 ? String.format(" · %.0f MB bank", bankBytes / (1024.0 * 1024.0))
-                : frameBytes > 0 ? String.format(" · %.1f MB anim", frameBytes / (1024.0 * 1024.0)) : "";
-        facts.add(new FactEntry("Encoder", encoder, animSuffix));
-        int budgetTargetMB = VramBudgetEngine.getEffectiveBudgetMb();
-        double usedMB = (VramBudgetEngine.totalResidentBytes() + bankBytes + frameBytes) / (1024.0 * 1024.0);
-        String gpuVram = getPlainHardwareVramUsage();
-        String budgetSuffix = !"N/A".equals(gpuVram) ? " · GPU " + gpuVram : " (" + VramBudgetEngine.budgetSource() + ")";
-        facts.add(new FactEntry("VRAM Budget", String.format("%.0f / %d MB", usedMB, budgetTargetMB), budgetSuffix));
-        long animatedBytes = CompressedAtlases.keptForAnimationsBytes();
-        if (animatedBytes > 0) {
-            facts.add(new FactEntry("Animated RGBA", String.format("%.2f MB", animatedBytes / (1024.0 * 1024.0)),
-                    ModCompat.isKerriaLoaded() ? " (Kerria)" : ""));
+        facts.add(new FactEntry("Encoder", GpuPipeline.enabled() ? "GPU"
+                : GpuPipeline.failure() != null ? "CPU" : GpuCompression.overlayLabel().replaceAll("§.", ""),
+                now.bank > 0 ? String.format(" · %.0f MB bank", now.bank) : now.frames > 0 ? String.format(" · %.1f MB anim", now.frames) : ""));
+        getHardwareVramUsage();
+        facts.add(new FactEntry("VRAM Budget", String.format("%.0f / %d MB", now.used, now.budget),
+                "N/A".equals(cachedPlainHardwareVram) ? " (" + VramBudgetEngine.budgetSource() + ")" : " · GPU " + cachedPlainHardwareVram));
+        if (now.uncompressed > 0) {
+            facts.add(new FactEntry("Animated RGBA", String.format("%.2f MB", now.uncompressed), ModCompat.isKerriaLoaded() ? " (Kerria)" : ""));
         }
-        List<Health.Failure> failures = Health.failures();
-        if (!failures.isEmpty()) {
-            facts.add(new FactEntry("Turned off", failures.stream().map(f -> f.module().key()).collect(Collectors.joining(", ")), ""));
+        if (!now.failed.isEmpty()) {
+            facts.add(new FactEntry("Turned off", now.failed, ""));
         }
         return facts;
     }
 
-    private static String stripColors(String s) {
-        return s == null ? "" : s.replaceAll("§.", "");
+    *///?}
+
+    /**
+     * What there is to say, for either way of writing it. In MB.
+     *
+     * @param atlases      what they take, and {@code before} what they would without Tessera
+     * @param change       between the two, in percent
+     * @param filtering    null without; so {@code mipmaps} and {@code streaming}
+     * @param uncompressed atlases kept as they are for their animations
+     * @param bank         frames of animations that are copied on the GPU, and {@code frames} those that are drawn there
+     * @param failed       parts of Tessera that are turned off, or an empty text
+     */
+    private record Status(boolean active, double atlases, double before, double change, String filtering, String mipmaps, String streaming,
+                          double uncompressed, double bank, double frames, double used, int budget, String failed) {
+
+        static Status now() {
+            double atlases = megabytes(totalCompressedAtlasBytes), saved = megabytes(bytesSavedByBC7), before = atlases + saved;
+            long bank = CompressedAnimationUploader.frameBankBytes(), frames = CompressedAnimationUploader.gpuAnimationBytes();
+            return new Status(isCompressedAtlasActive, atlases, before, before > 0 ? -saved / before * 100.0 : 0, TextureFiltering.description(),
+                    SpriteMips.enabled() ? Config.get(Config.MIPMAP_FILTER).name().toLowerCase(Locale.ROOT) : null, AtlasStreaming.description(),
+                    megabytes(CompressedAtlases.keptForAnimationsBytes()), megabytes(bank), megabytes(frames),
+                    megabytes(VramBudgetEngine.totalResidentBytes() + bank + frames), VramBudgetEngine.getEffectiveBudgetMb(),
+                    Health.failures().stream().map(failure -> failure.module().key()).collect(Collectors.joining(", ")));
+        }
     }
 
-    private static String getPlainHardwareVramUsage() {
-        getHardwareVramUsage();
-        return cachedPlainHardwareVram;
+    private static double megabytes(long bytes) {
+        return bytes / (1024.0 * 1024.0);
     }
-    *///?}
+
+    /** The one that saves most comes first. */
+    private static Stream<Map.Entry<String, AtlasStats>> atlases() {
+        return perAtlasStats.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue().bytesSaved(), a.getValue().bytesSaved()));
+    }
 
     private static List<String> buildSummaryLines() {
         List<String> lines = new ArrayList<>();
         lines.add(TITLE);
-
-        int budgetTargetMB = VramBudgetEngine.getEffectiveBudgetMb();
-
+        Status now = Status.now();
         // Whether anything was compressed is what counts, not the platform: macOS takes BC1 for
         // opaque atlases, ARM GPUs take ASTC.
-        if (!isCompressedAtlasActive) {
-            lines.add("Compression: §cDISABLED§r");
-        } else {
+        if (now.active) {
+            double saved = now.before - now.atlases;
             lines.add("Compression: §aENABLED§r");
-
-            double savedMB = bytesSavedByBC7 / (1024.0 * 1024.0);
-            double compressedMB = totalCompressedAtlasBytes / (1024.0 * 1024.0);
-            double originalMB = compressedMB + savedMB;
-            double change = originalMB > 0 ? -savedMB / originalMB * 100.0 : 0;
-
             lines.add(String.format("Atlas VRAM: §b%.2f MB§r / §7%.2f MB§r (%s%+.1f%%§r)",
-                    compressedMB, originalMB, change > 0 ? "§c" : "§a", change));
-            lines.add(String.format(savedMB < 0 ? "Extra: §c%.2f MB§r" : "Saved: §a%.2f MB§r", Math.abs(savedMB)));
+                    now.atlases, now.before, now.change > 0 ? "§c" : "§a", now.change));
+            lines.add(String.format(saved < 0 ? "Extra: §c%.2f MB§r" : "Saved: §a%.2f MB§r", Math.abs(saved)));
+        } else {
+            lines.add("Compression: §cDISABLED§r");
         }
-        String filtering = TextureFiltering.description();
-        String mipmaps = SpriteMips.enabled()
-                ? Config.get(Config.MIPMAP_FILTER).name().toLowerCase(Locale.ROOT) : null;
-        if (filtering != null || mipmaps != null) {
-            lines.add("Textures: §b" + (filtering == null ? "" : filtering) + (filtering != null && mipmaps != null ? "§r, §b" : "")
-                    + (mipmaps == null ? "" : mipmaps + " mipmaps") + "§r");
+        if (now.filtering != null || now.mipmaps != null) {
+            lines.add("Textures: §b" + (now.filtering == null ? now.mipmaps + " mipmaps"
+                    : now.mipmaps == null ? now.filtering : now.filtering + "§r, §b" + now.mipmaps + " mipmaps") + "§r");
         }
-        String streaming = AtlasStreaming.description();
-        if (streaming != null) {
-            lines.add("Mip streaming: §b" + streaming + "§r");
+        if (now.streaming != null) {
+            lines.add("Mip streaming: §b" + now.streaming + "§r");
         }
-        List<Health.Failure> failures = Health.failures();
-        if (!failures.isEmpty()) {
-            lines.add("§cTurned off, see the settings: " + failures.stream().map(failure -> failure.module().key())
-                    .collect(Collectors.joining(", ")) + "§r");
+        if (!now.failed.isEmpty()) {
+            lines.add("§cTurned off, see the settings: " + now.failed + "§r");
         }
-        long animatedBytes = CompressedAtlases.keptForAnimationsBytes();
-        if (animatedBytes > 0) {
-            lines.add(String.format("Animated atlases (RGBA): §7%.2f MB§r%s", animatedBytes / (1024.0 * 1024.0),
-                    ModCompat.isKerriaLoaded() ? " §7(Kerria)§r" : ""));
+        if (now.uncompressed > 0) {
+            lines.add(String.format("Animated atlases (RGBA): §7%.2f MB§r%s", now.uncompressed, ModCompat.isKerriaLoaded() ? " §7(Kerria)§r" : ""));
         }
-        long bankBytes = CompressedAnimationUploader.frameBankBytes();
-        if (bankBytes > 0) {
-            lines.add(String.format("Animation frame bank (GPU): §e%.0f MB§r", bankBytes / (1024.0 * 1024.0)));
+        if (now.bank > 0) {
+            lines.add(String.format("Animation frame bank (GPU): §e%.0f MB§r", now.bank));
         }
         lines.add("Encoder: " + (GpuPipeline.enabled() ? "§eGPU (everything, very experimental)§r"
                 : GpuPipeline.failure() != null ? "CPU §c(the GPU could not: " + GpuPipeline.failure() + ")§r" : GpuCompression.overlayLabel()));
-        long frameBytes = CompressedAnimationUploader.gpuAnimationBytes();
-        if (frameBytes > 0) {
-            lines.add(String.format("Animation frames (GPU): §e%.1f MB§r", frameBytes / (1024.0 * 1024.0)));
+        if (now.frames > 0) {
+            lines.add(String.format("Animation frames (GPU): §e%.1f MB§r", now.frames));
         }
-        double usedMB = (VramBudgetEngine.totalResidentBytes() + bankBytes + frameBytes) / (1024.0 * 1024.0);
         lines.add(String.format("VRAM Budget: %s%.0f§r / %d MB §7(%s)§r",
-                usedMB > budgetTargetMB ? "§c" : "§a", usedMB, budgetTargetMB, VramBudgetEngine.budgetSource()));
+                now.used > now.budget ? "§c" : "§a", now.used, now.budget, VramBudgetEngine.budgetSource()));
         lines.add("GPU VRAM: " + getHardwareVramUsage());
         return lines;
     }
@@ -361,12 +335,7 @@ public final class DebugOverlay {
 
         rightList.add("");
         rightList.add("§7Per-atlas:§r");
-        perAtlasStats.entrySet().stream()
-                .sorted((a, b) -> Long.compare(b.getValue().bytesSaved(), a.getValue().bytesSaved()))
-                .forEach(entry -> {
-                    double atlasSavedMB = entry.getValue().bytesSaved() / (1024.0 * 1024.0);
-                    rightList.add(String.format("§7%s: §a%.2f MB§r", entry.getKey(), atlasSavedMB));
-                });
+        atlases().forEach(entry -> rightList.add(String.format("§7%s: §a%.2f MB§r", entry.getKey(), megabytes(entry.getValue().bytesSaved()))));
     }
 
     private static String getHardwareVramUsage() {

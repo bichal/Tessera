@@ -26,7 +26,7 @@ import net.bichal.mods.tessera.health.Module;
  */
 public final class MeshBuilding {
 
-    private static final boolean AVAILABLE = ModCompat.worldMod() == null;
+    private static final boolean AVAILABLE = !ModCompat.drawsWorld();
 
     /** Single static read in hot paths; refreshed per section build and on cache resets. */
     public static volatile boolean fast;

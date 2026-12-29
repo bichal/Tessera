@@ -11,7 +11,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.security.MessageDigest;
-import java.util.Arrays;
 import java.util.Collection;
 
 /**
@@ -90,17 +89,13 @@ public record Fingerprint(String digest, AtlasFormats.Alpha alpha, int width, in
                     int sy = Math.max(0, Math.min(maxY, y - padding));
                     if (sy != readY) {
                         readY = sy;
-                        GameSprites.spriteRow(sprite, 0, contentWidth, sy, texels);
-                        for (int x = 0; x < contentWidth; x++) {
+                        AtlasPixels.paddedRow(sprite, 0, contentWidth, sy, padding, texels);
+                        for (int x = padding; x < padding + contentWidth; x++) {
                             int a = texels[x] >>> 24;
                             alphaAnd &= a;
                             blended |= (a + 1) & 0xFE;
                         }
-                        // The padded row, edge texels repeated, written in one bulk copy (no per-texel stores:
-                        // this runs once per reload, mostly before the JIT has compiled it).
-                        System.arraycopy(texels, 0, texels, padding, contentWidth);
-                        Arrays.fill(texels, 0, padding, texels[padding]);
-                        Arrays.fill(texels, padding + contentWidth, width, texels[padding + contentWidth - 1]);
+                        // In one bulk copy, without per-texel stores: this runs once per reload, mostly before the JIT has compiled it.
                         rowInts.put(0, texels, 0, width);
                     }
                     spriteDigest.update(row, 0, width * 4);

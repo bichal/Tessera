@@ -135,7 +135,7 @@ There are several, because drivers differ. The first that can be used is taken, 
 | The game does it | | Everything else |
 
 `AnimationReader` finds out which frame the game is at, and `AnimationFrames` is **the place** that knows how two frames are
-blended, for each version (`UncompressedAnimationBank` still has a copy of it). `AnimationPrecoder` encodes all of them in advance, `FrameEncoder` those that are needed sooner, and
+blended, for each version. `AnimationPrecoder` encodes all of them in advance, `FrameEncoder` those that are needed sooner, and
 `DeepLevels` keeps the smallest mip levels up to date, where sprites share blocks.
 
 ## The world, entities and frames

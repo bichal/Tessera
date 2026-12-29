@@ -6,7 +6,6 @@ import net.bichal.mods.tessera.health.Health;
 import net.bichal.mods.tessera.health.Module;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL32;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,8 +67,12 @@ public final class GpuPipeline {
     private static final long STUCK_NANOS = 60_000_000_000L;
 
     private static final ArrayDeque<Task> TASKS = new ArrayDeque<>();
-    /** The slices the GPU has not finished: fence, and when it was issued. */
-    private static final ArrayDeque<long[]> SLICES = new ArrayDeque<>();
+    /** What the GPU was given in one go, and when. */
+    private record Slice(GlFence fence, long since) {
+    }
+
+    /** Those it has not finished. */
+    private static final ArrayDeque<Slice> SLICES = new ArrayDeque<>();
     private static int budget = 8192;
     private static boolean pumping;
     private static int encoded, refused;
@@ -180,11 +183,10 @@ public final class GpuPipeline {
     private static boolean step() {
         long now = System.nanoTime();
         while (!SLICES.isEmpty()) {
-            long[] slice = SLICES.peek();
-            int state = GL32.glClientWaitSync(slice[0], GL32.GL_SYNC_FLUSH_COMMANDS_BIT, 0L);
-            if (state == GL32.GL_TIMEOUT_EXPIRED) {
-                if (now - slice[1] > STUCK_NANOS) {
-                    GL32.glDeleteSync(slice[0]);
+            Slice slice = SLICES.peek();
+            if (slice.fence.state(0L) == GlFence.State.BUSY) {
+                if (now - slice.since > STUCK_NANOS) {
+                    slice.fence.delete();
                     SLICES.poll();
                     disable("the GPU did not finish a slice within a minute");
                     break;
@@ -194,9 +196,8 @@ public final class GpuPipeline {
                 }
                 break;
             }
-            GL32.glDeleteSync(slice[0]);
             SLICES.poll();
-            long took = now - slice[1];
+            long took = now - slice.since;
             if (took < SHORT_NANOS) {
                 budget = Math.min(MAX_BUDGET, budget * 2);
             } else if (took > LONG_NANOS) {
@@ -227,7 +228,7 @@ public final class GpuPipeline {
                 LOGGER.debug("GPU pipeline", e);
                 wrong = String.valueOf(e.getMessage() != null ? e.getMessage() : e);
             }
-            SLICES.add(new long[]{GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0), now});
+            SLICES.add(new Slice(new GlFence(), now));
             GL11.glFlush();
             if (unsuitable) {
                 LOGGER.info("{}: the CPU does it.", wrong);
@@ -248,9 +249,7 @@ public final class GpuPipeline {
         if (!TASKS.isEmpty()) {
             return true;
         }
-        for (long[] slice : SLICES) {
-            GL32.glDeleteSync(slice[0]);
-        }
+        SLICES.forEach(slice -> slice.fence.delete());
         SLICES.clear();
         pumping = false;
         return false;

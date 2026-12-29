@@ -17,7 +17,6 @@ import net.caffeinemc.mods.sodium.api.config.structure.OptionGroupBuilder;
 import net.caffeinemc.mods.sodium.api.config.structure.OptionPageBuilder;
 import net.caffeinemc.mods.sodium.api.config.structure.PageBuilder;
 import net.caffeinemc.mods.sodium.api.config.structure.StatefulOptionBuilder;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.slf4j.LoggerFactory;
@@ -25,7 +24,6 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -48,10 +46,9 @@ public final class SodiumPages implements ConfigEntryPoint {
 
     /** Why each option is locked, as of the last time that Sodium asked whether it is. */
     private final Map<Option<?>, Component> reasons = new HashMap<>();
+    private final Saving saving = new Saving();
     /** One for all the options: Sodium calls each that it is given once, however many options were changed. */
-    private final StorageEventHandler storage = this::saved;
-    //? if fabric
-    /*private Config.Loaded before;*/
+    private final StorageEventHandler storage = saving::save;
 
     @Override
     public void registerConfigLate(ConfigBuilder builder) {
@@ -105,7 +102,7 @@ public final class SodiumPages implements ConfigEntryPoint {
     }
 
     private <E extends Enum<E>> OptionBuilder choice(ConfigBuilder builder, Options options, Option.Choice<E> choice) {
-        return describe(builder.createEnumOption(id(choice), type(choice)).setElementNameProvider(choice::nameOf), options, choice,
+        return describe(builder.createEnumOption(id(choice), choice.type()).setElementNameProvider(choice::nameOf), options, choice,
                 choice::tooltip, choice.setting.getDefault(), choice.setting::set, () -> Config.stored(choice.setting));
     }
 
@@ -125,15 +122,10 @@ public final class SodiumPages implements ConfigEntryPoint {
         }
         return built.setName(option.name()).setDefaultValue(byDefault).setStorageHandler(storage)
                 .setBinding(value -> {
-                    //? if fabric
-                    /*this.before = this.before == null ? Config.Loaded.capture() : this.before;*/
+                    saving.begin();
                     save.accept(value);
                 }, load)
-                .setTooltip(value -> {
-                    Component reason = reasons.get(option);
-                    return reason == null ? tooltip.apply(value) : Component.empty()
-                            .append(Component.empty().append(reason).withStyle(ChatFormatting.GOLD)).append("\n\n").append(tooltip.apply(value));
-                });
+                .setTooltip(value -> Option.under(reasons.get(option), tooltip.apply(value)));
     }
 
     /** Gives an option of ours the value that Sodium's screen shows for it. */
@@ -148,20 +140,7 @@ public final class SodiumPages implements ConfigEntryPoint {
     }
 
     private static <E extends Enum<E>> void takeChoice(Option.Choice<E> choice, ConfigState state) {
-        choice.value = state.readEnumOption(id(choice), type(choice));
-    }
-
-    private static <E extends Enum<E>> Class<E> type(Option.Choice<E> choice) {
-        return choice.setting.getDefault().getDeclaringClass();
-    }
-
-    /** All that was changed has been set. On NeoForge the change of the file is what applies it. */
-    private void saved() {
-        Config.save();
-        //? if fabric {
-        /*Tessera.applySettingsChange(before, Config.Loaded.capture());
-        before = null;
-        *///?}
+        choice.value = state.readEnumOption(id(choice), choice.type());
     }
 
     private static void openOwnScreen(Screen sodium) {
@@ -184,7 +163,7 @@ public final class SodiumPages implements ConfigEntryPoint {
     }
 
     private static /*? if >=1.21.11 {*//*net.minecraft.resources.Identifier*//*?} else {*/net.minecraft.resources.ResourceLocation/*?}*/ id(Option<?> option) {
-        return TesseraCompat.id(option.key.replaceAll("([A-Z]+)", "_$1").toLowerCase(Locale.ROOT));
+        return TesseraCompat.id(option.id());
     }
 
     @SafeVarargs
