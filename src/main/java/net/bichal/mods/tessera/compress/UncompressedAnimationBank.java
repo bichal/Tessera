@@ -9,9 +9,8 @@ import net.bichal.mods.tessera.compress.gpu.GpuCapabilities;
 import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.bichal.mods.tessera.vram.VramBudgetEngine;
-import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL42C;
+import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL43C;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
@@ -173,15 +172,7 @@ final class UncompressedAnimationBank {
         // Fast path: cached GPU-to-GPU copy across every mip level.
         if (own && bank.copyEnabled) {
             long[] slots = bank.lookupSlots(contents, frameKey, images.length);
-            if (slots != null) {
-                for (int level = 0; level < images.length; level++) {
-                    long s = slots[level];
-                    if (s == 0L) {
-                        continue;
-                    }
-                    int lw = Math.max(1, w >> level), lh = Math.max(1, h >> level);
-                    bank.copySlot(s, atlasId, level, x >> level, y >> level, lw, lh);
-                }
+            if (slots != null && bank.copyLevels(slots, atlasId, x, y, w, h)) {
                 bank.shown.put(contents, frameKey);
                 return true;
             }
@@ -202,6 +193,7 @@ final class UncompressedAnimationBank {
 
         long[] newSlots = own && bank.copyEnabled ? new long[images.length] : null;
         boolean allCached = newSlots != null;
+        int evictions = bank.evictions;
         for (int level = 0; level < images.length; level++) {
             NativeImage img = images[level];
             int lw = Math.max(1, w >> level), lh = Math.max(1, h >> level);
@@ -212,16 +204,15 @@ final class UncompressedAnimationBank {
             int bytes = lw * lh * 4;
             if (allCached) {
                 long slot = bank.fill(atlasId, lw, lh, tightAddr, bytes);
-                if (slot != 0L) {
+                if (slot != 0L && bank.copySlot(slot, atlasId, level, x >> level, y >> level, lw, lh)) {
                     newSlots[level] = slot;
-                    bank.copySlot(slot, atlasId, level, x >> level, y >> level, lw, lh);
                     continue;
                 }
                 allCached = false;
             }
             uploadDirect(atlasId, level, x >> level, y >> level, lw, lh, tightAddr, bytes);
         }
-        if (allCached) {
+        if (allCached && evictions == bank.evictions) { // else the page of an earlier level may be another frame's by now
             bank.putSlots(contents, frameKey, newSlots);
         }
         if (own) {
@@ -268,15 +259,7 @@ final class UncompressedAnimationBank {
         // Steady-state hit: ZERO CPU blending and ZERO CPU-to-GPU upload!
         if (bank.copyEnabled) {
             long[] slots = bank.lookupSlots(contents, key, images.length);
-            if (slots != null) {
-                for (int level = 0; level < images.length; level++) {
-                    long s = slots[level];
-                    if (s == 0L) {
-                        continue;
-                    }
-                    int lw = Math.max(1, w >> level), lh = Math.max(1, h >> level);
-                    bank.copySlot(s, atlasId, level, x >> level, y >> level, lw, lh);
-                }
+            if (slots != null && bank.copyLevels(slots, atlasId, x, y, w, h)) {
                 bank.shown.put(contents, key);
                 return true;
             }
@@ -300,6 +283,7 @@ final class UncompressedAnimationBank {
 
         long[] newSlots = bank.copyEnabled ? new long[images.length] : null;
         boolean allCached = newSlots != null;
+        int evictions = bank.evictions;
         double progress = frame.progress();
         for (int level = 0; level < images.length; level++) {
             NativeImage img = images[level];
@@ -311,16 +295,15 @@ final class UncompressedAnimationBank {
             int bytes = lw * lh * 4;
             if (allCached) {
                 long slot = bank.fill(atlasId, lw, lh, blendedAddr, bytes);
-                if (slot != 0L) {
+                if (slot != 0L && bank.copySlot(slot, atlasId, level, x >> level, y >> level, lw, lh)) {
                     newSlots[level] = slot;
-                    bank.copySlot(slot, atlasId, level, x >> level, y >> level, lw, lh);
                     continue;
                 }
                 allCached = false;
             }
             uploadDirect(atlasId, level, x >> level, y >> level, lw, lh, blendedAddr, bytes);
         }
-        if (allCached) {
+        if (allCached && evictions == bank.evictions) { // as above
             bank.putSlots(contents, key, newSlots);
         }
         bank.shown.put(contents, key);
@@ -463,7 +446,19 @@ final class UncompressedAnimationBank {
             }
         }
 
-        void copySlot(long slot, int atlasId, int level, int x, int y, int w, int h) {
+        /** Copies every level of a frame in the bank; false when the caller has to upload them. */
+        boolean copyLevels(long[] levelSlots, int atlasId, int x, int y, int w, int h) {
+            for (int level = 0; level < levelSlots.length; level++) {
+                if (levelSlots[level] != 0L && !copySlot(levelSlots[level], atlasId, level, x >> level, y >> level,
+                        Math.max(1, w >> level), Math.max(1, h >> level))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** False when it could not be copied: the bank is empty and off then. */
+        boolean copySlot(long slot, int atlasId, int level, int x, int y, int w, int h) {
             int p = (int) ((slot >>> 48) - 1);
             int sx = (int) ((slot >>> 24) & 0xFFFFFF);
             int sy = (int) (slot & 0xFFFFFF);
@@ -478,12 +473,13 @@ final class UncompressedAnimationBank {
                     LOGGER.warn("RGBA frame bank for {} disabled: glCopyImageSubData failed", atlasName);
                     release();
                     bankDisabled = true;
-                    return;
+                    return false;
                 }
             }
             if (TesseraSelfTest.ENABLED) {
                 AnimationStats.bankCopies++;
             }
+            return true;
         }
 
         long fill(int atlasId, int w, int h, long srcAddr, int bytes) {
@@ -520,16 +516,15 @@ final class UncompressedAnimationBank {
             boolean budget = VramBudgetEngine.withinBudget(totalBytes + GpuFrameBank.totalBytes() + pageBytes);
             if ((long) (pages.size() + 1) * pageBytes <= maxBytes && budget) {
                 GpuCapabilities.clearGlErrors();
+                // In the atlas's own format: the game asks for GL_RGBA, and Mesa does not copy between that and GL_RGBA8.
+                GlTextures.bindTexture(atlasId);
+                int format = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT);
                 int id = GL11.glGenTextures();
                 GlTextures.bindTexture(id);
                 boundThisCycle = false;
-                var caps = GL.getCapabilities();
-                if (caps.OpenGL42 || caps.GL_ARB_texture_storage) {
-                    GL42C.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, GL11.GL_RGBA8, pageSize, pageSize);
-                } else {
-                    GL11.nglTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, pageSize, pageSize, 0,
-                            GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L);
-                }
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0); // whole, or nothing is copied from it
+                GL11.nglTexImage2D(GL11.GL_TEXTURE_2D, 0, format, pageSize, pageSize, 0,
+                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L);
                 if (GL11.glGetError() != GL11.GL_NO_ERROR) {
                     GL11.glDeleteTextures(id);
                     GlTextures.bindTexture(atlasId);

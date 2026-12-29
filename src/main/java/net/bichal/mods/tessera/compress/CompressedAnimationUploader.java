@@ -95,8 +95,8 @@ public final class CompressedAnimationUploader {
     /** Atlas bound for this tick's uploads (see {@link #prepareUploads}). */
     private static AtlasState prepared;
     /**
-     * Atlas the work drained by {@link #prepareUploads} last bound, so neither that work nor
-     * prepareUploads binds the same atlas again. Only valid while draining.
+     * Atlas that was bound last by finished work or an upload, so that nothing binds it again. Only valid until the
+     * uploads of an atlas or a tick's finished work are done: the game binds what it wants in between.
      */
     private static AtlasState drainBound;
     /**
@@ -170,7 +170,9 @@ public final class CompressedAnimationUploader {
 
     /** Once per client tick on the render thread: drains background results even when no compressed atlas is ticking. */
     public static void tick() {
+        forgetBindings();
         AnimationWorker.applyFinished();
+        drainBound = null; // nor is it kept for longer than it is in use
         if (activeAtlas != null || active != null) {
             dropAnimationCycle();
         }
@@ -283,8 +285,7 @@ public final class CompressedAnimationUploader {
         if (prepared == state) {
             return;
         }
-        drainBound = null;
-        unpackReset = false; // vanilla may have set it since the last tick
+        forgetBindings();
         AnimationWorker.applyFinished();
         prepared = state;
         AnimationPrecode precode = state.precode();
@@ -293,6 +294,12 @@ public final class CompressedAnimationUploader {
             precode.held.clear();
             frames.forEach(Runnable::run);
         }
+    }
+
+    /** The game may have bound another texture and set how pixels are read since the last upload. */
+    private static void forgetBindings() {
+        drainBound = null;
+        unpackReset = false;
     }
 
     /** Binds the atlas, unless the work being drained already did. */

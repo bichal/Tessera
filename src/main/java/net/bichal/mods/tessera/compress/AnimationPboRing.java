@@ -40,6 +40,8 @@ final class AnimationPboRing {
     private static long mappedAddress;
     private static int segment;
     private static int cursor;
+    /** The GPU had not finished with the next segment in time: it is asked again, but not waited for. */
+    private static boolean late;
     private static final long[] fences = new long[SEGMENTS];
 
     private AnimationPboRing() {
@@ -154,26 +156,38 @@ final class AnimationPboRing {
 
     private static long stagePersistent(long srcAddress, int bytes, int aligned) {
         if (cursor + aligned > SEGMENT_BYTES) {
-            if (fences[segment] != 0L) {
-                GL32.glDeleteSync(fences[segment]);
+            int next = (segment + 1) % SEGMENTS;
+            if (!isFree(next)) {
+                return -1L; // never overwrite in-flight GPU memory; the caller uploads directly, and this segment stays the current one
             }
             fences[segment] = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-            segment = (segment + 1) % SEGMENTS;
+            segment = next;
             cursor = 0;
-            long fence = fences[segment];
-            if (fence != 0L) {
-                int wait = GL32.glClientWaitSync(fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, FENCE_TIMEOUT_NANOS);
-                if (wait == GL32.GL_WAIT_FAILED || wait == GL32.GL_TIMEOUT_EXPIRED) {
-                    return -1L; // never overwrite in-flight GPU memory; fall back to direct upload this once
-                }
-                GL32.glDeleteSync(fence);
-                fences[segment] = 0L;
-            }
         }
         long offset = (long) segment * SEGMENT_BYTES + cursor;
         MemoryUtil.memCopy(srcAddress, mappedAddress + offset, bytes);
         cursor += aligned;
         return offset;
+    }
+
+    /** Whether the GPU is done with a segment, which then has no fence. */
+    private static boolean isFree(int next) {
+        long fence = fences[next];
+        if (fence == 0L) {
+            return true;
+        }
+        int state = GL32.glClientWaitSync(fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, late ? 0L : FENCE_TIMEOUT_NANOS);
+        late = state == GL32.GL_TIMEOUT_EXPIRED;
+        if (late) {
+            return false;
+        }
+        GL32.glDeleteSync(fence);
+        fences[next] = 0L;
+        if (state == GL32.GL_WAIT_FAILED) {
+            disabled = true; // nothing says when the GPU is done with any of it
+            return false;
+        }
+        return true;
     }
 
     private static long stageOrphan(long srcAddress, int bytes) {
@@ -217,5 +231,6 @@ final class AnimationPboRing {
         disabled = false;
         segment = 0;
         cursor = 0;
+        late = false;
     }
 }

@@ -51,6 +51,14 @@ class GpuShadersTest {
         }
     }
 
+    /** An atlas and the frames copied into it: what is not visible has to look the same in both, as mip levels blend it in. */
+    @Test
+    void hiddenColoursAreTheSameInFrames() {
+        Pattern hidden = Pattern.compile("(?m)^.*\\b(sum|whole)\\b.*$");
+        assertEquals(hidden.matcher(withoutComments(GpuProgram.source("blocks.fsh"))).results().map(m -> m.group().strip()).toList(),
+                hidden.matcher(withoutComments(GpuProgram.source("frames_blocks.fsh"))).results().map(m -> m.group().strip()).toList());
+    }
+
     /** What goes from the vertex shader to the fragment shader has to be declared the same in both. */
     @Test
     void framesAreHandedOverWhole() {

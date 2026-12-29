@@ -52,13 +52,13 @@ final class DeepLevels {
     /** Band buffers kept for reuse per atlas. */
     private static final int MAX_SPARE_BANDS = 8;
 
-    /** Blocks by what they show, of every atlas. */
+    /** Blocks by what they show, of every atlas. The worker's: nothing else may touch it. */
     private static final BlockCache BY_CONTENT = new BlockCache(8L << 20);
     private static ByteBuffer scratch = ByteBuffer.allocateDirect(16 * 16 * 4).order(ByteOrder.LITTLE_ENDIAN);
 
-    /** Drops cached deep-level blocks when no compressed atlas remains (render thread). */
+    /** Drops cached deep-level blocks when no compressed atlas remains. Any thread: the worker does it, after what it has begun. */
     static void forget() {
-        BY_CONTENT.clear();
+        AnimationWorker.run(BY_CONTENT::clear);
     }
 
     /**

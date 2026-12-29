@@ -130,7 +130,7 @@ final class GpuFrameBank {
 
     /** Puts a new frame in the bank (rebinding the atlas after), or {@code null} if it does not fit. */
     private Long fill(int atlasId, int w, int h, ByteBuffer blocks) {
-        int[] position = allocate(w, h);
+        int[] position = allocate(atlasId, w, h);
         if (position == null) {
             return null;
         }
@@ -150,8 +150,8 @@ final class GpuFrameBank {
         return slot;
     }
 
-    /** {page, x, y} for a w x h region, recycling one page at a time or giving up when thrashing. */
-    private int[] allocate(int w, int h) {
+    /** {page, x, y} for a w x h region, recycling one page at a time or giving up when thrashing (with the atlas bound). */
+    private int[] allocate(int atlasId, int w, int h) {
         if (w > pageSize || h > pageSize || pageSize < 4) {
             return null;
         }
@@ -173,6 +173,7 @@ final class GpuFrameBank {
             }
             if (GL11.glGetError() != GL11.GL_NO_ERROR) {
                 GL11.glDeleteTextures(id);
+                GlTextures.bindTexture(atlasId); // the uploader takes it to be bound still
                 LOGGER.warn("Frame bank for {} turned off: page allocation failed", atlasName);
                 disabled = true;
                 return null;

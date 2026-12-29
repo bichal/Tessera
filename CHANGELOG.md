@@ -205,6 +205,16 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
   of 255, which lets what is behind show through where a texture is drawn blended. They are encoded anew once.
 - Without the native library the mip levels of an atlas were always made with a plain average: `mipmapFilter` did nothing, and
   leaves thinned out with distance. They are now the ones the game or `mipmapFilter` made, as with it.
+- Frames of animations for the smallest mip levels could be written into another texture where the frames are not kept in
+  video memory, as on macOS or with `animationFramesInVram` off, when they were finished between two ticks.
+- When the graphics driver had no memory for another page of `animationFramesInVram`, the frames that came next were lost.
+- A graphics card that fell far behind could be given the memory of a frame it was still reading, and show a part of another one.
+- Atlases with animations that stay uncompressed, as particles, could keep a frame of the wrong moment at one mip level.
+- With Mesa, as on most Linux computers, the frames of uncompressed atlases were never kept in video memory up to Minecraft
+  1.21.4: the game makes those atlases in a format that its driver does not copy from the one Tessera used.
+- A reload while animations were being compressed could clear a list that the background thread was still using.
+- `everythingOnGpu`: the edges of animated textures could darken from afar, as parts of a frame without anything visible were
+  black instead of the colour that the mip levels give them.
 
 ## [0.5.0] - 2026-12-22
 
