@@ -1,6 +1,12 @@
 package net.bichal.mods.tessera.atlas;
 
+import net.bichal.mods.tessera.atlas.MipChainBuilder.MipLevel;
 import org.junit.jupiter.api.Test;
+
+import java.nio.ByteBuffer;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -30,5 +36,22 @@ class TiledAtlasEncoderTest {
                 assertEquals(((32768 >> level) + block - 1) / block, total);
             }
         }
+    }
+
+    @Test
+    void stripKeysIncludeMipPixelsAndShapeWithoutConsumingBuffers() {
+        ByteBuffer base = ByteBuffer.allocate(64);
+        ByteBuffer mip = ByteBuffer.allocate(16);
+        var levels = List.of(new MipLevel(4, 4, base), new MipLevel(2, 2, mip));
+        String original = TiledAtlasEncoder.stripKey(levels);
+        assertEquals(0, base.position());
+        assertEquals(0, mip.position());
+        mip.put(15, (byte) 1);
+        assertNotEquals(original, TiledAtlasEncoder.stripKey(levels));
+        mip.put(15, (byte) 0);
+        assertEquals(original, TiledAtlasEncoder.stripKey(levels));
+        assertNotEquals(original, TiledAtlasEncoder.stripKey(List.of(new MipLevel(8, 2, base), levels.get(1))));
+        base.put(0, (byte) 1);
+        assertNotEquals(original, TiledAtlasEncoder.stripKey(levels));
     }
 }

@@ -225,39 +225,36 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private void onCpu() {
         // Sprite images may be closed once this reload completes, so everything that reads
         // them (the fingerprint, and the pixel assembly on a miss) stays synchronous.
-        Fingerprint fingerprint = procedural
-                ? DynamicSprites.fingerprint(sprites, width, height, mipLevel)
-                : Fingerprint.of(sprites, width, height, mipLevel, frames);
-        if (fingerprint == null) {
-            LOGGER.warn("Atlas {}: the frames of its animations could not be read; kept as RGBA8888.", name);
-            return;
+        boolean tiled = TiledAtlasEncoder.required(width, height);
+        final Fingerprint fingerprint;
+        AtlasFormats.Alpha alpha;
+        if (tiled && procedural) {
+            // Procedural frames may use alpha later. Strip keys are computed from the actual mip bytes below.
+            fingerprint = null;
+            alpha = AtlasFormats.Alpha.BLENDED;
+        } else {
+            fingerprint = procedural
+                    ? DynamicSprites.fingerprint(sprites, width, height, mipLevel)
+                    : Fingerprint.of(sprites, width, height, mipLevel, frames);
+            if (fingerprint == null) {
+                LOGGER.warn("Atlas {}: animation frames unreadable, keeping RGBA.", name);
+                return;
+            }
+            alpha = fingerprint.alpha();
         }
-        Plan plan = plan(fingerprint.alpha(), false);
+        Plan plan = plan(alpha, false);
         if (plan == null) {
             return;
         }
         int retainFrom = plan.alignedLevel() < mipLevel ? plan.alignedLevel() + 1 : Integer.MAX_VALUE;
 
-        if (TiledAtlasEncoder.required(width, height)) {
+        if (tiled) {
             if (frames != null) {
                 LOGGER.warn("Atlas {}: tiled compression cannot pack shader frame layouts.", name);
                 return;
             }
             TextureAtlasSprite[] regions = sprites.toArray(new TextureAtlasSprite[0]);
-            Fingerprint tiled = new Fingerprint(fingerprint.digest() + "-strips1", fingerprint.alpha(), width, height);
-            CompressedAtlas cached = AtlasChains.load(name, plan.target(), tiled, mipLevel, false);
-            if (cached == null && plan.fallback() != null) {
-                cached = AtlasChains.load(name, plan.fallback(), tiled, mipLevel, true);
-            }
-            if (cached != null) {
-                CompressedAtlas restored = TiledAtlasEncoder.restore(cached, regions, retainFrom);
-                if (restored != null) {
-                    LOGGER.info("Atlas {}: tiled disk cache hit.", name);
-                    arrived(restored, null, null, plan);
-                    return;
-                }
-            }
-            LOGGER.info("Atlas {}: starting tiled CPU compression.", name);
+            LOGGER.info("Atlas {}: checking incremental strip cache.", name);
             CompressedAtlas result = TiledAtlasEncoder.encode(name, plan.target(), regions,
                     width, height, mipLevel, retainFrom);
             if (result == null && plan.fallback() != null) {
@@ -266,11 +263,6 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             if (result == null || !result.isComplete()) {
                 LOGGER.warn("Atlas {}: tiled compression incomplete, keeping RGBA.", name);
                 return;
-            }
-            if (result.encoding() != null) {
-                CompressedAtlas chain = result;
-                CompletableFuture.runAsync(() -> AtlasChains.store(tiled, chain, chain.target() != plan.target(), null),
-                        TesseraCompat.backgroundExecutor());
             }
             arrived(result, null, null, plan);
             return;

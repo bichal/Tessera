@@ -1,11 +1,17 @@
 package net.bichal.mods.tessera.atlas;
 
 import net.bichal.mods.tessera.atlas.MipChainBuilder.MipLevel;
+import net.bichal.mods.tessera.cache.AtlasCache.ChainLevel;
+import net.bichal.mods.tessera.cache.AtlasCache;
 import net.bichal.mods.tessera.compat.GameSprites;
-import net.bichal.mods.tessera.compress.CompressionPipeline;
 import net.bichal.mods.tessera.compress.CompressionPipeline.Target;
+import net.bichal.mods.tessera.compress.CompressionPipeline;
+import net.bichal.mods.tessera.util.TesseraHasher;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
@@ -16,6 +22,8 @@ import java.util.Map;
 
 /** CPU compression for atlases whose base image exceeds the capacity of one Java buffer. */
 public final class TiledAtlasEncoder {
+    private static final Logger LOGGER = LoggerFactory.getLogger("Tessera/Strips");
+
     private TiledAtlasEncoder() {}
 
     public static boolean required(int width, int height) {
@@ -32,12 +40,15 @@ public final class TiledAtlasEncoder {
     /** Reads sprites synchronously while their images are open. Null leaves the original GL texture intact. */
     public static CompressedAtlas encode(String name, Target target, TextureAtlasSprite[] sprites,
                                          int width, int height, int maxLevel, int retainFrom) {
-        return process(name, target, sprites, width, height, maxLevel, retainFrom, null);
+        return encode(name, target, sprites, width, height, maxLevel, retainFrom, AtlasChains.cache());
     }
 
-    private static CompressedAtlas process(String name, Target target, TextureAtlasSprite[] sprites,
-                                           int width, int height, int maxLevel, int retainFrom,
-                                           CompressedAtlas cached) {
+    static CompressedAtlas encode(String name, Target target, TextureAtlasSprite[] sprites, int width, int height,
+                                  int maxLevel, int retainFrom, AtlasCache cache) {
+        long start = System.nanoTime();
+        int reused = 0;
+        int encodedCount = 0;
+        int failures = 0;
         if (maxLevel < 0 || maxLevel > 15 || (Math.min(width, height) >> maxLevel) == 0
                 || target.levelBytes(width, height) > Integer.MAX_VALUE
                 || (height & ((1 << maxLevel) - 1)) != 0
@@ -58,10 +69,8 @@ public final class TiledAtlasEncoder {
             if (!ownMips && level == 0) {
                 return null;
             }
-            if (cached == null) {
-                ByteBuffer output = ByteBuffer.allocateDirect(Math.toIntExact(target.levelBytes(w, h)));
-                levels.add(new CompressedLevel(level, w, h, output));
-            }
+            ByteBuffer output = ByteBuffer.allocateDirect(Math.toIntExact(target.levelBytes(w, h)));
+            levels.add(new CompressedLevel(level, w, h, output));
             if (level >= retainFrom) {
                 ByteBuffer rgba = ByteBuffer.allocate(Math.toIntExact(4L * w * h)).order(ByteOrder.LITTLE_ENDIAN);
                 retained.put(level, new MipLevel(w, h, rgba));
@@ -69,7 +78,7 @@ public final class TiledAtlasEncoder {
         }
         Encoding encoding = Encoding.current(target);
         int quality = encoding.quality();
-        boolean reusable = true;
+        String suffix = AtlasChains.encodedLike(name, encoding, target);
         for (int top = 0; top < height; top += rows) {
             int count = Math.min(rows, height - top);
             int last = ownMips ? maxLevel : 0;
@@ -85,14 +94,31 @@ public final class TiledAtlasEncoder {
             }
             try (AtlasPixels strip = new AtlasPixels(ByteBuffer.wrap(pixels), last + 1, 0L)) {
                 List<MipLevel> images = strip.chain(width, count, maxLevel);
+                // Keep live deep pixels even on a hit. Some encoders mutate transparent input pixels.
+                for (int level = retainFrom; level <= maxLevel; level++) {
+                    retained.get(level).rgba8().put(images.get(level).rgba8().duplicate());
+                }
+                String key = stripKey(images) + suffix;
+                List<ChainLevel> hit = null;
+                try {
+                    hit = cache.readChain(key, target.cacheFormat(), quality).orElse(null);
+                } catch (IOException | RuntimeException error) {
+                    if (failures++ == 0) {
+                        LOGGER.warn("Strip cache read failed for {}", key, error);
+                    }
+                }
+                if (hit != null && hit.size() == images.size()
+                        && AtlasChains.areMipLevels(hit, width, count, target)) {
+                    for (int level = 0; level <= maxLevel; level++) {
+                        levels.get(level).compressedBlocks().put(hit.get(level).blocks().duplicate());
+                    }
+                    reused++;
+                    continue;
+                }
+                boolean reusable = true;
+                List<ChainLevel> fresh = new ArrayList<>(images.size());
                 for (int level = 0; level <= maxLevel; level++) {
                     MipLevel image = images.get(level);
-                    if (level >= retainFrom) {
-                        retained.get(level).rgba8().put(image.rgba8().duplicate());
-                    }
-                    if (cached != null) {
-                        continue;
-                    }
                     var encoded = CompressionPipeline.encode(name, image.rgba8(), image.width(), image.height(),
                             target, quality, false);
                     if (encoded == null || encoded.blocks().remaining()
@@ -100,7 +126,20 @@ public final class TiledAtlasEncoder {
                         return null;
                     }
                     reusable &= encoding.takes(encoded.encoder());
-                    levels.get(level).compressedBlocks().put(encoded.blocks().duplicate());
+                    ByteBuffer output = levels.get(level).compressedBlocks();
+                    int at = output.position();
+                    output.put(encoded.blocks().duplicate());
+                    fresh.add(new ChainLevel(image.width(), image.height(), output.slice(at, output.position() - at)));
+                }
+                encodedCount++;
+                if (reusable) {
+                    try {
+                        cache.writeChain(key, target.cacheFormat(), quality, fresh);
+                    } catch (IOException | RuntimeException error) {
+                        if (failures++ == 0) {
+                            LOGGER.warn("Strip cache write failed for {}", key, error);
+                        }
+                    }
                 }
             }
         }
@@ -111,39 +150,23 @@ public final class TiledAtlasEncoder {
             level.compressedBlocks().flip();
         }
         retained.values().forEach(image -> image.rgba8().flip());
-        if (cached != null) {
-            return cached.withRetained(Map.copyOf(retained));
-        }
-        return new CompressedAtlas(name, target, levels, maxLevel, Map.copyOf(retained), reusable ? encoding : null);
+        long millis = (System.nanoTime() - start) / 1_000_000L;
+        LOGGER.info("Atlas {}: " + reused + "/" + (reused + encodedCount) + " strips reused, "
+                + encodedCount + " encoded, " + failures + " cache errors in " + millis + " ms.", name);
+        // The strip entries are the cache. Never also store a second, atlas-sized chain.
+        return new CompressedAtlas(name, target, levels, maxLevel, Map.copyOf(retained), null);
     }
 
-    /** Recreate only the mutable deep levels. Never assemble the base image on a cache hit. */
-    public static CompressedAtlas restore(CompressedAtlas stored, TextureAtlasSprite[] sprites, int from) {
-        int last = stored.requestedMaxLevel();
-        if (from > last) {
-            return stored;
+    /** Identical strips can share an entry even at different offsets. Include every mip and its dimensions. */
+    static String stripKey(List<MipLevel> images) {
+        var digest = TesseraHasher.newDigest();
+        ByteBuffer size = ByteBuffer.allocate(8);
+        for (MipLevel image : images) {
+            size.clear().putInt(image.width()).putInt(image.height());
+            digest.update(size.array());
+            digest.update(image.rgba8().duplicate());
         }
-        // Encoding uses a generated chain if even one original mip is unavailable.
-        for (int level = 0; level <= last; level++) {
-            if (!GameSprites.haveLevel(sprites, level)) {
-                CompressedLevel base = stored.levels().get(0);
-                return process(stored.atlasLocation(), stored.target(), sprites, base.width(), base.height(),
-                        last, from, stored);
-            }
-        }
-        Map<Integer, MipLevel> retained = new HashMap<>();
-        for (int level = from; level <= last; level++) {
-            CompressedLevel mip = stored.levels().get(level);
-            int width = mip.width();
-            int height = mip.height();
-            if (required(width, height)) {
-                return null;
-            }
-            ByteBuffer pixels = ByteBuffer.allocate(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
-            copyRows(sprites, level, 0, width, height, pixels.asIntBuffer());
-            retained.put(level, new MipLevel(width, height, pixels));
-        }
-        return stored.withRetained(Map.copyOf(retained));
+        return TesseraHasher.hex(digest) + "-strip3";
     }
 
     private static void copyRows(TextureAtlasSprite[] sprites, int level, int top, int width, int rows,
