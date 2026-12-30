@@ -51,6 +51,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private final Collection<TextureAtlasSprite> sprites;
     private final int width, height, mipLevel;
     private final boolean animated;
+    private final boolean procedural;
     private final BooleanSupplier current;
     /** The shaders play its animations: it is then compressed like a static one. Null when they do not. */
     private final ShaderAnimations.Layout played;
@@ -69,8 +70,10 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         // The full vanilla mip chain.
         this.mipLevel = preparations.mipLevel();
         this.current = current;
-        this.animated = AtlasPolicy.classify(sprites) == AtlasPolicy.Kind.ANIMATED;
-        this.played = animated ? ShaderAnimations.layoutOf(name, sprites, width, height, mipLevel) : null;
+        this.procedural = sprites.stream().anyMatch(sprite -> DynamicSprites.procedural(sprite.contents()));
+        this.animated = procedural || AtlasPolicy.classify(sprites) == AtlasPolicy.Kind.ANIMATED;
+        this.played = animated && !procedural
+                ? ShaderAnimations.layoutOf(name, sprites, width, height, mipLevel) : null;
         this.frames = played == null || played.split() ? null : played;
     }
 
@@ -81,7 +84,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             return;
         }
         InPlaceAtlasCompressor compressor = new InPlaceAtlasCompressor(atlas, preparations, current);
-        if (GpuPipeline.enabled() && !compressor.streams()) {
+        if (GpuPipeline.enabled() && !compressor.streams() && !compressor.procedural) {
             compressor.onGpu();
         } else {
             compressor.onCpu();
@@ -222,8 +225,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private void onCpu() {
         // Sprite images may be closed once this reload completes, so everything that reads
         // them (the fingerprint, and the pixel assembly on a miss) stays synchronous.
-        Fingerprint fingerprint =
-                Fingerprint.of(sprites, width, height, mipLevel, frames);
+        Fingerprint fingerprint = procedural
+                ? DynamicSprites.fingerprint(sprites, width, height, mipLevel)
+                : Fingerprint.of(sprites, width, height, mipLevel, frames);
         if (fingerprint == null) {
             LOGGER.warn("Atlas {}: the frames of its animations could not be read; kept as RGBA8888.", name);
             return;
@@ -239,8 +243,21 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 LOGGER.warn("Atlas {}: tiled compression cannot pack shader frame layouts.", name);
                 return;
             }
-            LOGGER.info("Atlas {}: starting tiled CPU compression.", name);
             TextureAtlasSprite[] regions = sprites.toArray(new TextureAtlasSprite[0]);
+            Fingerprint tiled = new Fingerprint(fingerprint.digest() + "-strips1", fingerprint.alpha(), width, height);
+            CompressedAtlas cached = AtlasChains.load(name, plan.target(), tiled, mipLevel, false);
+            if (cached == null && plan.fallback() != null) {
+                cached = AtlasChains.load(name, plan.fallback(), tiled, mipLevel, true);
+            }
+            if (cached != null) {
+                CompressedAtlas restored = TiledAtlasEncoder.restore(cached, regions, retainFrom);
+                if (restored != null) {
+                    LOGGER.info("Atlas {}: tiled disk cache hit.", name);
+                    arrived(restored, null, null, plan);
+                    return;
+                }
+            }
+            LOGGER.info("Atlas {}: starting tiled CPU compression.", name);
             CompressedAtlas result = TiledAtlasEncoder.encode(name, plan.target(), regions,
                     width, height, mipLevel, retainFrom);
             if (result == null && plan.fallback() != null) {
@@ -249,6 +266,11 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             if (result == null || !result.isComplete()) {
                 LOGGER.warn("Atlas {}: tiled compression incomplete, keeping RGBA.", name);
                 return;
+            }
+            if (result.encoding() != null) {
+                CompressedAtlas chain = result;
+                CompletableFuture.runAsync(() -> AtlasChains.store(tiled, chain, chain.target() != plan.target(), null),
+                        TesseraCompat.backgroundExecutor());
             }
             arrived(result, null, null, plan);
             return;
@@ -311,7 +333,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             }
         }
 
-        if (AtlasShaders.isBlocks(name) && AtlasStreaming.wanted() && AtlasStreaming.ready()) {
+        if (!procedural && AtlasShaders.isBlocks(name) && AtlasStreaming.wanted() && AtlasStreaming.ready()) {
             job.thenApplyAsync(whole -> {
                 SplitAtlas prepared = whole.levels().isEmpty() || !current() ? null : AtlasStreaming.prepare(whole, sprites, this::current);
                 return prepared != null ? prepared : whole;

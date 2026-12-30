@@ -92,7 +92,8 @@ public final class SpriteImages {
     private static long release(SpriteContents contents, boolean releaseBase) {
         boolean base = releaseBase && !keepsBase(contents);
         NativeImage[] images = contents.byMipLevel;
-        if (images.length == 0 || GameSprites.isAnimated(contents) && !AtlasPlayer.plays(contents)) {
+        if (images.length == 0 || DynamicSprites.procedural(contents)
+                || GameSprites.isAnimated(contents) && !AtlasPlayer.plays(contents)) {
             return 0;
         }
         long freed = 0;

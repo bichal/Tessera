@@ -280,7 +280,9 @@ public final class AtlasCache {
             total += lengths[i];
         }
         int payloadLength = Math.toIntExact(total);
-        ByteBuffer packed = BufferCodec.compress(blocks, payloadLength, LEVEL);
+        // A second codec would allocate two extra atlas-sized buffers for already compressed blocks.
+        ByteBuffer packed = payloadLength > DEFAULT_MAX_BYTES
+                ? null : BufferCodec.compress(blocks, payloadLength, LEVEL);
         // Not smaller compressed: the levels go to the file as they are, one after the other.
         List<ByteBuffer> parts = new ArrayList<>(packed != null ? List.of(packed) : blocks);
         ByteBuffer header = ByteBuffer.allocate(HEADER_BYTES + levels.size() * LEVEL_BYTES)
@@ -399,6 +401,13 @@ public final class AtlasCache {
             }
         } catch (IOException ignored) {
             return;
+        }
+        // Keep room for one oversized chain alongside the usual cache. Explicit limits always win.
+        if (maxBytes == DEFAULT_MAX_BYTES && System.getProperty("tessera.cache.maxMB") == null) {
+            long largest = entries.stream().mapToLong(Entry::size).max().orElse(0L);
+            if (largest > DEFAULT_MAX_BYTES) {
+                maxBytes += Math.min(largest, Integer.MAX_VALUE);
+            }
         }
         if (total <= maxBytes) {
             return;
