@@ -50,6 +50,8 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private final Collection<TextureAtlasSprite> sprites;
     private final int width, height, mipLevel;
     private final boolean animated;
+    private final boolean procedural;
+    private final boolean sharedBlocks;
     private final BooleanSupplier current;
     /** The shaders play its animations: it is then compressed like a static one. Null when they do not. */
     private final ShaderAnimations.Layout played;
@@ -68,8 +70,17 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         // The full vanilla mip chain.
         this.mipLevel = preparations.mipLevel();
         this.current = current;
-        this.animated = AtlasPolicy.classify(sprites) == AtlasPolicy.Kind.ANIMATED;
-        this.played = animated ? ShaderAnimations.layoutOf(name, sprites, width, height, mipLevel) : null;
+        var ticking = sprites.stream().filter(s -> DynamicSprites.procedural(s.contents())).toList();
+        this.procedural = !ticking.isEmpty();
+        this.sharedBlocks = ticking.stream().anyMatch(s -> !DynamicSprites.ownsBlocks(
+                s.getX(), s.getY(), s.contents().width(), s.contents().height(), mipLevel));
+        this.animated = procedural || AtlasPolicy.classify(sprites) == AtlasPolicy.Kind.ANIMATED;
+        this.played = animated && !sharedBlocks
+                ? ShaderAnimations.layoutOf(name, sprites, width, height, mipLevel) : null;
+        if (procedural) {
+            LOGGER.info("Atlas {}: {} procedural sprites, shared mip blocks={}, shader playback={}.",
+                    name, ticking.size(), sharedBlocks, played != null);
+        }
         this.frames = played == null || played.split() ? null : played;
     }
 
@@ -80,7 +91,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             return;
         }
         InPlaceAtlasCompressor compressor = new InPlaceAtlasCompressor(atlas, preparations, current);
-        if (GpuPipeline.enabled() && !compressor.streams()) {
+        if (GpuPipeline.enabled() && !compressor.sharedBlocks && !compressor.streams()) {
             compressor.onGpu();
         } else {
             compressor.onCpu();
@@ -105,6 +116,10 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
      * @param onGpu whether the GPU encodes it: the CPU takes over the atlases that are not for the GPU, whatever the settings say
      */
     private Plan plan(AtlasFormats.Alpha alpha, boolean onGpu) {
+        if (procedural) {
+            // Later ticker frames can introduce transparency even when the first frame is opaque.
+            alpha = AtlasFormats.Alpha.BLENDED;
+        }
         if (animated && played == null && alpha == AtlasFormats.Alpha.OPAQUE && !AtlasPolicy.animationFramesOpaque(sprites)) {
             // Only frame 0 was looked at; a later frame with transparency needs a format with alpha.
             alpha = AtlasFormats.Alpha.BLENDED;
@@ -127,8 +142,13 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             return null;
         }
         Target target = Target.of(pre.getTargetFormat());
-        if (target == Target.ASTC_6X6 && (onGpu || animated && played == null)) {
+        if (target == Target.ASTC_6X6 && (onGpu || procedural || animated && played == null)) {
             target = Target.ASTC_4X4; // the GPU encodes ASTC in blocks of this size only, and frames are written per 4x4 block
+        }
+        // Procedural frames always use CPU sub-image writes, even alongside a GPU player.
+        if (procedural && (!AtlasPolicy.mayCompressAnimated(target, false)
+                || target == Target.BC1_ALPHA || target == Target.BC1)) {
+            return null;
         }
         if (!target.gpuSupported()) {
             return null;
@@ -364,6 +384,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 int uploadedLevels = Math.min(mipLevel, compressed.levels().get(compressed.levels().size() - 1).level());
                 CompressedAnimationUploader.register(atlas, glId, compressed.target(), uploadedLevels,
                         plan.alignedLevel(), compressed.retainedRgba(), plan.animations());
+            }
+            if (procedural && (played != null || animations != null)) {
+                CompressedAnimationUploader.registerProcedural(atlas, glId, compressed.target(), mipLevel);
             }
             if (animated && CompressedAnimationUploader.holds(atlas)) {
                 GameSprites.closeFrameTextures(atlas);
