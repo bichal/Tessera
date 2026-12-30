@@ -12,6 +12,7 @@ import net.bichal.mods.tessera.atlas.CompressedAtlas;
 import net.bichal.mods.tessera.atlas.Encoding;
 import net.bichal.mods.tessera.atlas.Fingerprint;
 import net.bichal.mods.tessera.atlas.ReusedBlocks;
+import net.bichal.mods.tessera.atlas.TiledAtlasEncoder;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.ModCompat;
@@ -52,6 +53,8 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private final Collection<TextureAtlasSprite> sprites;
     private final int width, height, mipLevel;
     private final boolean animated;
+    private final boolean procedural;
+    private final boolean sharedBlocks;
     private final BooleanSupplier current;
     /** The shaders play its animations: it is then compressed like a static one. Null when they do not. */
     private final ShaderAnimations.Layout played;
@@ -72,8 +75,17 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
         // The full vanilla mip chain.
         this.mipLevel = preparations.mipLevel();
         this.current = current;
-        this.animated = AtlasPolicy.classify(sprites) == AtlasPolicy.Kind.ANIMATED;
-        this.played = animated ? ShaderAnimations.layoutOf(name, sprites, width, height, mipLevel) : null;
+        var ticking = sprites.stream().filter(s -> DynamicSprites.procedural(s.contents())).toList();
+        this.procedural = !ticking.isEmpty();
+        this.sharedBlocks = ticking.stream().anyMatch(s -> !DynamicSprites.ownsBlocks(
+                s.getX(), s.getY(), s.contents().width(), s.contents().height(), mipLevel));
+        this.animated = procedural || AtlasPolicy.classify(sprites) == AtlasPolicy.Kind.ANIMATED;
+        this.played = animated && !sharedBlocks
+                ? ShaderAnimations.layoutOf(name, sprites, width, height, mipLevel) : null;
+        if (procedural) {
+            LOGGER.info("Atlas {}: {} procedural sprites, shared mip blocks={}, shader playback={}.",
+                    name, ticking.size(), sharedBlocks, played != null);
+        }
         this.frames = played == null || played.split() ? null : played;
     }
 
@@ -84,7 +96,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             return;
         }
         InPlaceAtlasCompressor compressor = new InPlaceAtlasCompressor(atlas, preparations, current);
-        if (GpuPipeline.enabled() && !compressor.streams()) {
+        if (GpuPipeline.enabled() && !compressor.sharedBlocks && !compressor.streams()) {
             compressor.onGpu();
         } else {
             compressor.onCpu();
@@ -109,6 +121,10 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
      * @param onGpu whether the GPU encodes it: the CPU takes over the atlases that are not for the GPU, whatever the settings say
      */
     private Plan plan(AtlasFormats.Alpha alpha, boolean onGpu) {
+        if (procedural) {
+            // Later ticker frames can introduce transparency even when the first frame is opaque.
+            alpha = AtlasFormats.Alpha.BLENDED;
+        }
         if (animated && played == null && alpha == AtlasFormats.Alpha.OPAQUE && !AtlasPolicy.animationFramesOpaque(sprites)) {
             // Only frame 0 was looked at; a later frame with transparency needs a format with alpha.
             alpha = AtlasFormats.Alpha.BLENDED;
@@ -131,8 +147,13 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             return null;
         }
         Target target = Target.of(pre.getTargetFormat());
-        if (target == Target.ASTC_6X6 && (onGpu || animated && played == null)) {
+        if (target == Target.ASTC_6X6 && (onGpu || procedural || animated && played == null)) {
             target = Target.ASTC_4X4; // the GPU encodes ASTC in blocks of this size only, and frames are written per 4x4 block
+        }
+        // Procedural frames always use CPU sub-image writes, even alongside a GPU player.
+        if (procedural && (!AtlasPolicy.mayCompressAnimated(target, false)
+                || target == Target.BC1_ALPHA || target == Target.BC1)) {
+            return null;
         }
         if (!target.gpuSupported()) {
             return null;
@@ -225,6 +246,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private void onCpu() {
         // Sprite images may be closed once this reload completes, so everything that reads
         // them (the fingerprint, and the pixel assembly on a miss) stays synchronous.
+        long started = System.nanoTime();
         Fingerprint fingerprint =
                 Fingerprint.of(sprites, width, height, mipLevel, frames);
         if (fingerprint == null) {
@@ -236,6 +258,28 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             return;
         }
         int retainFrom = plan.alignedLevel() < mipLevel ? plan.alignedLevel() + 1 : Integer.MAX_VALUE;
+
+        if (TiledAtlasEncoder.required(width, height)) {
+            if (frames != null) {
+                LOGGER.warn("Atlas {}: tiled compression cannot pack shader frame layouts.", name);
+                return;
+            }
+            LOGGER.info("Atlas {}: starting tiled CPU compression.", name);
+            TextureAtlasSprite[] regions = sprites.toArray(new TextureAtlasSprite[0]);
+            CompressedAtlas result = TiledAtlasEncoder.encode(name, plan.target(), regions,
+                    width, height, mipLevel, retainFrom);
+            if (result == null && plan.fallback() != null) {
+                result = TiledAtlasEncoder.encode(name, plan.fallback(), regions, width, height, mipLevel, retainFrom);
+            }
+            if (result == null || !result.isComplete()) {
+                LOGGER.warn("Atlas {}: tiled compression incomplete, keeping RGBA.", name);
+                return;
+            }
+            LOGGER.info("Atlas {}: synchronous tiled CPU stage took {} ms including fingerprint and retries.",
+                    name, (System.nanoTime() - started) / 1_000_000L);
+            finishCpu(CompletableFuture.completedFuture(result), plan);
+            return;
+        }
 
         // An atlas identical to one encoded on an earlier run comes straight off the disk cache. The chain of the
         // fallback format is cached apart, so it is only found for an atlas that was refused before.
@@ -294,6 +338,10 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             }
         }
 
+        finishCpu(job, plan);
+    }
+
+    private void finishCpu(CompletableFuture<CompressedAtlas> job, Plan plan) {
         if (AtlasShaders.isBlocks(name) && AtlasStreaming.wanted() && AtlasStreaming.ready()) {
             job.thenApplyAsync(whole -> {
                 SplitAtlas prepared = whole.levels().isEmpty() || !current() ? null : AtlasStreaming.prepare(whole, sprites, this::current);
@@ -360,6 +408,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 layout.report(name, compressed.target(), levels.get(0).level(), levels.get(levels.size() - 1).level());
             }
             CompressedAtlases.register(atlas, compressed.target());
+            if (TiledAtlasEncoder.required(width, height)) {
+                LOGGER.info("Atlas {}: large atlas upload succeeded with {}.", name, compressed.target());
+            }
             UncompressedAnimationBank.unregister(atlas); // its frames from until now
             if (played != null) {
                 ShaderAnimations.register(atlas, played, GameSprites.animatedSprites(atlas), streamed == null ? 0 : streamed.first(), mipLevel);
@@ -372,6 +423,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 int uploadedLevels = Math.min(mipLevel, compressed.levels().get(compressed.levels().size() - 1).level());
                 CompressedAnimationUploader.register(atlas, glId, compressed.target(), uploadedLevels,
                         plan.alignedLevel(), compressed.retainedRgba(), plan.animations());
+            }
+            if (procedural && (played != null || animations != null)) {
+                CompressedAnimationUploader.registerProcedural(atlas, glId, compressed.target(), mipLevel);
             }
             if (animated && CompressedAnimationUploader.holds(atlas)) {
                 GameSprites.closeFrameTextures(atlas);

@@ -30,6 +30,15 @@ class AtlasCacheTest {
     Path dir;
     private AtlasCache cache;
 
+    @Test
+    void stripAllowanceOnlyCountsActualBytesWithinTheLimit() {
+        assertEquals(0, AtlasCache.stripAllowance(100, -1));
+        assertEquals(0, AtlasCache.stripAllowance(100, 0));
+        assertEquals(100, AtlasCache.stripAllowance(100, 1));
+        assertEquals(1L << 20, AtlasCache.stripAllowance(2L << 20, 1));
+        assertEquals(1536L << 20, AtlasCache.stripAllowance(Long.MAX_VALUE, Long.MAX_VALUE));
+    }
+
     @BeforeEach
     void open() {
         cache = new AtlasCache(dir);

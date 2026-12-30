@@ -21,6 +21,8 @@
 		"ParticleMixin",
 		"PipelineShadersMixin",
 		"NativeImageAccessor",
+		"DynamicTickerMixin",
+		"DynamicImageMixin",
 		"ProjectionMixin",
 		"RegionSectionMixin",
 		"RenderSectionMixin",
