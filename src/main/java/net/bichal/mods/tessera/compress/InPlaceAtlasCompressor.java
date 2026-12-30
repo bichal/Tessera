@@ -4,6 +4,7 @@ import net.bichal.mods.tessera.api.AtlasCompressEvent;
 import net.bichal.mods.tessera.atlas.AtlasChains;
 import net.bichal.mods.tessera.atlas.AtlasEncoder;
 import net.bichal.mods.tessera.atlas.AtlasFormats;
+import net.bichal.mods.tessera.atlas.SpriteDeduplication;
 import net.bichal.mods.tessera.atlas.AtlasPixels;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
 import net.bichal.mods.tessera.atlas.AtlasUpload;
@@ -47,6 +48,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
 
     private final TextureAtlas atlas;
     private final String name;
+    private final SpriteDeduplication layout;
     private final Collection<TextureAtlasSprite> sprites;
     private final int width, height, mipLevel;
     private final boolean animated;
@@ -62,7 +64,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private InPlaceAtlasCompressor(TextureAtlas atlas, SpriteLoader.Preparations preparations, BooleanSupplier current) {
         this.atlas = atlas;
         this.name = atlas.location().toString();
-        this.sprites = preparations.regions().values();
+        this.layout = SpriteDeduplication.of(preparations);
+        var regions = preparations.regions().values();
+        this.sprites = layout == null ? regions : layout.physical(regions);
         this.width = preparations.width();
         this.height = preparations.height();
         // The full vanilla mip chain.
@@ -350,6 +354,10 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             }
             if (Vulkan.active()) {
                 TextureFiltering.replaced(atlas);
+            }
+            if (layout != null) {
+                var levels = compressed.levels();
+                layout.report(name, compressed.target(), levels.get(0).level(), levels.get(levels.size() - 1).level());
             }
             CompressedAtlases.register(atlas, compressed.target());
             UncompressedAnimationBank.unregister(atlas); // its frames from until now

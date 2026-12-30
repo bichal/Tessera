@@ -130,6 +130,8 @@ final class Options {
     private final Option.Bool releaseImages = new Option.Bool(Config.RELEASE_SPRITE_IMAGES, null);
     private final Option.Bool releaseMipmaps = new Option.Bool(Config.RELEASE_SPRITE_MIPMAPS,
             () -> releaseImages.value ? Lock.on(note("includedInImages")) : null);
+    //? if =1.21.1
+    private final Option.Bool deduplicateSprites = new Option.Bool(Config.DEDUPLICATE_SPRITES, null);
     private final Option.Bool trimAtlases = new Option.Bool(Config.TRIM_ATLASES, null);
     private final Option.Bool vramBudgetAuto = new Option.Bool(Config.VRAM_BUDGET_AUTO, inThisVersion);
     private final Option.Number vramBudget = new Option.Number(Config.VRAM_BUDGET_TARGET_MB, 64, null,
@@ -155,7 +157,10 @@ final class Options {
                     new Group("relief", surfaceRelief, reliefOutlines),
                     new Group("ground", variedTextures, groundTransitions)),
             new Section("memory",
-                    new Group("videoMemory", maxResolution, mipStreaming, streamingPool, trimAtlases),
+                    new Group("videoMemory", maxResolution, mipStreaming, streamingPool,
+                            //? if =1.21.1
+                            deduplicateSprites,
+                            trimAtlases),
                     new Group("systemMemory", releaseMipmaps, releaseImages)),
             new Section("gpu",
                     new Group("frameRate", fasterFrames, fasterWorld, fasterEntities),

@@ -93,6 +93,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
                 "Frees the mip levels the game keeps in RAM for every sprite after uploading its atlas: 2.5 MB in vanilla, 23 MB with a 128x pack of the blocks. Animated sprites keep theirs, unless the shaders play them.");
         addConfigOption("releaseSpriteImages", "Free Sprite Images",
                 "Frees the sprites' full-size images too, but for those of items: 9 MB more in vanilla, 70 MB with a 128x pack. Some mods read them after loading, and crash or misbehave without them. Try it with yours.");
+        addConfigOption("deduplicateSprites", "Deduplicate Sprites",
+                "Share atlas space for identical static sprites.");
         addConfigOption("trimAtlases", "Trim Atlases (Experimental)",
                 "EXPERIMENTAL: cuts the empty part off atlases. The game only doubles their size, so up to half of one can be empty: with a 128x pack this saves half of the block atlas's video memory. A mod or shader pack may not expect an atlas whose size is no power of two.");
 

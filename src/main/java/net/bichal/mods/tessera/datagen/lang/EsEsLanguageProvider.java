@@ -93,6 +93,8 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "Libera los niveles de mipmap que el juego guarda en la RAM de cada sprite después de subir su atlas: 2,5 MB en vanilla y 23 MB con un paquete de bloques de 128x. Los sprites animados conservan los suyos, salvo que los reproduzca el shader.");
         addConfigOption("releaseSpriteImages", "Liberar Imágenes de Sprites",
                 "Libera también las imágenes a tamaño completo, salvo las de los objetos: 9 MB más en vanilla y 70 MB con un paquete de 128x. Algunos mods las leen después de la carga y fallan o cierran el juego sin ellas. Pruébalo con los tuyos.");
+        addConfigOption("deduplicateSprites", "Deduplicar texturas",
+                "Comparte espacio para texturas fijas iguales.");
         addConfigOption("trimAtlases", "Recortar Atlas (Experimental)",
                 "EXPERIMENTAL: recorta la parte vacía de los atlas. El juego solo duplica su tamaño, así que hasta la mitad puede estar vacía: con un paquete de 128x esto ahorra la mitad de la memoria de vídeo del atlas de bloques. Puede que un mod o un shader no espere un atlas cuyo tamaño no es potencia de dos.");
 

@@ -58,6 +58,8 @@
   "tessera.configuration.debug": "Depuración",
   "tessera.configuration.debug.button": "Ajustes de Depuración",
   "tessera.configuration.debug.tooltip": "Ajustes de visualización e información avanzada en la pantalla F3.",
+  "tessera.configuration.deduplicateSprites": "Deduplicar texturas",
+  "tessera.configuration.deduplicateSprites.tooltip": "Comparte espacio para texturas fijas iguales.",
   "tessera.configuration.disableNativeCompression": "Desactivar Compresión Nativa",
   "tessera.configuration.disableNativeCompression.tooltip": "Fuerza el comportamiento RGBA vanilla aunque la compresión BC7 esté soportada por la GPU.",
   "tessera.configuration.entityMipmaps": "Mipmaps para Criaturas (Experimental)",

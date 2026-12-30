@@ -58,6 +58,8 @@
   "tessera.configuration.debug": "Debug",
   "tessera.configuration.debug.button": "Debug Settings",
   "tessera.configuration.debug.tooltip": "Configure debug overlay display and extended information on the F3 screen.",
+  "tessera.configuration.deduplicateSprites": "Deduplicate Sprites",
+  "tessera.configuration.deduplicateSprites.tooltip": "Share atlas space for identical static sprites.",
   "tessera.configuration.disableNativeCompression": "Disable Native Compression",
   "tessera.configuration.disableNativeCompression.tooltip": "Forces vanilla RGBA atlas behavior even if BC7 native compression is supported.",
   "tessera.configuration.entityMipmaps": "Mipmaps for Mobs (Experimental)",

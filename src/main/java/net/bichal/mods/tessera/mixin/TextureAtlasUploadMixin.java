@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.mixin;
 
 import net.bichal.mods.tessera.atlas.AtlasFormats;
+import net.bichal.mods.tessera.atlas.SpriteDeduplication;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compress.AtlasShaders;
@@ -91,6 +92,10 @@ public abstract class TextureAtlasUploadMixin {
     private void tessera$compressInPlace(SpriteLoader.Preparations preparations, CallbackInfo ci) {
         TextureAtlas atlas = (TextureAtlas) (Object) this;
         TesseraLogs.detail(LOGGER, "Atlas {} stitched with {} sprites.", atlas.location(), preparations.regions().size());
+        SpriteDeduplication layout = SpriteDeduplication.of(preparations);
+        if (layout != null) {
+            layout.report(atlas.location().toString(), null, 0, preparations.mipLevel());
+        }
         Health.guard(Module.MEMORY, () -> SpriteImages.uploaded(atlas));
         Health.guard(Module.SHADERS, () -> TextureFiltering.register(atlas, preparations.regions().values(), preparations.width(),
                 preparations.height(), preparations.mipLevel()));
