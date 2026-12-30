@@ -47,6 +47,27 @@ public final class TesseraSelfTest {
         Platform.eachTick(TesseraSelfTest::tick);
     }
 
+    // What mixins tell a run. They name no other class of this package: Mixin looks up every class a mixin refers to
+    // when it applies it, run or not, and a released jar has only this one.
+
+    public static void beginAnimationCycle() {
+        if (ENABLED) {
+            ModesRun.beginAnimCycle();
+        }
+    }
+
+    public static void endAnimationCycle() {
+        if (ENABLED) {
+            ModesRun.endAnimCycle();
+        }
+    }
+
+    public static void frameDrawn() {
+        if (ENABLED) {
+            ModesRun.frame();
+        }
+    }
+
     private static void tick(Minecraft mc) {
         if (done) {
             return;

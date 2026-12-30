@@ -5,6 +5,13 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ## [Unreleased]
 
+## [0.5.5.1] - 2026-12-30
+
+### Fixed
+
+- The game crashed as it started, with a `ClassNotFoundException` for `selftest.ModesRun` (0.5.5 only): the released jars
+  leave that class out, and two mixins still referred to it.
+
 ## [0.5.5] - 2026-12-29
 
 ### Added

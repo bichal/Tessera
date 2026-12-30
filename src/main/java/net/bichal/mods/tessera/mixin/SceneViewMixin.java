@@ -1,7 +1,6 @@
 package net.bichal.mods.tessera.mixin;
 
 import net.bichal.mods.tessera.compress.SceneView;
-import net.bichal.mods.tessera.selftest.ModesRun;
 import net.bichal.mods.tessera.selftest.TesseraSelfTest;
 import net.bichal.mods.tessera.world.WorldDrawing;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -56,8 +55,6 @@ public abstract class SceneViewMixin {
     @Inject(method = {"renderLevel", "render"}, at = @At("RETURN"), require = 0)
     private void tessera$end(CallbackInfo ci) {
         SceneView.end();
-        if (TesseraSelfTest.ENABLED) {
-            ModesRun.frame();
-        }
+        TesseraSelfTest.frameDrawn();
     }
 }
