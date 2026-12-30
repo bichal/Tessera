@@ -80,7 +80,8 @@ public final class Config {
     public static final Setting<Boolean> RELEASE_SPRITE_IMAGES = FILE.bool("memory.releaseSpriteImages", false, """
             Frees the sprites' full-size images too, but for those of items: 9 MB more in vanilla, 70 MB
             with a 128x pack. Some mods read them after loading, to find a block's colour or its transparent
-            parts, and crash or misbehave without them. Try it with yours.
+            parts, and crash or misbehave without them. Try it with yours. It frees no more with ModernFix, which makes
+            item models from them during play.
             """);
     public static final Setting<Boolean> TRIM_ATLASES = FILE.bool("memory.trimAtlases", false, """
             EXPERIMENTAL. Cuts the empty part off atlases. The game only doubles their size, so up to half

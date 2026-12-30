@@ -5,6 +5,11 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ## [Unreleased]
 
+### Fixed
+
+- With `releaseSpriteImages` and ModernFix, some items showed the missing texture: its dynamic resources make item
+  models during play, from images that had been freed. Full-size images are now kept with ModernFix.
+
 ## [0.5.5.1] - 2026-12-30
 
 ### Fixed

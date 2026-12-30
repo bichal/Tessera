@@ -1,6 +1,7 @@
 package net.bichal.mods.tessera.compress;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compress.gpu.GpuPipeline;
 import net.bichal.mods.tessera.config.Config;
@@ -24,7 +25,8 @@ import java.util.Set;
  * <p>{@code releaseSpriteMipmaps} (on by default) frees the mip levels past the base; {@code
  * releaseSpriteImages} (off) the base as well, which some mods do read later, to look at a texture's colours
  * or transparency. Not that of item sprites: item models are made from their outline, and NeoForge makes those
- * of fluid containers only when one is first drawn.
+ * of fluid containers only when one is first drawn. No base at all with ModernFix, whose dynamic resources make
+ * item models during play, from any texture: block ones and armour trims too.
  *
  * <p>Render thread only.
  */
@@ -85,7 +87,7 @@ public final class SpriteImages {
 
     /** Whether a sprite's full-size image stays whatever the settings. */
     public static boolean keepsBase(SpriteContents contents) {
-        return contents.name().getPath().startsWith("item");
+        return Mods.isLoaded("modernfix") || contents.name().getPath().startsWith("item");
     }
 
     /** Frees a static sprite's images past the base, or all of them; returns the bytes they took. */
