@@ -17,6 +17,7 @@ import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -47,6 +48,8 @@ public final class TiledAtlasEncoder {
                                   int maxLevel, int retainFrom, AtlasCache cache) {
         long start = System.nanoTime();
         int reused = 0;
+        int localHits = 0;
+        var written = new HashSet<String>();
         int encodedCount = 0;
         int failures = 0;
         if (maxLevel < 0 || maxLevel > 15 || (Math.min(width, height) >> maxLevel) == 0
@@ -113,6 +116,9 @@ public final class TiledAtlasEncoder {
                         levels.get(level).compressedBlocks().put(hit.get(level).blocks().duplicate());
                     }
                     reused++;
+                    if (written.contains(key)) {
+                        localHits++;
+                    }
                     continue;
                 }
                 boolean reusable = true;
@@ -135,6 +141,7 @@ public final class TiledAtlasEncoder {
                 if (reusable) {
                     try {
                         cache.writeChain(key, target.cacheFormat(), quality, fresh);
+                        written.add(key);
                     } catch (IOException | RuntimeException error) {
                         if (failures++ == 0) {
                             LOGGER.warn("Strip cache write failed for {}", key, error);
@@ -152,7 +159,8 @@ public final class TiledAtlasEncoder {
         retained.values().forEach(image -> image.rgba8().flip());
         long millis = (System.nanoTime() - start) / 1_000_000L;
         LOGGER.info("Atlas {}: " + reused + "/" + (reused + encodedCount) + " strips reused, "
-                + encodedCount + " encoded, " + failures + " cache errors in " + millis + " ms.", name);
+                + encodedCount + " encoded, " + failures + " cache errors in " + millis + " ms. "
+                + localHits + " hits used strips written during this pass.", name);
         // The strip entries are the cache. Never also store a second, atlas-sized chain.
         return new CompressedAtlas(name, target, levels, maxLevel, Map.copyOf(retained), null);
     }

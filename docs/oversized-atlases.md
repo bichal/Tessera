@@ -22,4 +22,6 @@ Use an empty cache in a separate test instance, then restart unchanged.
 Record the atlas dimensions, format, strip counts, cache errors and
 "synchronous tiled CPU stage" time on both runs. This render-thread time
 includes fingerprinting, cache I/O and encoding retries. It excludes later
-streaming preparation and GPU upload. A run with reused strips is warm.
+streaming preparation and GPU upload. Identical strips can hit entries
+written earlier in the same pass. The log counts these separately. Subtract
+that count from total reuse to see hits from outside this pass.
