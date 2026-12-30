@@ -321,6 +321,10 @@ public final class AtlasCache {
 
     /** Default on-disk cap; override with {@code -Dtessera.cache.maxMB=N}. */
     private static final long DEFAULT_MAX_BYTES = 512L * 1024 * 1024;
+
+    static long stripAllowance(long bytes, long limitMiB) {
+        return Math.min(bytes, Math.min(1536L, Math.max(0L, limitMiB)) << 20);
+    }
     private static final long STALE_TMP_MILLIS = 60L * 60 * 1000;
 
     /** Shows the folder in the system's file manager. */
@@ -403,11 +407,11 @@ public final class AtlasCache {
             return;
         }
         // Reserve up to 1.5 GiB for 32K strips in addition to the ordinary cache.
-        // Test 2 whole-atlas entries age out normally. Explicit budgets still take precedence.
+        // An explicit total budget always wins, even when set to the default value.
         if (maxBytes == DEFAULT_MAX_BYTES && System.getProperty("tessera.cache.maxMB") == null) {
             long strips = entries.stream().filter(e -> e.path().getFileName().toString().contains("-strip3-chain-"))
                     .mapToLong(Entry::size).sum();
-            maxBytes += Math.min(strips, 1536L << 20);
+            maxBytes += stripAllowance(strips, Long.getLong("tessera.cache.stripMB", 1536L));
         }
         if (total <= maxBytes) {
             return;

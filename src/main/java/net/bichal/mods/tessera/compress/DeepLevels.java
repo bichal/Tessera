@@ -114,7 +114,7 @@ final class DeepLevels {
         }
         for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
             SpriteContents contents = sprite.contents();
-            if (GameSprites.isAnimated(contents) || DynamicSprites.procedural(contents)) {
+            if (GameSprites.isAnimated(contents)) {
                 NativeImage[] images = contents.byMipLevel;
                 if (images != null && first < images.length && GameSprites.isOpen(images[first])) {
                     int maxLevel = Math.min(last, images.length - 1);

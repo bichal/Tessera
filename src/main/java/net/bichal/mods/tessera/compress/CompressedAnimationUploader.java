@@ -80,8 +80,7 @@ public final class CompressedAnimationUploader {
      */
     private record AtlasState(int glId, Target target, int alignedLevel, DeepLevels deep, Map<Object, TextureAtlasSprite> spritesByState,
                               GpuFrameBank bank, Map<SpriteContents, Map<Long, ByteBuffer[]>> frames, Map<SpriteContents, ByteBuffer[]> shown,
-                              Map<SpriteContents, AnimationReader.Timeline> timelines, AnimationPrecode precode,
-                              DynamicSprites dynamic) {
+                              Map<SpriteContents, AnimationReader.Timeline> timelines, AnimationPrecode precode) {
     }
 
     /** Compressed atlases. */
@@ -137,8 +136,7 @@ public final class CompressedAnimationUploader {
                                 Map<Object, TextureAtlasSprite> spritesByState) {
         GpuFrameBank bank = wantsFramesInVram() ? GpuFrameBank.create(atlas.location().toString(), target) : null;
         AtlasState state = new AtlasState(glId, target, alignedLevel, new DeepLevels(atlas, target, alignedLevel, maxUploadedLevel, deepLevels),
-                spritesByState, bank, new IdentityHashMap<>(), new IdentityHashMap<>(), new IdentityHashMap<>(),
-                new AnimationPrecode(), new DynamicSprites(atlas));
+                spritesByState, bank, new IdentityHashMap<>(), new IdentityHashMap<>(), new IdentityHashMap<>(), new AnimationPrecode());
         drop(COMPRESSED_ATLASES.put(atlas, state));
         state.precode().start(atlas, target, alignedLevel, spritesByState, state.timelines(),
                 result -> result.frames().forEach((owner, frames) -> addPrecoded(state, (SpriteContents) owner, frames)));
@@ -263,45 +261,12 @@ public final class CompressedAnimationUploader {
         return COMPRESSED_ATLASES.containsKey(atlas) || AtlasPlayer.of(atlas) != null;
     }
 
-    /** Only consume an upload to a known sprite on the current compressed atlas. */
-    public static boolean interceptDynamic(NativeImage image, int level, int x, int y, int w, int h) {
-        AtlasState state = active;
-        return state != null && state.dynamic().capture(image, level, x, y, w, h);
-    }
-
-    private static void drawDynamic(AtlasState state, TextureAtlasSprite sprite, int last) {
-        SpriteContents owner = sprite.contents();
-        NativeImage[] images = owner.byMipLevel;
-        int x = sprite.getX();
-        int y = sprite.getY();
-        int width = owner.width();
-        int height = owner.height();
-        int end = Math.min(last, state.deep().last());
-        prepareUploads(state);
-        for (int level = 0; level <= Math.min(end, state.alignedLevel()); level++) {
-            int w = width >> level;
-            int h = height >> level;
-            ByteBuffer rgba = frameRgba((m, u, v) -> GameSprites.abgr(images[m], u, v), level, w, h);
-            // Procedural frames change in place. Do not cache them by frame number or fill the VRAM bank.
-            ByteBuffer blocks = FrameEncoder.fast(rgba, w, h, state.target());
-            if (blocks != null && level >= AtlasStreaming.firstLevel(state.glId())) {
-                send(state, level, x >> level, y >> level, w, h, blocks);
-            }
-        }
-        if (end > state.alignedLevel()) {
-            // Snapshot now: by the time the worker patches shared blocks the ticker may have drawn again.
-            var pixels = AnimationFrames.Images.copy(images, state.alignedLevel() + 1, end);
-            state.deep().changed(new DeepLevels.Frame(owner, ignored -> pixels::abgr, x, y, width, height, end));
-        }
-    }
-
     public static void endAnimationCycle() {
         AtlasPlayer.endCycle();
         if (active != null) {
             if (!active.precode().held.isEmpty()) {
                 prepareUploads(active); // in case nothing else is drawn after the precode ends
             }
-            active.dynamic().drain((sprite, last) -> drawDynamic(active, sprite, last));
             flushDeep(active);
         } else {
             UncompressedAnimationBank.endCycle();
@@ -428,8 +393,7 @@ public final class CompressedAnimationUploader {
     /** Where the animated ones of {@code sprites} are, padding included: x, y, width and height of each. */
     public static int[] animatedRects(Collection<TextureAtlasSprite> sprites) {
         return sprites.stream()
-                .filter(sprite -> GameSprites.isAnimated(sprite.contents())
-                        || DynamicSprites.procedural(sprite.contents()))
+                .filter(sprite -> GameSprites.isAnimated(sprite.contents()))
                 .flatMapToInt(sprite -> {
                     int padding = GameSprites.padding(sprite);
                     return IntStream.of(sprite.getX(), sprite.getY(),
