@@ -1,5 +1,10 @@
 package net.bichal.mods.tessera.mixin;
 
+//? if =1.21.1 {
+import net.bichal.mods.tessera.atlas.PagedBlocks;
+import org.spongepowered.asm.mixin.injection.ModifyArgs;
+import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
+//?}
 import net.bichal.mods.tessera.atlas.AtlasFormats;
 import net.bichal.mods.tessera.atlas.SpriteDeduplication;
 import net.bichal.mods.tessera.atlas.AtlasPolicy;
@@ -73,6 +78,9 @@ public abstract class TextureAtlasUploadMixin {
         Health.always(Module.ANIMATIONS, () -> CompressedAnimationUploader.unregister(atlas));
         Health.always(Module.SHADERS, () -> TextureFiltering.unregister(atlas));
         if (AtlasShaders.isBlocks(atlas.location().toString())) {
+            //? if =1.21.1 {
+            PagedBlocks.release();
+            //?}
             Health.always(Module.STREAMING, AtlasStreaming::reloading);
             //? <1.21.10 {
             // The game makes the new one in the same texture, and leaves the level a streamed one began with.
@@ -88,9 +96,27 @@ public abstract class TextureAtlasUploadMixin {
         ++tessera$generation;
     }
 
+    //? if =1.21.1 {
+    @ModifyArgs(method = "upload", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/platform/TextureUtil;prepareImage(IIII)V"))
+    private void tessera$livePage(Args args, SpriteLoader.Preparations data) {
+        if (PagedBlocks.active(data)) {
+            args.set(2, PagedBlocks.SIDE);
+            args.set(3, PagedBlocks.SIDE - 16);
+        }
+    }
+    //?}
+
     @Inject(method = "upload", at = @At("RETURN"))
     private void tessera$compressInPlace(SpriteLoader.Preparations preparations, CallbackInfo ci) {
         TextureAtlas atlas = (TextureAtlas) (Object) this;
+        //? if =1.21.1 {
+        if (PagedBlocks.active(preparations)) {
+            PagedBlocks.upload(preparations);
+            Health.guard(Module.MEMORY, () -> SpriteImages.uploaded(atlas));
+            return;
+        }
+        //?}
         TesseraLogs.detail(LOGGER, "Atlas {} stitched with {} sprites.", atlas.location(), preparations.regions().size());
         SpriteDeduplication layout = SpriteDeduplication.of(preparations);
         if (layout != null) {

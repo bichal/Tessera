@@ -37,6 +37,12 @@ public final class AtlasShaders {
 
     /** A shader about to be compiled; returns the source to compile. Render thread. */
     public static String rewrite(String source) {
+        //? if =1.21.1 {
+        String paged = net.bichal.mods.tessera.atlas.PageShader.rewrite(source);
+        if (!paged.equals(source)) {
+            return paged;
+        }
+        //?}
         String patched = Health.guard(Module.SHADERS, () -> rewriteForSettings(source), source);
         if (patched.equals(source) || !ShaderCheck.accepted(List.of(source), List.of(patched))) {
             return source;

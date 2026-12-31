@@ -65,9 +65,20 @@ public abstract class SpriteLoaderMixin {
     }
     //?}
 
-    @Inject(method = "stitch", at = @At("HEAD"))
+    @Inject(method = "stitch", at = @At("HEAD"), cancellable = true)
     private void tessera$stitching(List<SpriteContents> sprites, int mipLevel, Executor executor,
                                    CallbackInfoReturnable<SpriteLoader.Preparations> cir) {
+        //? if =1.21.1 {
+        if (AtlasShaders.isBlocks(location.toString())) {
+            var pages = net.bichal.mods.tessera.atlas.PagedBlocks.stitch(location, sprites, mipLevel,
+                    maxSupportedTextureSize, minWidth > maxSupportedTextureSize || minHeight > maxSupportedTextureSize,
+                    executor);
+            if (pages != null) {
+                cir.setReturnValue(pages);
+                return;
+            }
+        }
+        //?}
         Health.guard(Module.SIZES, () -> AtlasFit.beforeStitch(location.toString(), sprites, mipLevel, maxSupportedTextureSize));
         AtlasShaders.stitching(location.toString());
     }

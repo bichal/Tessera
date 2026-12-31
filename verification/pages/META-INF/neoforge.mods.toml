@@ -1,0 +1,7 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="Test only"
+[[mods]]
+modId="tessera_page_probe"
+version="0.1.0"
+displayName="Tessera page probe"
