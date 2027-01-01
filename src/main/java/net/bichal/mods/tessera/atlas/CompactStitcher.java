@@ -54,8 +54,13 @@ public final class CompactStitcher extends Stitcher<SpriteContents> {
             LOGGER.info("{}: dedupe saved 0 bytes (name-dependent surface effects).", atlas);
             return original;
         }
+        // As the game lowers it for sprites that cannot be halved that often: more levels than the atlas has cannot be uploaded.
+        int levels = mip;
+        for (SpriteContents sprite : sprites) {
+            levels = Math.min(levels, Integer.numberOfTrailingZeros(sprite.width() | sprite.height()));
+        }
         ResourceManager resources = Minecraft.getInstance().getResourceManager();
-        return pack(atlas, original, sprites, mip, limit, minWidth, minHeight, CompactStitcher::pixels, id -> {
+        return pack(atlas, original, sprites, levels, limit, minWidth, minHeight, CompactStitcher::pixels, id -> {
             String path = "textures/" + id.getPath();
             return resources.getResource(id.withPath(path + "_n.png")).isPresent()
                     || resources.getResource(id.withPath(path + "_s.png")).isPresent();

@@ -119,7 +119,7 @@ final class AtlasCheck {
                     var image = sprite.contents().byMipLevel[0];
                     for (int y = 0; y < sprite.contents().height(); y++) {
                         for (int x = 0; x < sprite.contents().width(); x++) {
-                            int expected = image.getPixelRGBA(x, y);
+                            int expected = net.bichal.mods.tessera.compat.GameSprites.abgr(image, x, y);
                             long at = ((long) (page - 1) * side * side + (long) (sprite.getY() % side + y) * side
                                     + sprite.getX() % side + x) * 4;
                             // What is fully transparent may be any colour.

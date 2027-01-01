@@ -79,6 +79,12 @@ public final class PagedBlocks {
         return enabled;
     }
 
+    /** The driver refused a shader rewritten for pages: no atlas of this session is paged from here on. */
+    public static void refuse() {
+        enabled = false;
+        LOGGER.warn("A shader cannot read atlas pages; the block atlas is made as usual.");
+    }
+
     /** The block atlas in use, if it is paged; else null. */
     public static SpriteLoader.Preparations uploaded() {
         return uploaded;
@@ -280,7 +286,7 @@ public final class PagedBlocks {
                     try {
                         for (int y = 0; y < height; y++) {
                             for (int x = 0; x < width; x++) {
-                                pixels.put(y * width + x, image.getPixelRGBA(x, y));
+                                pixels.put(y * width + x, GameSprites.abgr(image, x, y));
                             }
                         }
                         GL12.glTexSubImage3D(GL30.GL_TEXTURE_2D_ARRAY, level, sprite.getX() >> level,

@@ -8,6 +8,8 @@ import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.SpriteLoader;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+//? if =1.21.1
+import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -42,9 +44,11 @@ public abstract class SpriteLoaderMixin {
     //? if =1.21.1 {
     @Shadow
     @Final
+    @Mutable
     private int minWidth;
     @Shadow
     @Final
+    @Mutable
     private int minHeight;
 
     // The original stitcher has all its positions, but no UVs have been assigned yet.
@@ -76,6 +80,11 @@ public abstract class SpriteLoaderMixin {
             if (pages != null) {
                 cir.setReturnValue(pages);
                 return;
+            }
+            // The size a paged atlas had before is not one the game can allocate.
+            if (minWidth > maxSupportedTextureSize || minHeight > maxSupportedTextureSize) {
+                minWidth = 0;
+                minHeight = 0;
             }
         }
         //?}

@@ -41,8 +41,11 @@ public final class AtlasShaders {
         net.bichal.mods.tessera.atlas.PagedBlocks.probe();
         if (net.bichal.mods.tessera.atlas.PagedBlocks.enabled()) {
             String paged = Health.guard(Module.PAGES, () -> net.bichal.mods.tessera.atlas.PageShader.rewrite(source), source);
-            if (!paged.equals(source) && ShaderCheck.accepted(List.of(source), List.of(paged))) {
-                return paged;
+            if (!paged.equals(source)) {
+                if (ShaderCheck.accepted(List.of(source), List.of(paged))) {
+                    return paged;
+                }
+                net.bichal.mods.tessera.atlas.PagedBlocks.refuse();
             }
         }
         //?}
