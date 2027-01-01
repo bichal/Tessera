@@ -249,6 +249,8 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.about.curseforge", "CurseForge");
         add("tessera.configuration.about.read", "Leer %s aquí");
         add("tessera.configuration.about.website", "Página web");
+        add("tessera.configuration.about.author", "Autor: %s");
+        add("tessera.configuration.about.contributors", "Colaboradores: %s");
         add("tessera.configuration.about.credits", "Hecho con el trabajo de:");
         add("tessera.configuration.about.license", "Licencia de Tessera");
         add("tessera.configuration.about.license.tooltip", "Lo que puedes hacer con Tessera.");

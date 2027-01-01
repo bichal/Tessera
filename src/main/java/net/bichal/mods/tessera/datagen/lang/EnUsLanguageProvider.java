@@ -248,6 +248,8 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.about.curseforge", "CurseForge");
         add("tessera.configuration.about.read", "Read %s here");
         add("tessera.configuration.about.website", "Website");
+        add("tessera.configuration.about.author", "Author: %s");
+        add("tessera.configuration.about.contributors", "Contributors: %s");
         add("tessera.configuration.about.credits", "Made with the work of:");
         add("tessera.configuration.about.license", "Tessera's License");
         add("tessera.configuration.about.license.tooltip", "What you may do with Tessera.");

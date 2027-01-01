@@ -47,6 +47,20 @@ class NoticesTest {
     }
 
     @Test
+    void everyContributorIsInTheMetadataOfTheMod() throws IOException {
+        Path root = Path.of(System.getProperty("user.dir"));
+        while (!Files.exists(root.resolve("NOTICE"))) {
+            root = root.getParent();
+        }
+        for (String file : List.of("fabric.mod.json", "META-INF/neoforge.mods.toml")) {
+            String metadata = Files.readString(root.resolve("src/main/resources").resolve(file));
+            for (String contributor : AboutScreen.CONTRIBUTORS) {
+                assertTrue(metadata.contains(contributor), contributor + " in " + file);
+            }
+        }
+    }
+
+    @Test
     void withoutTheFileThereIsNobodyToCredit() {
         assertTrue(Notices.parse("").isEmpty());
     }

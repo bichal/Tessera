@@ -20,6 +20,10 @@ final class AboutScreen extends Screen {
 
     private static final int WIDTH = 310, ROW = 22;
 
+    /** Who wrote Tessera, and who has contributed code to it; the mod's metadata names them too. */
+    static final String AUTHOR = "Bichal";
+    static final List<String> CONTRIBUTORS = List.of("scatterlogical");
+
     private final Screen parent;
     private final List<Notices.Work> works = Notices.works();
 
@@ -31,11 +35,14 @@ final class AboutScreen extends Screen {
     @Override
     protected void init() {
         int x = this.width / 2 - WIDTH / 2, half = (WIDTH - 10) / 2;
-        int y = Math.max(8, (this.height - 148 - (works.size() + 1) / 2 * ROW) / 2);
+        int y = Math.max(8, (this.height - 172 - (works.size() + 1) / 2 * ROW) / 2);
         addRenderableWidget(new StringWidget(x, y, WIDTH, 9, this.title, this.font));
         addRenderableWidget(new StringWidget(x, y + 12, WIDTH, 9, Component.literal("Tessera " + Platform.version() + " · Minecraft "
                 + GameVersions.running() + " · " + Mods.loader()).withStyle(ChatFormatting.GRAY), this.font));
-        y += 28;
+        addRenderableWidget(new StringWidget(x, y + 24, WIDTH, 9, Component.translatable("tessera.configuration.about.author", AUTHOR), this.font));
+        addRenderableWidget(new StringWidget(x, y + 36, WIDTH, 9,
+                Component.translatable("tessera.configuration.about.contributors", String.join(", ", CONTRIBUTORS)), this.font));
+        y += 52;
         link("source", Links.SOURCE, 0, y);
         link("issues", Links.ISSUES, 1, y);
         link("wiki", Links.WIKI, 2, y);

@@ -9,7 +9,7 @@ version = "${mod_version}"
 displayName = "${mod_name}"
 authors = "${mod_authors}"
 # What is in the native library, as META-INF/NOTICE has it in full.
-credits = "Encoders: bc7enc_rdo by Richard Geldreich, Jr., ICBC by Ignacio Castaño, ASTC Encoder by Arm Limited, Basis Universal by Binomial LLC"
+credits = "Contributors: scatterlogical. Encoders: bc7enc_rdo by Richard Geldreich, Jr., ICBC by Ignacio Castaño, ASTC Encoder by Arm Limited, Basis Universal by Binomial LLC"
 description = '''${mod_description}'''
 # The mods screen of 26.2 and later: the logo in its list, and the banner over the description. Before, there is one image, over the description.
 iconFile = "${mod_icon}"

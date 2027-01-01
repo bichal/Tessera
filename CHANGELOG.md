@@ -7,6 +7,7 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Added
 
+- Contributors are named in the mod's metadata and under Links and Credits: scatterlogical.
 - `pagedAtlas` (Minecraft 1.21.1, experimental, off by default): block textures too large for the GPU's largest texture
   stay at full size, compressed in the layers of an array that the shaders read from.
 - Identical static sprites share one place in their atlas on Minecraft 1.21.1 (`deduplicateSprites`, on by default).
