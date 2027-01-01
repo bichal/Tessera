@@ -20,6 +20,8 @@ public abstract class DynamicImageMixin {
         tessera$capture(level, x, y, skipX, skipY, width, height, close, callback);
     }
 
+    //? if >=1.21 {
+    // 1.20.x has no short overload, and Forge's Mixin would bind this to upload(IIIZ)V by its name.
     // The short overload is absent from the compile-time mappings. Include Fabric intermediary explicitly.
     @Group(name = "tesseraDynamicUpload", min = 1)
     @Inject(method = {"upload(IIIIIIIZ)V", "method_22619(IIIIIIIZ)V"}, remap = false,
@@ -28,6 +30,7 @@ public abstract class DynamicImageMixin {
                                      boolean close, CallbackInfo callback) {
         tessera$capture(level, x, y, skipX, skipY, width, height, close, callback);
     }
+    //?}
 
     @org.spongepowered.asm.mixin.Unique
     private void tessera$capture(int level, int x, int y, int skipX, int skipY, int width, int height,
