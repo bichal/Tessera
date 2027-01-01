@@ -11,6 +11,7 @@ import net.bichal.mods.tessera.atlas.CompressedAtlas;
 import net.bichal.mods.tessera.atlas.Encoding;
 import net.bichal.mods.tessera.atlas.Fingerprint;
 import net.bichal.mods.tessera.atlas.ReusedBlocks;
+import net.bichal.mods.tessera.atlas.TiledAtlasEncoder;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.compat.ModCompat;
@@ -241,6 +242,7 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
     private void onCpu() {
         // Sprite images may be closed once this reload completes, so everything that reads
         // them (the fingerprint, and the pixel assembly on a miss) stays synchronous.
+        long started = System.nanoTime();
         Fingerprint fingerprint =
                 Fingerprint.of(sprites, width, height, mipLevel, frames);
         if (fingerprint == null) {
@@ -252,6 +254,28 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             return;
         }
         int retainFrom = plan.alignedLevel() < mipLevel ? plan.alignedLevel() + 1 : Integer.MAX_VALUE;
+
+        if (TiledAtlasEncoder.required(width, height)) {
+            if (frames != null) {
+                LOGGER.warn("Atlas {}: tiled compression cannot pack shader frame layouts.", name);
+                return;
+            }
+            LOGGER.info("Atlas {}: starting tiled CPU compression.", name);
+            TextureAtlasSprite[] regions = sprites.toArray(new TextureAtlasSprite[0]);
+            CompressedAtlas result = TiledAtlasEncoder.encode(name, plan.target(), regions,
+                    width, height, mipLevel, retainFrom);
+            if (result == null && plan.fallback() != null) {
+                result = TiledAtlasEncoder.encode(name, plan.fallback(), regions, width, height, mipLevel, retainFrom);
+            }
+            if (result == null || !result.isComplete()) {
+                LOGGER.warn("Atlas {}: tiled compression incomplete, keeping RGBA.", name);
+                return;
+            }
+            LOGGER.info("Atlas {}: synchronous tiled CPU stage took {} ms including fingerprint and retries.",
+                    name, (System.nanoTime() - started) / 1_000_000L);
+            finishCpu(CompletableFuture.completedFuture(result), plan);
+            return;
+        }
 
         // An atlas identical to one encoded on an earlier run comes straight off the disk cache. The chain of the
         // fallback format is cached apart, so it is only found for an atlas that was refused before.
@@ -310,6 +334,10 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
             }
         }
 
+        finishCpu(job, plan);
+    }
+
+    private void finishCpu(CompletableFuture<CompressedAtlas> job, Plan plan) {
         if (AtlasShaders.isBlocks(name) && AtlasStreaming.wanted() && AtlasStreaming.ready()) {
             job.thenApplyAsync(whole -> {
                 SplitAtlas prepared = whole.levels().isEmpty() || !current() ? null : AtlasStreaming.prepare(whole, sprites, this::current);
@@ -372,6 +400,9 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                 TextureFiltering.replaced(atlas);
             }
             CompressedAtlases.register(atlas, compressed.target());
+            if (TiledAtlasEncoder.required(width, height)) {
+                LOGGER.info("Atlas {}: large atlas upload succeeded with {}.", name, compressed.target());
+            }
             UncompressedAnimationBank.unregister(atlas); // its frames from until now
             if (played != null) {
                 ShaderAnimations.register(atlas, played, GameSprites.animatedSprites(atlas), streamed == null ? 0 : streamed.first(), mipLevel);

@@ -22,7 +22,8 @@ public enum Module implements Failsafe.Part {
         off.put(Config.COMPRESS_GUI_ATLAS, false);
         off.put(Config.COMPRESS_LOOSE_TEXTURES, false);
         off.put(Config.MIP_STREAMING, false);
-    }, "InPlaceAtlasCompressor", "AtlasPixels", "Fingerprint", "AtlasEncoder", "AtlasUpload", "CompressionPipeline",
+    }, "InPlaceAtlasCompressor", "AtlasPixels", "Fingerprint", "AtlasEncoder", "TiledAtlasEncoder", "StripOrder",
+            "AtlasUpload", "CompressionPipeline",
             "JniCompressionBackend", "SoftwareCompressionBackend", "AtlasKernel", "TesseraRuntime", "StreamedUpload", "VulkanTextures", "AtlasFormats", "MipChainBuilder",
             "CompressedAtlas", "CompressedLevel", "CompressedAtlases", "ReusedBlocks", "BoxFilter", "TransparentTexelBleed", "ExactTransparency", "BlockMath",
             "Bc1PunchThrough", "Bc7Decoder", "SoftwareBc1Encoder", "SoftwareBc7Encoder", "SoftwareAstcEncoder"),
