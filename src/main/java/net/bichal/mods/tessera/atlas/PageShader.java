@@ -10,6 +10,7 @@ public final class PageShader {
     private static final Pattern SAMPLE = Pattern.compile(
             "\\b(texture|texture2D|textureLod|texture2DLod|textureGrad|textureSize|texelFetch)\\s*\\(\\s*"
             + "(Sampler0|u_BlockTex|gbufferModelViewTexture|gtexture|tex|texture|flw_diffuseTex|iris_texture)\\s*,");
+    private static final Pattern LEADING = Pattern.compile("(?:[ \\t]*(?:#extension[^\\n]*|//[^\\n]*)?\\r?\\n)*");
     private static final Pattern VERSION = Pattern.compile("(?m)^\\s*#version[^\\n]*\\n");
 
     public static String rewrite(String source) {
@@ -82,7 +83,7 @@ public final class PageShader {
                     return texelFetch(tesseraPages,ivec3(pos%side,layer),lod);
                 }
                 """;
-        if (source.matches("(?s).*\\btexture(2D)?\\s*\\(\\s*(u_BlockTex|Sampler0|gtexture|tex|flw_diffuseTex)"
+        if (source.matches("(?s).*\\btexture(2D)?\\s*\\(\\s*(u_BlockTex|Sampler0|gtexture|tex|texture|flw_diffuseTex|gbufferModelViewTexture|iris_texture)"
                 + "\\s*,[^;]*,[^;]*\\).*") && !source.contains("gl_Position")) {
             header += """
                     vec4 tp_texture(sampler2D s, vec2 uv, float bias) {
@@ -93,11 +94,9 @@ public final class PageShader {
                     }
                     """;
         }
-        int insertion = version.end();
-        var extensions = Pattern.compile("(?m)^[ \\t]*#extension[^\\n]*\\n").matcher(result);
-        while (extensions.find()) {
-            insertion = extensions.end();
-        }
+        // After the extensions that open the shader; one further down may be inside a condition.
+        var opening = LEADING.matcher(result).region(version.end(), result.length());
+        int insertion = opening.lookingAt() ? opening.end() : version.end();
         return result.substring(0, insertion)
                 + header.replace("UNIT", "" + PagedBlocks.UNIT).replace("SIDE", "" + PagedBlocks.SIDE)
                 + result.substring(insertion);

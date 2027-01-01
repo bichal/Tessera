@@ -425,7 +425,8 @@ public final class InPlaceAtlasCompressor implements GpuAtlasTask.Host {
                         plan.alignedLevel(), compressed.retainedRgba(), plan.animations());
             }
             if (procedural && (played != null || animations != null)) {
-                CompressedAnimationUploader.registerProcedural(atlas, glId, compressed.target(), mipLevel);
+                CompressedAnimationUploader.registerProcedural(atlas, glId, compressed.target(),
+                        Math.min(mipLevel, compressed.levels().get(compressed.levels().size() - 1).level()));
             }
             if (animated && CompressedAnimationUploader.holds(atlas)) {
                 GameSprites.closeFrameTextures(atlas);

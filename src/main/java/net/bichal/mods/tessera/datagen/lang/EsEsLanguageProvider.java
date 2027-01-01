@@ -295,6 +295,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.note.onWithGpu", "Siempre activado mientras codifica la GPU.");
         add("tessera.configuration.note.includedInImages", "Incluido en Liberar Imágenes de Sprites.");
         add("tessera.configuration.note.needsShaderAnimations", "Necesita Separar Animaciones o las Animaciones en el Shader.");
+        add("tessera.configuration.note.notWhilePaged", "No mientras el atlas de bloques va por páginas.");
         add("tessera.configuration.note.notWithPages", "No es compatible con los efectos de shader o el mip streaming activados.");
         add("tessera.configuration.note.notWithSplit", "Ya las reproduce Separar Animaciones.");
         add("tessera.configuration.note.needsMipmapFilter", "Necesita un filtro de mipmaps que no sea el de Minecraft.");

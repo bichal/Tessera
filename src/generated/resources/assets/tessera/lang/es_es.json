@@ -169,6 +169,7 @@
   "tessera.configuration.note.noLimit": "(sin límite)",
   "tessera.configuration.note.notOnGpu": "Con Todo en la GPU necesita la biblioteca nativa de Tessera, que no está.",
   "tessera.configuration.note.notPossibleHere": "No es posible en este sistema o en esta versión de Minecraft.",
+  "tessera.configuration.note.notWhilePaged": "No mientras el atlas de bloques va por páginas.",
   "tessera.configuration.note.notWithPages": "No es compatible con los efectos de shader o el mip streaming activados.",
   "tessera.configuration.note.notWithShader": "No se usa mientras el shader reproduce las animaciones.",
   "tessera.configuration.note.notWithShaderPack": "Hay un paquete de shaders en uso: lee las texturas a su manera.",

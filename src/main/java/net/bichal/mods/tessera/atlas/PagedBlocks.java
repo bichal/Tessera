@@ -1,6 +1,7 @@
 //? if =1.21.1 {
 package net.bichal.mods.tessera.atlas;
 
+import net.bichal.mods.celeris.platform.Mods;
 import net.bichal.mods.tessera.compat.GameSprites;
 import net.bichal.mods.tessera.compat.GlTextures;
 import net.bichal.mods.tessera.config.Config;
@@ -18,6 +19,7 @@ import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GL42;
 import org.slf4j.LoggerFactory;
 
@@ -46,6 +48,10 @@ public final class PagedBlocks {
     /** Asks the driver what pages need. Render thread, before shaders are rewritten or atlases laid out. */
     public static void probe() {
         if (driver != null) {
+            return;
+        }
+        if (Mods.isLoaded("vulkanmod")) {
+            driver = false;
             return;
         }
         var caps = GL.getCapabilities();
@@ -238,6 +244,8 @@ public final class PagedBlocks {
         texture = GL11.glGenTextures();
         GlTextures.resetUnpackState();
         GL11.glBindTexture(target, texture);
+        // A sampler object another mod left on the unit would override the parameters set here.
+        GL33.glBindSampler(UNIT, 0);
         while (GL11.glGetError() != GL11.GL_NO_ERROR) {
             // Earlier errors are not the allocation's.
         }

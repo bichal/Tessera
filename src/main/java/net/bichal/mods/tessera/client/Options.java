@@ -67,7 +67,15 @@ final class Options {
     private final Option.Bool pagedAtlas = new Option.Bool(Config.PAGED_ATLAS,
             () -> net.bichal.mods.tessera.atlas.PagedBlocks.conflicting() ? Lock.off(note("notWithPages")) : null).restarts();
     //?}
-    private final Supplier<Lock> shadersChange = Lock.first(() -> !AtlasShaders.possibleHere() || AtlasShaders.refused() ? Lock.system(note("notPossibleHere")) : null);
+    private final Supplier<Lock> shadersChange = Lock.first(() -> !AtlasShaders.possibleHere() || AtlasShaders.refused() ? Lock.system(note("notPossibleHere")) : null,
+            () -> {
+                //? if =1.21.1 {
+                if (net.bichal.mods.tessera.atlas.PagedBlocks.enabled()) {
+                    return Lock.off(note("notWhilePaged"));
+                }
+                //?}
+                return null;
+            });
     /** Another mod draws the blocks with shaders that stay as they are. */
     private final Supplier<Lock> blocksInReach = () -> ShaderMods.blockShaderMod() == null ? null
             : Lock.otherMod("locked.shaderMod", ShaderMods.blockShaderMod());

@@ -169,6 +169,7 @@
   "tessera.configuration.note.noLimit": "(no limit)",
   "tessera.configuration.note.notOnGpu": "With Everything on the GPU it needs Tessera's native library, which is missing.",
   "tessera.configuration.note.notPossibleHere": "Not possible on this system or in this version of Minecraft.",
+  "tessera.configuration.note.notWhilePaged": "Not while the block atlas is paged.",
   "tessera.configuration.note.notWithPages": "Not with the shader effects or mip streaming that are on.",
   "tessera.configuration.note.notWithShader": "Not used while the shader plays the animations.",
   "tessera.configuration.note.notWithShaderPack": "A shader pack is in use: it reads the textures its own way.",

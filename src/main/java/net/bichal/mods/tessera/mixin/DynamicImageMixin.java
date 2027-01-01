@@ -14,9 +14,10 @@ public abstract class DynamicImageMixin {
     //? <1.21.10 {
     // One jar spans both signatures. Require one working hook across the pair.
     @Group(name = "tesseraDynamicUpload", min = 1)
-    @Inject(method = "upload(IIIIIIIZZ)V", at = @At("HEAD"), cancellable = true, require = 0)
+    // The overload the shorter ones of 1.20.x and 1.21.1 end in, so that calls of any of them pass here.
+    @Inject(method = "upload(IIIIIIIZZZZ)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void tessera$dynamic(int level, int x, int y, int skipX, int skipY, int width, int height,
-                                 boolean mipmap, boolean close, CallbackInfo callback) {
+                                 boolean blur, boolean clamp, boolean mipmap, boolean close, CallbackInfo callback) {
         tessera$capture(level, x, y, skipX, skipY, width, height, close, callback);
     }
 

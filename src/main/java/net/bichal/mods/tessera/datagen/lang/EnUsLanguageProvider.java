@@ -294,6 +294,7 @@ public class EnUsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.note.onWithGpu", "Always on while the GPU encodes.");
         add("tessera.configuration.note.includedInImages", "Included in Free Sprite Images.");
         add("tessera.configuration.note.needsShaderAnimations", "Needs Split Animations or Shader Animations on.");
+        add("tessera.configuration.note.notWhilePaged", "Not while the block atlas is paged.");
         add("tessera.configuration.note.notWithPages", "Not with the shader effects or mip streaming that are on.");
         add("tessera.configuration.note.notWithSplit", "Split Animations plays them already.");
         add("tessera.configuration.note.needsMipmapFilter", "Needs a mipmap filter other than Minecraft's.");

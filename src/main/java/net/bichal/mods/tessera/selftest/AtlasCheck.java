@@ -106,7 +106,11 @@ final class AtlasCheck {
         try {
             GL11.glBindTexture(target, net.bichal.mods.tessera.atlas.PagedBlocks.texture());
             int layers = GL11.glGetTexLevelParameteri(target, 0, GL12.GL_TEXTURE_DEPTH);
-            ByteBuffer decoded = MemoryUtil.memAlloc(Math.multiplyExact(side * side * 4, layers)).order(ByteOrder.LITTLE_ENDIAN);
+            if ((long) side * side * 4 * layers > Integer.MAX_VALUE) {
+                out.add("paged block atlas: " + layers + " layers of " + side + ", too large to read back");
+                return true;
+            }
+            ByteBuffer decoded = MemoryUtil.memAlloc(side * side * 4 * layers).order(ByteOrder.LITTLE_ENDIAN);
             try {
                 GlTextures.intoMemory(() -> GL11.glGetTexImage(target, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, decoded));
                 Pixels.Error error = new Pixels.Error();
