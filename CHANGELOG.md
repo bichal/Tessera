@@ -5,8 +5,15 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ## [Unreleased]
 
+### Added
+
+- Atlases too large for a single Java buffer, such as 32768x32768, are compressed on the CPU in strips, which are
+  cached on disk and reused while their sprites stay the same.
+
 ### Fixed
 
+- Sprites that other mods draw straight into their atlas while playing, such as XyCraft's, are updated in compressed
+  atlases too.
 - With `releaseSpriteImages` and ModernFix, some items showed the missing texture: its dynamic resources make item
   models during play, from images that had been freed. Full-size images are now kept with ModernFix.
 
