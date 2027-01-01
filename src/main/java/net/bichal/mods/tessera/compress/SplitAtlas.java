@@ -65,7 +65,8 @@ record SplitAtlas(CompressedAtlas whole, CompressedAtlas rest, int first, Detail
     }
 
     private static List<TextureAtlasSprite> still(Collection<TextureAtlasSprite> sprites) {
-        return sprites.stream().filter(sprite -> !GameSprites.isAnimated(sprite.contents())).toList();
+        return sprites.stream().filter(sprite -> !GameSprites.isAnimated(sprite.contents())
+                && !DynamicSprites.procedural(sprite.contents())).toList();
     }
 
     /** Whether an atlas is likely to be split, before it is encoded: with a byte for each texel, the most that a compressed one takes. */

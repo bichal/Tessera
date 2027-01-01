@@ -28,7 +28,7 @@ public enum Module implements Failsafe.Part {
             "Bc1PunchThrough", "Bc7Decoder", "SoftwareBc1Encoder", "SoftwareBc7Encoder", "SoftwareAstcEncoder"),
     ANIMATIONS(off -> off.put(Config.COMPRESS_ANIMATED_ATLASES, false), "CompressedAnimationUploader", "DeepLevels", "FrameEncoder",
             "AnimationWorker", "AnimationPrecode", "AnimationFrames", "AnimationReader", "AnimationPrecoder", "AtlasPlayer",
-            "AnimationPboRing", "UncompressedAnimationBank", "BlockCache"),
+            "AnimationPboRing", "UncompressedAnimationBank", "BlockCache", "DynamicSprites"),
     GPU(off -> {
         off.put(Config.EVERYTHING_ON_GPU, false);
         off.put(Config.GPU_COMPRESSION, false);
