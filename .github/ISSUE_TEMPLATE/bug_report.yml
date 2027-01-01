@@ -1,0 +1,60 @@
+name: Bug report
+description: Something crashes, looks wrong or runs badly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please search the open and closed issues first. Reports in any language are welcome.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: input
+    id: mod
+    attributes:
+      label: Mod version
+      placeholder: the file name of the jar
+    validations:
+      required: true
+  - type: input
+    id: minecraft
+    attributes:
+      label: Minecraft version
+    validations:
+      required: true
+  - type: dropdown
+    id: loader
+    attributes:
+      label: Mod loader
+      options: [NeoForge, Fabric, Forge, Quilt, Other]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Operating system, GPU, driver version and launcher. The F3 screen shows most of it.
+    validations:
+      required: true
+  - type: dropdown
+    id: without
+    attributes:
+      label: Does it still happen without this mod?
+      options: ["No, removing it fixes it", "Yes", "Not tested"]
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or crash report
+      description: Attach `latest.log` or the crash report (`hs_err_pid*.log` for a native crash). Logs can contain your user name and paths.
+    validations:
+      required: true
+  - type: textarea
+    id: mods
+    attributes:
+      label: Other mods, shaders and screenshots
+      description: Mod list, Sodium or Iris and shader pack if you use them, and screenshots of anything visual.
