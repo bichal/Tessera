@@ -93,6 +93,10 @@ public class EsEsLanguageProvider extends LanguageProvider {
                 "Libera los niveles de mipmap que el juego guarda en la RAM de cada sprite después de subir su atlas: 2,5 MB en vanilla y 23 MB con un paquete de bloques de 128x. Los sprites animados conservan los suyos, salvo que los reproduzca el shader.");
         addConfigOption("releaseSpriteImages", "Liberar Imágenes de Sprites",
                 "Libera también las imágenes a tamaño completo, salvo las de los objetos: 9 MB más en vanilla y 70 MB con un paquete de 128x. Algunos mods las leen después de la carga y fallan o cierran el juego sin ellas. Pruébalo con los tuyos.");
+        addConfigOption("deduplicateSprites", "Deduplicar texturas",
+                "Comparte espacio para texturas fijas iguales.");
+        addConfigOption("pagedAtlas", "Atlas por páginas (Experimental)",
+                "MUY EXPERIMENTAL: para packs cuyas texturas de bloques no caben en la textura más grande que admite la GPU. En vez de reducirlas, las mantiene a tamaño completo en las capas de un array comprimido. No es compatible con el filtrado de texturas, las animaciones por shader, el mip streaming, los mipmaps de entidades ni los efectos de superficie. Un mod que lea el atlas de bloques por su cuenta no encontrará las texturas.");
         addConfigOption("trimAtlases", "Recortar Atlas (Experimental)",
                 "EXPERIMENTAL: recorta la parte vacía de los atlas. El juego solo duplica su tamaño, así que hasta la mitad puede estar vacía: con un paquete de 128x esto ahorra la mitad de la memoria de vídeo del atlas de bloques. Puede que un mod o un shader no espere un atlas cuyo tamaño no es potencia de dos.");
 
@@ -267,6 +271,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.module.animations", "Texturas animadas");
         add("tessera.configuration.module.gpu", "Trabajo en la GPU");
         add("tessera.configuration.module.layout", "Orden de los atlas");
+        add("tessera.configuration.module.pages", "Atlas por páginas");
         add("tessera.configuration.module.sizes", "Tamaños de textura");
         add("tessera.configuration.module.mipmaps", "Mipmaps");
         add("tessera.configuration.module.shaders", "Shaders y filtrado");
@@ -288,6 +293,7 @@ public class EsEsLanguageProvider extends LanguageProvider {
         add("tessera.configuration.note.onWithGpu", "Siempre activado mientras codifica la GPU.");
         add("tessera.configuration.note.includedInImages", "Incluido en Liberar Imágenes de Sprites.");
         add("tessera.configuration.note.needsShaderAnimations", "Necesita Separar Animaciones o las Animaciones en el Shader.");
+        add("tessera.configuration.note.notWithPages", "No es compatible con los efectos de shader o el mip streaming activados.");
         add("tessera.configuration.note.notWithSplit", "Ya las reproduce Separar Animaciones.");
         add("tessera.configuration.note.needsMipmapFilter", "Necesita un filtro de mipmaps que no sea el de Minecraft.");
         add("tessera.configuration.note.notWithShaderPack", "Hay un paquete de shaders en uso: lee las texturas a su manera.");

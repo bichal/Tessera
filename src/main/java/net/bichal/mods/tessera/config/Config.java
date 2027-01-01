@@ -83,6 +83,19 @@ public final class Config {
             parts, and crash or misbehave without them. Try it with yours. It frees no more with ModernFix, which makes
             item models from them during play.
             """);
+    //? if =1.21.1 {
+    public static final Setting<Boolean> DEDUPLICATE_SPRITES = FILE.bool("memory.deduplicateSprites", true, """
+            Share atlas space between identical static sprites. Disable if a mod changes textures after stitching.
+            """);
+    public static final Setting<Boolean> PAGED_ATLAS = FILE.bool("memory.pagedAtlas", false, """
+            VERY EXPERIMENTAL. For packs whose block textures do not fit in the largest texture the GPU takes:
+            instead of shrinking them, keeps the ones that do not move compressed in the layers of an array,
+            and the shaders read them from there. Used only when the textures fill more than half of the
+            largest atlas. Needs OpenGL 4.2 or its extensions, and BC7 (not on macOS). Does not go with texture
+            filtering, shader or split animations, mip streaming, entity mipmaps or surface effects, and a mod
+            that reads the block atlas itself will not find the textures. Restart the game after changing it.
+            """).withoutReload();
+    //?}
     public static final Setting<Boolean> TRIM_ATLASES = FILE.bool("memory.trimAtlases", false, """
             EXPERIMENTAL. Cuts the empty part off atlases. The game only doubles their size, so up to half
             of one can be empty: with a 128x pack this saves half of the block atlas's VRAM. The atlas's

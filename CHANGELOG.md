@@ -7,6 +7,9 @@ grouped as Added, Changed, Deprecated, Removed, Fixed and Security. Versions fol
 
 ### Added
 
+- `pagedAtlas` (Minecraft 1.21.1, experimental, off by default): block textures too large for the GPU's largest texture
+  stay at full size, compressed in the layers of an array that the shaders read from.
+- Identical static sprites share one place in their atlas on Minecraft 1.21.1 (`deduplicateSprites`, on by default).
 - Atlases too large for a single Java buffer, such as 32768x32768, are compressed on the CPU in strips, which are
   cached on disk and reused while their sprites stay the same.
 

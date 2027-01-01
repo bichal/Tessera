@@ -112,6 +112,8 @@ final class OpenGlRun implements TesseraSelfTest.Run {
         // when its animations are left to vanilla (or Kerria). Then wait for the frame precode.
         boolean blocksDone = Stream.concat(CompressedAtlases.all().keySet().stream(), CompressedAtlases.keptForAnimations().stream())
                 .anyMatch(AtlasCheck::isBlocks);
+        //? if =1.21.1
+        blocksDone |= net.bichal.mods.tessera.atlas.PagedBlocks.uploaded() != null;
         Map<String, Boolean> waits = new LinkedHashMap<>();
         waits.put("the game is loading", ClientGame.isLoading());
         waits.put("no block atlas", !blocksDone);
@@ -131,7 +133,13 @@ final class OpenGlRun implements TesseraSelfTest.Run {
         TesseraSelfTest.LOGGER.info("Tessera self-test: mipmap levels {} -> {}, reloading", mc.options.mipmapLevels().get(), mipmaps);
         mc.options.mipmapLevels().set(mipmaps);
         mc.updateMaxMipLevel(mipmaps);
-        Config.ENTITY_MIPMAPS.set(true);
+        boolean paged = false;
+        //? if =1.21.1
+        paged = net.bichal.mods.tessera.atlas.PagedBlocks.enabled();
+        // Entity mipmaps do not go with a paged atlas.
+        if (!paged) {
+            Config.ENTITY_MIPMAPS.set(true);
+        }
         mc.reloadResourcePacks();
     }
 

@@ -36,6 +36,7 @@
 		"ShaderSourceMixin",
 		"SodiumShaderSourceMixin",
 		"SpriteLoaderMixin",
+		"SpriteLayoutMixin",
 		"SpriteOrderMixin",
 		"SpriteTickerAccessor",
 		"StitcherMixin",

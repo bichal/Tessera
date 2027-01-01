@@ -23,6 +23,8 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryUtil;
 
 import java.io.IOException;
@@ -79,6 +81,69 @@ final class AtlasCheck {
         return atlas.location().getPath().equals("textures/atlas/blocks.png");
     }
 
+    private static boolean paged() {
+        //? if =1.21.1
+        return net.bichal.mods.tessera.atlas.PagedBlocks.uploaded() != null;
+        //? if !=1.21.1
+        /*return false;*/
+    }
+
+    //? if =1.21.1 {
+    /** The layers of a paged block atlas, as the driver decodes them, against the sprites placed there. */
+    private boolean checkPages() {
+        var data = net.bichal.mods.tessera.atlas.PagedBlocks.uploaded();
+        if (data == null) {
+            if (Boolean.getBoolean("tessera.forcePages")) {
+                out.add("the block atlas should be paged, and is NOT");
+                return false;
+            }
+            return true;
+        }
+        int side = net.bichal.mods.tessera.atlas.PagedBlocks.SIDE;
+        int target = GL30.GL_TEXTURE_2D_ARRAY;
+        int unit = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0 + net.bichal.mods.tessera.atlas.PagedBlocks.UNIT);
+        try {
+            GL11.glBindTexture(target, net.bichal.mods.tessera.atlas.PagedBlocks.texture());
+            int layers = GL11.glGetTexLevelParameteri(target, 0, GL12.GL_TEXTURE_DEPTH);
+            ByteBuffer decoded = MemoryUtil.memAlloc(Math.multiplyExact(side * side * 4, layers)).order(ByteOrder.LITTLE_ENDIAN);
+            try {
+                GlTextures.intoMemory(() -> GL11.glGetTexImage(target, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, decoded));
+                Pixels.Error error = new Pixels.Error();
+                int placed = 0;
+                for (TextureAtlasSprite sprite : data.regions().values()) {
+                    int page = net.bichal.mods.tessera.atlas.PagedBlocks.page(sprite);
+                    if (page == 0) {
+                        continue;
+                    }
+                    var image = sprite.contents().byMipLevel[0];
+                    for (int y = 0; y < sprite.contents().height(); y++) {
+                        for (int x = 0; x < sprite.contents().width(); x++) {
+                            int expected = image.getPixelRGBA(x, y);
+                            long at = ((long) (page - 1) * side * side + (long) (sprite.getY() % side + y) * side
+                                    + sprite.getX() % side + x) * 4;
+                            // What is fully transparent may be any colour.
+                            if (expected >>> 24 != 0) {
+                                error.add(expected, decoded.getInt((int) at));
+                            }
+                        }
+                    }
+                    placed++;
+                }
+                double psnr = error.psnr();
+                boolean ok = placed > 0 && psnr >= MIN_STATIC_PSNR_JAVA;
+                out.add(String.format("paged block atlas: %d layers of %d, %d sprites, PSNR %.1f dB%s", layers, side,
+                        placed, psnr, ok ? "" : " (NOT as the sprites)"));
+                return ok;
+            } finally {
+                MemoryUtil.memFree(decoded);
+            }
+        } finally {
+            GL13.glActiveTexture(unit);
+        }
+    }
+    //?}
+
     boolean run() {
         Map<TextureAtlas, CompressionPipeline.Target> compressed = CompressedAtlases.all();
         if (compressed.isEmpty()) {
@@ -86,6 +151,8 @@ final class AtlasCheck {
             return false;
         }
         boolean ok = checkKeptAlone(compressed);
+        //? if =1.21.1
+        ok &= checkPages();
         boolean anyAnimated = false;
         for (var entry : compressed.entrySet()) {
             ok &= checkAtlas(entry.getKey(), entry.getValue());
@@ -121,7 +188,7 @@ final class AtlasCheck {
                 .allMatch(atlas -> CompressedAnimationUploader.alignedMipLevels(0,
                         CompressedAnimationUploader.animatedRects(GameSprites.textures(atlas))) == 0);
         if (blocksFormat != null && AtlasPolicy.mayCompressAnimated(blocksFormat, GpuPipeline.enabled()) && wholeBlocks
-                && compressed.keySet().stream().noneMatch(AtlasCheck::isBlocks)) {
+                && compressed.keySet().stream().noneMatch(AtlasCheck::isBlocks) && !paged()) {
             out.add("the block atlas was not compressed");
             ok = false;
         }

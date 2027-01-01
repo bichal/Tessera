@@ -37,6 +37,15 @@ public final class AtlasShaders {
 
     /** A shader about to be compiled; returns the source to compile. Render thread. */
     public static String rewrite(String source) {
+        //? if =1.21.1 {
+        net.bichal.mods.tessera.atlas.PagedBlocks.probe();
+        if (net.bichal.mods.tessera.atlas.PagedBlocks.enabled()) {
+            String paged = Health.guard(Module.PAGES, () -> net.bichal.mods.tessera.atlas.PageShader.rewrite(source), source);
+            if (!paged.equals(source) && ShaderCheck.accepted(List.of(source), List.of(paged))) {
+                return paged;
+            }
+        }
+        //?}
         String patched = Health.guard(Module.SHADERS, () -> rewriteForSettings(source), source);
         if (patched.equals(source) || !ShaderCheck.accepted(List.of(source), List.of(patched))) {
             return source;
@@ -230,6 +239,8 @@ public final class AtlasShaders {
 
     /** An atlas was created: asks the driver now, before any is laid out on other threads. Render thread. */
     public static void prepare() {
+        //? if =1.21.1
+        net.bichal.mods.tessera.atlas.PagedBlocks.probe();
         if (ShaderAnimations.enabled() || TextureFiltering.mode() != null) {
             ShaderUnits.supported();
             VulkanShaders.prepare();

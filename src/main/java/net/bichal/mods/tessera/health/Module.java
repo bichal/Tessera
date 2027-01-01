@@ -39,7 +39,13 @@ public enum Module implements Failsafe.Part {
     LAYOUT(off -> {
         off.put(Config.ARRANGE_ATLASES, false);
         off.put(Config.TRIM_ATLASES, false);
-    }, "SpriteOrder"),
+        //? if =1.21.1
+        off.put(Config.DEDUPLICATE_SPRITES, false);
+    }, "SpriteOrder", "CompactStitcher", "SpriteDeduplication"),
+    PAGES(off -> {
+        //? if =1.21.1
+        off.put(Config.PAGED_ATLAS, false);
+    }, "PagedBlocks", "PageShader", "PageLayout"),
     SIZES(off -> {
         off.put(Config.MAX_TEXTURE_RESOLUTION, 0);
         off.put(Config.EVEN_TEXTURE_SIZES, false);

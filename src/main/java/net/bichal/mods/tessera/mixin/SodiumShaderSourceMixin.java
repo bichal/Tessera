@@ -13,7 +13,12 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 //? <1.21 {
 /*@Mixin(targets = "me.jellysquid.mods.sodium.client.gl.shader.ShaderWorkarounds", remap = false) // Embeddium's too
 *///?} else {
-@Mixin(targets = {"net.caffeinemc.mods.sodium.client.gl.shader.ShaderWorkarounds",
+@Mixin(targets = {
+        //? if =1.21.1 {
+        "net.irisshaders.iris.gl.shader.ShaderWorkarounds",
+        "dev.engine_room.flywheel.backend.gl.GlCompat",
+        //?}
+        "net.caffeinemc.mods.sodium.client.gl.shader.ShaderWorkarounds",
         "org.embeddedt.embeddium.impl.gl.shader.ShaderWorkarounds"}, remap = false)
 //?}
 public abstract class SodiumShaderSourceMixin {

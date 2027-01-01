@@ -63,6 +63,10 @@ final class Options {
             ? Lock.otherMod("locked.otherMod", animationMod) : whileCompressing.get();
     private final Option.Bool compressAnimated = new Option.Bool(Config.COMPRESS_ANIMATED_ATLASES,
             withoutAnimationMod);
+    //? if =1.21.1 {
+    private final Option.Bool pagedAtlas = new Option.Bool(Config.PAGED_ATLAS,
+            () -> net.bichal.mods.tessera.atlas.PagedBlocks.conflicting() ? Lock.off(note("notWithPages")) : null).restarts();
+    //?}
     private final Supplier<Lock> shadersChange = Lock.first(() -> !AtlasShaders.possibleHere() || AtlasShaders.refused() ? Lock.system(note("notPossibleHere")) : null);
     /** Another mod draws the blocks with shaders that stay as they are. */
     private final Supplier<Lock> blocksInReach = () -> ShaderMods.blockShaderMod() == null ? null
@@ -130,6 +134,8 @@ final class Options {
     private final Option.Bool releaseImages = new Option.Bool(Config.RELEASE_SPRITE_IMAGES, null);
     private final Option.Bool releaseMipmaps = new Option.Bool(Config.RELEASE_SPRITE_MIPMAPS,
             () -> releaseImages.value ? Lock.on(note("includedInImages")) : null);
+    //? if =1.21.1
+    private final Option.Bool deduplicateSprites = new Option.Bool(Config.DEDUPLICATE_SPRITES, null);
     private final Option.Bool trimAtlases = new Option.Bool(Config.TRIM_ATLASES, null);
     private final Option.Bool vramBudgetAuto = new Option.Bool(Config.VRAM_BUDGET_AUTO, inThisVersion);
     private final Option.Number vramBudget = new Option.Number(Config.VRAM_BUDGET_TARGET_MB, 64, null,
@@ -155,7 +161,12 @@ final class Options {
                     new Group("relief", surfaceRelief, reliefOutlines),
                     new Group("ground", variedTextures, groundTransitions)),
             new Section("memory",
-                    new Group("videoMemory", maxResolution, mipStreaming, streamingPool, trimAtlases),
+                    new Group("videoMemory", maxResolution, mipStreaming, streamingPool,
+                            //? if =1.21.1
+                            deduplicateSprites,
+                            //? if =1.21.1
+                            pagedAtlas,
+                            trimAtlases),
                     new Group("systemMemory", releaseMipmaps, releaseImages)),
             new Section("gpu",
                     new Group("frameRate", fasterFrames, fasterWorld, fasterEntities),

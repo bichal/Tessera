@@ -13,6 +13,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+//? if =1.21.1 {
+import com.llamalad7.mixinextras.sugar.Local;
+import net.bichal.mods.tessera.atlas.CompactStitcher;
+import net.bichal.mods.tessera.atlas.SpriteDeduplication;
+import net.minecraft.client.renderer.texture.Stitcher;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+//?}
+
 import java.util.List;
 import java.util.concurrent.Executor;
 
@@ -31,9 +39,46 @@ public abstract class SpriteLoaderMixin {
     @Final
     private int maxSupportedTextureSize;
 
-    @Inject(method = "stitch", at = @At("HEAD"))
+    //? if =1.21.1 {
+    @Shadow
+    @Final
+    private int minWidth;
+    @Shadow
+    @Final
+    private int minHeight;
+
+    // The original stitcher has all its positions, but no UVs have been assigned yet.
+    @ModifyVariable(method = "stitch", ordinal = 0, at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+            target = "Lnet/minecraft/client/renderer/texture/Stitcher;stitch()V"))
+    private Stitcher<SpriteContents> tessera$compact(Stitcher<SpriteContents> original,
+            List<SpriteContents> sprites, int mipLevel, Executor executor) {
+        return Health.guard(Module.LAYOUT, () -> CompactStitcher.choose(location.toString(), original,
+                sprites, mipLevel, maxSupportedTextureSize, minWidth, minHeight), original);
+    }
+
+    @Inject(method = "stitch", at = @At("RETURN"))
+    private void tessera$recordLayout(CallbackInfoReturnable<SpriteLoader.Preparations> callback,
+            @Local(ordinal = 0) Stitcher<SpriteContents> stitcher) {
+        if (stitcher instanceof CompactStitcher compact) {
+            ((SpriteDeduplication.Carrier) (Object) callback.getReturnValue()).tessera$setLayout(compact.layout());
+        }
+    }
+    //?}
+
+    @Inject(method = "stitch", at = @At("HEAD"), cancellable = true)
     private void tessera$stitching(List<SpriteContents> sprites, int mipLevel, Executor executor,
                                    CallbackInfoReturnable<SpriteLoader.Preparations> cir) {
+        //? if =1.21.1 {
+        if (AtlasShaders.isBlocks(location.toString())) {
+            var pages = net.bichal.mods.tessera.atlas.PagedBlocks.stitch(location, sprites, mipLevel,
+                    maxSupportedTextureSize, minWidth > maxSupportedTextureSize || minHeight > maxSupportedTextureSize,
+                    executor);
+            if (pages != null) {
+                cir.setReturnValue(pages);
+                return;
+            }
+        }
+        //?}
         Health.guard(Module.SIZES, () -> AtlasFit.beforeStitch(location.toString(), sprites, mipLevel, maxSupportedTextureSize));
         AtlasShaders.stitching(location.toString());
     }

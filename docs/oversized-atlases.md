@@ -5,6 +5,21 @@ full-width strips and stores each compressed mip chain separately. The GPU
 still receives one texture. Packed shader frame layouts stay uncompressed
 on this path.
 
+## Paged block atlas (Minecraft 1.21.1, experimental)
+
+The strips above still end in one texture, so the GPU's largest texture size
+remains the limit. With `pagedAtlas` on, block textures that fill more than
+half of the largest atlas are laid out in square pages instead, at their own
+size. The first page is a plain texture for what moves; the others are layers
+of a BC7 array on texture unit 47, and the block shaders are rewritten to read
+from them. UVs and the vertex format stay as they are.
+
+It needs OpenGL 4.2 or its extensions and BC7. It is not made while texture
+filtering, shader or split animations, mip streaming, entity mipmaps or surface
+effects are on. A mod that reads or writes the block atlas itself, or quantizes
+UVs, will not work with it. `-Dtessera.forcePages=true` with
+`-Dtessera.pageSize=2048` tries it with textures of any size.
+
 ## Disk space
 
 The default 512 MiB cache budget grows by the size of cached strips, up to

@@ -46,6 +46,17 @@ public final class TiledAtlasEncoder {
 
     static CompressedAtlas encode(String name, Target target, TextureAtlasSprite[] sprites, int width, int height,
                                   int maxLevel, int retainFrom, AtlasCache cache) {
+        return encode(name, target, sprites, width, height, maxLevel, retainFrom, cache, null);
+    }
+
+    static final class Summary {
+        int reused;
+        int encoded;
+        int failures;
+    }
+
+    static CompressedAtlas encode(String name, Target target, TextureAtlasSprite[] sprites, int width, int height,
+                                  int maxLevel, int retainFrom, AtlasCache cache, Summary summary) {
         long start = System.nanoTime();
         int reused = 0;
         int localHits = 0;
@@ -180,12 +191,18 @@ public final class TiledAtlasEncoder {
         }
         retained.values().forEach(image -> image.rgba8().flip());
         long millis = (System.nanoTime() - start) / 1_000_000L;
-        LOGGER.info("Atlas {}: " + reused + "/" + (reused + encodedCount) + " strips reused, "
-                + encodedCount + " encoded, " + failures + " cache errors in " + millis + " ms. "
-                + localHits + " hits used strips written during this pass.", name);
-        if (split <= maxLevel) {
-            LOGGER.info("Atlas {}: separately cached levels {}..{}, {} hits and {} encodes.",
-                    name, split, maxLevel, deepHits, deepMisses);
+        if (summary != null) {
+            summary.reused += reused + deepHits;
+            summary.encoded += encodedCount + deepMisses;
+            summary.failures += failures;
+        } else {
+            LOGGER.info("Atlas {}: " + reused + "/" + (reused + encodedCount) + " strips reused, "
+                    + encodedCount + " encoded, " + failures + " cache errors in " + millis + " ms. "
+                    + localHits + " hits used strips written during this pass.", name);
+            if (split <= maxLevel) {
+                LOGGER.info("Atlas {}: separately cached levels {}..{}, {} hits and {} encodes.",
+                        name, split, maxLevel, deepHits, deepMisses);
+            }
         }
         // The strip entries are the cache. Never also store a second, atlas-sized chain.
         return new CompressedAtlas(name, target, levels, maxLevel, Map.copyOf(retained), null);
