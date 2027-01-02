@@ -21,10 +21,12 @@ import net.bichal.mods.tessera.config.Config;
 import net.bichal.mods.tessera.config.MipFilter;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL45;
 import org.lwjgl.system.MemoryUtil;
 
 import java.io.IOException;
@@ -182,6 +184,49 @@ final class AtlasCheck {
     }
 
     /**
+     * An atlas whose decoded level 0 fits no buffer, read back one sprite at a time (OpenGL 4.5). Only its static
+     * sprites are compared.
+     */
+    private boolean checkSpriteBySprite(String name, TextureAtlas atlas, int glId, int width, int height, int levels, int maxLevel) {
+        if (!GL.getCapabilities().OpenGL45) {
+            out.add(String.format("%s %dx%d: too large to read back here", name, width, height));
+            return true;
+        }
+        Pixels.Error error = new Pixels.Error();
+        for (TextureAtlasSprite sprite : GameSprites.textures(atlas)) {
+            if (GameSprites.isAnimated(sprite.contents())) {
+                animatedChanged++;
+                continue;
+            }
+            if (!GameSprites.isOpen(sprite.contents().byMipLevel[0])) {
+                continue;
+            }
+            int padding = GameSprites.padding(sprite);
+            int w = sprite.contents().width(), h = sprite.contents().height();
+            ByteBuffer decoded = MemoryUtil.memAlloc(w * h * 4).order(ByteOrder.LITTLE_ENDIAN);
+            try {
+                GlTextures.intoMemory(() -> GL45.glGetTextureSubImage(glId, 0, sprite.getX() + padding,
+                        sprite.getY() + padding, 0, w, h, 1, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, decoded));
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        int expected = GameSprites.spriteAbgr(sprite, 0, x, y);
+                        if ((expected >>> 24) != 0) {
+                            error.add(expected, decoded.getInt((y * w + x) * 4));
+                        }
+                    }
+                }
+            } finally {
+                MemoryUtil.memFree(decoded);
+            }
+        }
+        double psnr = error.psnr();
+        boolean ok = psnr >= MIN_STATIC_PSNR_JAVA;
+        out.add(String.format("%s %dx%d, %d levels (max %d), read sprite by sprite: PSNR %.1f dB over %d texels%s",
+                name, width, height, levels, maxLevel, psnr, error.values() / 4, ok ? "" : " (NOT as the sprites)"));
+        return ok;
+    }
+
+    /**
      * The atlases left alone for their animations are still plain RGBA8, and the block atlas is not one of them when its
      * animations may be compressed (no Kerria, setting on, BC formats, animated sprites made of whole blocks).
      */
@@ -241,6 +286,10 @@ final class AtlasCheck {
                 ok = false;
             }
             levels++;
+        }
+
+        if ((long) width * height * 4 > Integer.MAX_VALUE) {
+            return checkSpriteBySprite(name, atlas, glId, width, height, levels, maxLevel) && ok;
         }
 
         ByteBuffer pixels = Pixels.read(0, width, height);
